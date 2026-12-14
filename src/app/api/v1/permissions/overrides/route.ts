@@ -1,0 +1,81 @@
+import crypto from "node:crypto";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { loadServerAuthContext } from "@/lib/auth/session";
+import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
+
+const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
+const updateSchema = z.object({
+  userId: z.string().uuid(),
+  permissionKey: permissionKeySchema,
+  organizationId: z.string().uuid().nullable().optional(),
+  effect: z.enum(["ALLOW", "DENY", "INHERIT"]),
+  expiresAt: z.string().datetime().nullable().optional(),
+  reason: z.string().trim().min(5).max(500),
+});
+
+async function loadSuperAdmin() {
+  const { context, errorCode } = await loadServerAuthContext();
+  if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
+  if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
+  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 }) };
+  if (context.primaryRole !== "SUPER_ADMIN" || context.accountStatus !== "ACTIVE" || !context.emailVerified) {
+    return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
+  }
+  return { context, response: null };
+}
+
+export async function GET(request: Request) {
+  const { context, response } = await loadSuperAdmin();
+  if (response || !context) return response;
+  const targetId = new URL(request.url).searchParams.get("userId");
+  const store = getDemoStore();
+  const target = store.users.find((user) => user.id === targetId);
+  if (!target) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+  return NextResponse.json({
+    overrides: store.userPermissionOverrides.filter((item) => item.userId === target.id),
+    history: store.permissionHistory.filter((item) => item.targetUserId === target.id).slice(0, 100),
+  });
+}
+
+export async function POST(request: Request) {
+  const { context, response } = await loadSuperAdmin();
+  if (response || !context) return response;
+  const input = updateSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: input.error.flatten() }, { status: 400 });
+
+  const store = getDemoStore();
+  const target = store.users.find((user) => user.id === input.data.userId);
+  if (!target) return NextResponse.json({ error: "NOT_FOUND", message: "Target user not found." }, { status: 404 });
+  if (target.primaryRole === "SUPER_ADMIN") {
+    return NextResponse.json({ error: "PROTECTED_OWNER", message: "Super Admin owner accounts cannot receive permission overrides." }, { status: 403 });
+  }
+
+  const organizationId = input.data.organizationId ?? null;
+  if (organizationId && target.organizationId !== organizationId) {
+    return NextResponse.json({ error: "SCOPE_MISMATCH", message: "The target user is not a member of that organization." }, { status: 422 });
+  }
+  const expiresAt = input.data.expiresAt ?? null;
+  if (expiresAt && (new Date(expiresAt).getTime() <= Date.now() || new Date(expiresAt).getTime() > Date.now() + 30 * 24 * 60 * 60 * 1000)) {
+    return NextResponse.json({ error: "INVALID_EXPIRY", message: "Temporary access must expire within the next 30 days." }, { status: 422 });
+  }
+
+  const { userId, permissionKey, effect, reason } = input.data;
+  const matches = (item: { userId: string; permissionKey: string; organizationId: string | null }) =>
+    item.userId === userId && item.permissionKey === permissionKey && item.organizationId === organizationId;
+  store.userPermissionOverrides = store.userPermissionOverrides.filter((item) => !matches(item));
+  if (effect !== "INHERIT") {
+    store.userPermissionOverrides.push({ userId, permissionKey, organizationId, effect, expiresAt });
+  }
+  const history = {
+    id: crypto.randomUUID(), actorUserId: context.userId, targetUserId: userId,
+    permissionKey, organizationId, effect, expiresAt, reason, createdAt: new Date().toISOString(),
+  };
+  store.permissionHistory.unshift(history);
+  appendDemoAuditLog(store, {
+    actorUserId: context.userId, actorRole: context.primaryRole, organizationId,
+    action: `PERMISSION_${effect}`, resourceType: "user_permission_override", resourceId: userId,
+    details: { permissionKey, effect, expiresAt, reason },
+  });
+  return NextResponse.json({ override: effect === "INHERIT" ? null : { userId, permissionKey, organizationId, effect, expiresAt }, history }, { status: 200 });
+}

@@ -1,0 +1,221 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServerAuthContext } from "@/lib/auth/session";
+import { buildDemoAuthorizationSubject, getDemoStore, resetDemoStore } from "@/lib/demo/store";
+
+const mocks = vi.hoisted(() => ({
+  loadContext: vi.fn(),
+  rpc: vi.fn(),
+  inviteUserByEmail: vi.fn(),
+  deleteUser: vi.fn(),
+  adminFrom: vi.fn(),
+  serverFrom: vi.fn(),
+  adminResult: { data: null as unknown, error: null as unknown },
+  serverResult: { data: [] as unknown, error: null as unknown },
+}));
+
+vi.mock("@/lib/auth/session", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
+  return { ...actual, loadServerAuthContext: mocks.loadContext };
+});
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseAdminClient: () => ({
+    rpc: mocks.rpc,
+    from: mocks.adminFrom,
+    auth: { admin: { inviteUserByEmail: mocks.inviteUserByEmail, deleteUser: mocks.deleteUser } },
+  }),
+  createSupabaseServerClient: async () => ({ from: mocks.serverFrom }),
+}));
+
+import { GET, PATCH, POST } from "@/app/api/v1/organizations/route";
+import { POST as inviteCoordinator } from "@/app/api/v1/organizations/coordinator/route";
+
+function thenableQuery(result: typeof mocks.adminResult | typeof mocks.serverResult) {
+  const query: Record<string, unknown> = {};
+  for (const method of ["select", "eq", "is", "order"]) query[method] = vi.fn(() => query);
+  query.maybeSingle = vi.fn(() => Promise.resolve(result));
+  query.limit = vi.fn(() => Promise.resolve(result));
+  query.then = (resolve: (value: typeof result) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(result).then(resolve, reject);
+  return query;
+}
+
+function useContext(mode: "demo_mock" | "supabase" = "demo_mock", role: ServerAuthContext["primaryRole"] = "SUPER_ADMIN") {
+  const user = getDemoStore().users.find((candidate) => candidate.primaryRole === "SUPER_ADMIN")!;
+  const subject = buildDemoAuthorizationSubject(getDemoStore(), user);
+  const context: ServerAuthContext = {
+    mode,
+    userId: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    primaryRole: role,
+    accountStatus: subject.accountStatus,
+    emailVerified: true,
+    mfaEnabled: false,
+    preferredTheme: "system",
+    preferredLocale: "en",
+    assignedRoles: [{ roleCode: role, roleName: role, organizationId: null, organizationName: null }],
+    subject,
+  };
+  mocks.loadContext.mockResolvedValue({ context, errorCode: null });
+  return context;
+}
+
+function jsonRequest(url: string, method: string, body: unknown) {
+  return new Request(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+const organizationRow = {
+  id: "55555555-5555-4555-8555-555555555555",
+  name: "Northbridge University",
+  slug: "northbridge-university",
+  short_code: "NBU",
+  organization_type: "UNIVERSITY",
+  city: "Lahore",
+  status: "ACTIVE",
+};
+
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("ACCOUNTIO_BACKEND_MODE", "supabase");
+  vi.stubEnv("ENABLE_MOCK_DATA", "false");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "public-test-key");
+  vi.stubEnv("SUPABASE_SECRET_KEY", "secret-test-key");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+  resetDemoStore();
+  mocks.loadContext.mockReset();
+  mocks.rpc.mockReset();
+  mocks.inviteUserByEmail.mockReset();
+  mocks.deleteUser.mockReset();
+  mocks.adminFrom.mockReset();
+  mocks.serverFrom.mockReset();
+  mocks.serverResult = { data: [organizationRow], error: null };
+  mocks.adminResult = { data: { id: organizationRow.id, name: organizationRow.name }, error: null };
+  mocks.serverFrom.mockImplementation(() => thenableQuery(mocks.serverResult));
+  mocks.adminFrom.mockImplementation(() => thenableQuery(mocks.adminResult));
+  mocks.rpc.mockResolvedValue({ data: organizationRow, error: null });
+  mocks.inviteUserByEmail.mockResolvedValue({ data: { user: { id: "66666666-6666-4666-8666-666666666666" } }, error: null });
+  mocks.deleteUser.mockResolvedValue({ error: null });
+});
+
+describe("organization management with Supabase and development data", () => {
+  it("denies non-Super-Admin access before reading the private organization list", async () => {
+    useContext("supabase", "ADMIN");
+    const response = await GET(new Request("http://localhost/api/v1/organizations"));
+    expect(response.status).toBe(403);
+    expect(mocks.serverFrom).not.toHaveBeenCalled();
+  });
+
+  it("maps the RLS-protected Supabase rows to the existing workspace data contract", async () => {
+    useContext("supabase");
+    const response = await GET(new Request("http://localhost/api/v1/organizations"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ mode: "supabase", simulated: false });
+    expect(body.organizations[0]).toMatchObject({
+      id: organizationRow.id,
+      shortCode: "NBU",
+      organizationType: "UNIVERSITY",
+      city: "Lahore",
+      status: "ACTIVE",
+    });
+  });
+
+  it("creates an organization through the guarded transactional database function", async () => {
+    const context = useContext("supabase");
+    const response = await POST(jsonRequest("http://localhost/api/v1/organizations", "POST", {
+      name: "Northbridge University",
+      shortCode: "nbu",
+      organizationType: "UNIVERSITY",
+      city: "Lahore",
+    }));
+    const body = await response.json();
+    expect(response.status).toBe(201);
+    expect(body).toMatchObject({ mode: "supabase", simulated: false });
+    expect(body.organization.shortCode).toBe("NBU");
+    expect(mocks.rpc).toHaveBeenCalledWith("create_organization_for_super_admin", expect.objectContaining({
+      p_actor_user_id: context.userId,
+      p_short_code: "NBU",
+      p_slug: "northbridge-university",
+    }));
+  });
+
+  it("keeps organization creation in persistent mock mode when the app uses the demo backend", async () => {
+    useContext("demo_mock");
+    const response = await POST(jsonRequest("http://localhost/api/v1/organizations", "POST", {
+      name: "Demo Learning Institute",
+      shortCode: "DLI",
+      organizationType: "INSTITUTE",
+      city: "Karachi",
+    }));
+    const body = await response.json();
+    expect(response.status).toBe(201);
+    expect(body.simulated).toBe(true);
+    expect(getDemoStore().organizations.some((item) => item.slug === "demo-learning-institute")).toBe(true);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("maps duplicate organization errors to a conflict response", async () => {
+    useContext("supabase");
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "23505" } });
+    const response = await POST(jsonRequest("http://localhost/api/v1/organizations", "POST", {
+      name: "Northbridge University",
+      shortCode: "NBU",
+      organizationType: "UNIVERSITY",
+      city: "Lahore",
+    }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe("ORGANIZATION_EXISTS");
+  });
+
+  it("updates organization status through the guarded audit-logged database function", async () => {
+    useContext("supabase");
+    const response = await PATCH(jsonRequest("http://localhost/api/v1/organizations", "PATCH", {
+      id: organizationRow.id,
+      status: "SUSPENDED",
+    }));
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith("update_organization_for_super_admin", expect.objectContaining({
+      p_organization_id: organizationRow.id,
+      p_status: "SUSPENDED",
+    }));
+  });
+
+  it("invites a coordinator and provisions an organization-scoped role and membership", async () => {
+    const context = useContext("supabase");
+    mocks.rpc.mockResolvedValueOnce({ data: "66666666-6666-4666-8666-666666666666", error: null });
+    const response = await inviteCoordinator(jsonRequest("http://localhost/api/v1/organizations/coordinator", "POST", {
+      organizationId: organizationRow.id,
+      fullName: "Ayesha Rahman",
+      email: "AYESHA@EXAMPLE.EDU",
+    }));
+    const body = await response.json();
+    expect(response.status).toBe(201);
+    expect(body).toMatchObject({ mode: "supabase", simulated: false });
+    expect(mocks.inviteUserByEmail).toHaveBeenCalledWith("ayesha@example.edu", expect.objectContaining({
+      redirectTo: "http://localhost:3000/auth/callback?next=/auth/set-password%3Fnext%3D%2Fdashboard%2Forganization",
+    }));
+    expect(mocks.rpc).toHaveBeenCalledWith("provision_organization_coordinator", expect.objectContaining({
+      p_actor_user_id: context.userId,
+      p_organization_id: organizationRow.id,
+      p_email: "ayesha@example.edu",
+      p_full_name: "Ayesha Rahman",
+    }));
+  });
+
+  it("cancels the pending Auth user if database provisioning fails", async () => {
+    useContext("supabase");
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "23514" } });
+    const response = await inviteCoordinator(jsonRequest("http://localhost/api/v1/organizations/coordinator", "POST", {
+      organizationId: organizationRow.id,
+      fullName: "Ayesha Rahman",
+      email: "ayesha@example.edu",
+    }));
+    expect(response.status).toBe(500);
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect((await response.json()).message).toContain("pending Auth user has been reconciled");
+  });
+});

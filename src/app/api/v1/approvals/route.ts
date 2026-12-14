@@ -1,0 +1,204 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { checkIntegrationReadiness } from "@/lib/env";
+import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { recordAuditEvent } from "@/lib/audit/logger";
+import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
+import { resolveEffectivePolicy } from "@/lib/policy/engine";
+
+const decisionSchema = z.object({
+  decision: z.enum(["APPROVED", "REJECTED", "INFO_REQUESTED"]),
+  reason: z.string().min(3),
+  expectedVersion: z.number().int().positive().optional(),
+});
+
+function requiredApprovalPermission(requestType: string) {
+  if (requestType === "QUIZ_RESET") return "quizzes.reset.approve";
+  if (requestType === "ORGANIZATION_APPLICATION") return "organizations.approve";
+  if (requestType === "TEACHER_APPLICATION") return "teachers.approve";
+  return "students.approve";
+}
+
+export async function GET(request: Request) {
+  const { context, errorCode } = await loadServerAuthContext();
+  if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  if (errorCode === "UNAUTHENTICATED" || !context) {
+    return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const status = searchParams.get("status");
+  const requestType = searchParams.get("type");
+
+  if (context.mode === "demo_mock") {
+    const store = getDemoStore();
+    const requests = store.approvalRequests
+      .filter((item) => !status || item.status === status)
+      .filter((item) => !requestType || item.requestType === requestType)
+      .filter((item) => authorizeAction(context, requiredApprovalPermission(item.requestType), { organizationId: item.organizationId }).allowed)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((item) => ({
+        id: item.id,
+        request_code: item.requestCode,
+        request_type: item.requestType,
+        title: item.title,
+        reason: item.reason,
+        status: item.status,
+        version: item.version,
+        created_at: item.createdAt,
+      }));
+    return NextResponse.json({ mode: "demo_mock", requests });
+  }
+
+  if (!checkIntegrationReadiness().supabaseConfigured) {
+    return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  }
+
+  const supabase = await createSupabaseServerClient();
+  let query = supabase
+    .from("approval_requests")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (status) query = query.eq("status", status);
+  if (requestType) query = query.eq("request_type", requestType);
+
+  const { data, error } = await query;
+  if (error) {
+    return NextResponse.json({ error: "QUERY_FAILED", message: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ requests: data ?? [] });
+}
+
+export async function POST(request: Request) {
+  const { context, errorCode } = await loadServerAuthContext();
+  if (errorCode === "NOT_CONFIGURED") {
+    return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  }
+  if (errorCode === "UNAUTHENTICATED" || !context) {
+    return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const requestId = body?.requestId as string | undefined;
+  const parsed = decisionSchema.safeParse(body);
+
+  if (!requestId || !parsed.success) {
+    return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
+  }
+
+  if (context.mode === "demo_mock") {
+    const store = getDemoStore();
+    const demoRequest = store.approvalRequests.find((item) => item.id === requestId);
+    if (!demoRequest) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    if (demoRequest.status !== "PENDING" || (parsed.data.expectedVersion !== undefined && demoRequest.version !== parsed.data.expectedVersion)) {
+      return NextResponse.json({ error: "CONFLICT", message: "This request has already changed." }, { status: 409 });
+    }
+    const permission = requiredApprovalPermission(demoRequest.requestType);
+    const authz = authorizeAction(context, permission, { organizationId: demoRequest.organizationId });
+    if (!authz.allowed) {
+      appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: demoRequest.organizationId, action: "APPROVAL_DECISION_DENIED", resourceType: "approval_requests", resourceId: requestId, outcome: "DENIED", details: { reason: authz.reason } });
+      return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
+    }
+    demoRequest.status = parsed.data.decision;
+    demoRequest.decisionReason = parsed.data.reason;
+    demoRequest.decidedBy = context.userId;
+    demoRequest.decidedAt = new Date().toISOString();
+    demoRequest.version += 1;
+    if (demoRequest.requestType === "STUDENT_APPLICATION" || demoRequest.requestType === "TEACHER_APPLICATION") {
+      const applicant = store.users.find((user) => user.id === demoRequest.applicantUserId);
+      if (applicant) applicant.accountStatus = parsed.data.decision === "APPROVED" ? "ACTIVE" : parsed.data.decision === "REJECTED" ? "REJECTED" : "INFO_REQUESTED";
+    } else if (demoRequest.requestType === "ORGANIZATION_APPLICATION") {
+      const organization = store.organizations.find((item) => item.id === demoRequest.targetEntityId);
+      if (organization) organization.status = parsed.data.decision === "APPROVED" ? "ACTIVE" : parsed.data.decision === "REJECTED" ? "REJECTED" : "INFO_REQUESTED";
+    } else if (demoRequest.requestType === "QUIZ_RESET") {
+      const resetRequest = store.quizResetRequests.find((item) => item.id === demoRequest.targetEntityId);
+      if (resetRequest) {
+        resetRequest.status = parsed.data.decision;
+        resetRequest.reviewedBy = context.userId;
+        resetRequest.decisionReason = parsed.data.reason;
+        if (parsed.data.decision === "APPROVED") {
+          const additionalAttempts = Number(resolveEffectivePolicy("quiz.reset_additional_attempts", store.policyVersions, store.policyExceptions, {
+            organizationId: resetRequest.organizationId,
+            courseId: resetRequest.courseId,
+            userId: resetRequest.studentId,
+          }).value);
+          resetRequest.additionalAttemptsGranted = additionalAttempts;
+          store.quizAttemptGrants.push({ quizId: resetRequest.quizId, studentId: resetRequest.studentId, grantedAttempts: additionalAttempts, reason: parsed.data.reason });
+        }
+      }
+    }
+    appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: demoRequest.organizationId, action: `APPROVAL_${parsed.data.decision}`, resourceType: "approval_requests", resourceId: requestId, details: { requestType: demoRequest.requestType, reason: parsed.data.reason } });
+    return NextResponse.json({ mode: "demo_mock", request: demoRequest });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: reqRow } = await admin
+    .from("approval_requests")
+    .select("*")
+    .eq("id", requestId)
+    .single();
+
+  if (!reqRow) {
+    return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+  }
+
+  const requiredPerm =
+    reqRow.request_type === "QUIZ_RESET"
+      ? "quizzes.reset.approve"
+      : reqRow.request_type === "ORGANIZATION_APPLICATION"
+      ? "organizations.approve"
+      : reqRow.request_type === "TEACHER_APPLICATION"
+      ? "teachers.approve"
+      : "students.approve";
+
+  const authz = authorizeAction(context, requiredPerm, {
+    organizationId: reqRow.organization_id,
+  });
+
+  if (!authz.allowed) {
+    await recordAuditEvent({
+      actorUserId: context.userId,
+      actorRole: context.primaryRole,
+      organizationId: reqRow.organization_id,
+      action: "APPROVAL_DECISION_DENIED",
+      resourceType: "approval_requests",
+      resourceId: requestId,
+      outcome: "DENIED",
+      details: { reason: authz.reason, requestType: reqRow.request_type },
+    });
+    return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
+  }
+
+  // Execute transactional atomic decision via PostgreSQL function
+  const { data: updated, error: rpcError } = await admin.rpc("process_approval_decision", {
+    p_request_id: requestId,
+    p_reviewer_id: context.userId,
+    p_decision: parsed.data.decision,
+    p_reason: parsed.data.reason,
+    p_expected_version: parsed.data.expectedVersion ?? null,
+  });
+
+  if (rpcError) {
+    const isConflict = rpcError.message.includes("CONFLICT_");
+    return NextResponse.json(
+      { error: isConflict ? "CONFLICT" : "RPC_FAILED", message: rpcError.message },
+      { status: isConflict ? 409 : 500 }
+    );
+  }
+
+  await recordAuditEvent({
+    actorUserId: context.userId,
+    actorRole: context.primaryRole,
+    organizationId: reqRow.organization_id,
+    action: `APPROVAL_${parsed.data.decision}`,
+    resourceType: "approval_requests",
+    resourceId: requestId,
+    details: { requestType: reqRow.request_type, reason: parsed.data.reason },
+  });
+
+  return NextResponse.json({ request: updated });
+}
