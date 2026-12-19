@@ -72,7 +72,9 @@ test("teacher announcement reaches a student and continues through a scoped supp
   expect(teacherOption?.value).toBeTruthy();
   await assignee.selectOption(teacherOption!.value);
   await page.getByPlaceholder("Reason for this queue update").fill("Assign the student question to the course teacher.");
+  const assignment = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/support" && r.request().method() === "POST");
   await page.getByRole("button", { name: "Update", exact: true }).click();
+  expect((await assignment).ok()).toBe(true);
 
   await signIn(page, "Teacher", teacherEmail, "/dashboard/teacher");
   await page.goto("/dashboard/teacher/support");

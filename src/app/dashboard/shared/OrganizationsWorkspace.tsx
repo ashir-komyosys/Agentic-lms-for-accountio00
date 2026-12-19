@@ -27,6 +27,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
   const [shortCode, setShortCode] = useState("");
   const [organizationType, setOrganizationType] = useState<Organization["organizationType"]>("UNIVERSITY");
   const [city, setCity] = useState("");
+  const [internalAdmin, setInternalAdmin] = useState(false);
   const [coordinatorOrgId, setCoordinatorOrgId] = useState("");
   const [coordinatorName, setCoordinatorName] = useState("");
   const [coordinatorEmail, setCoordinatorEmail] = useState("");
@@ -82,7 +83,8 @@ export function OrganizationsWorkspace({ mode }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          organizationId: coordinatorOrgId,
+          organizationId: internalAdmin ? undefined : coordinatorOrgId,
+          internalAdmin,
           fullName: coordinatorName,
           email: coordinatorEmail,
           phone: coordinatorPhone || undefined,
@@ -164,13 +166,14 @@ export function OrganizationsWorkspace({ mode }: Props) {
       </div>
 
       <Card className="p-5">
-        <div className="mb-4 flex items-center gap-2"><UserPlus className="h-5 w-5 text-[#EA5003]"/><div><h2 className="font-bold">Invite an organization coordinator</h2><p className="text-xs text-slate-500">The coordinator receives a scoped role and active membership for one institution.</p></div></div>
+        <div className="mb-4 flex items-center gap-2"><UserPlus className="h-5 w-5 text-[#EA5003]"/><div><h2 className="font-bold">{internalAdmin ? "Invite an Accountio Admin" : "Invite an organization coordinator"}</h2><p className="text-xs text-slate-500">{internalAdmin ? "The invitation grants platform operations access." : "The coordinator receives access to one institution."}</p></div></div>
+        {mode === "supabase" && <label className="mb-3 block text-sm"><input type="checkbox" checked={internalAdmin} onChange={event => setInternalAdmin(event.target.checked)} /> Invite an internal Accountio Admin</label>}
         <form onSubmit={(event) => void inviteCoordinator(event)} className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          <label className="block text-xs font-semibold">Organization<select required className={inputClass} value={coordinatorOrgId} onChange={(event) => setCoordinatorOrgId(event.target.value)}><option value="">Choose an active institution</option>{activeOrganizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
+          {!internalAdmin && <label className="block text-xs font-semibold">Organization<select required className={inputClass} value={coordinatorOrgId} onChange={(event) => setCoordinatorOrgId(event.target.value)}><option value="">Choose an active institution</option>{activeOrganizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>}
           <label className="block text-xs font-semibold">Full name<input required minLength={2} maxLength={255} className={inputClass} value={coordinatorName} onChange={(event) => setCoordinatorName(event.target.value)} placeholder="Coordinator name"/></label>
           <label className="block text-xs font-semibold">Email address<input required type="email" maxLength={254} className={inputClass} value={coordinatorEmail} onChange={(event) => setCoordinatorEmail(event.target.value)} placeholder="name@institution.edu"/></label>
           <label className="block text-xs font-semibold">Phone (optional)<input maxLength={40} className={inputClass} value={coordinatorPhone} onChange={(event) => setCoordinatorPhone(event.target.value)} placeholder="+92…"/></label>
-          <div className="flex items-end"><button disabled={busy || activeOrganizations.length === 0} className="w-full rounded-xl border border-[#EA5003] px-4 py-2.5 text-sm font-bold text-[#EA5003] disabled:opacity-50">{busy ? "Sending…" : mode === "supabase" ? "Send invitation" : "Add coordinator"}</button></div>
+          <div className="flex items-end"><button disabled={busy || (!internalAdmin && activeOrganizations.length === 0)} className="w-full rounded-xl border border-[#EA5003] px-4 py-2.5 text-sm font-bold text-[#EA5003] disabled:opacity-50">{busy ? "Sending…" : mode === "supabase" ? "Send invitation" : "Add coordinator"}</button></div>
         </form>
       </Card>
     </div>

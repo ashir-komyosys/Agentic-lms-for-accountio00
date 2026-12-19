@@ -1,3 +1,4 @@
+import { workspaceRequest } from "@/lib/supabase/workspace";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { loadServerAuthContext } from "@/lib/auth/session";
@@ -29,9 +30,7 @@ async function authorizedContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock" || !isDemoModeRuntimeActive()) {
-    return { context: null, response: NextResponse.json({ error: "DEMO_SETTINGS_UNAVAILABLE", message: "The Supabase settings repository is not connected in this development phase." }, { status: 501 }) };
-  }
+  if (context.mode === "demo_mock" && !isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) {
     return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
   }
@@ -75,6 +74,7 @@ function settingsPayload(user: { id: string; email: string; fullName: string; ph
 export async function GET() {
   const { context, response } = await authorizedContext();
   if (!context) return response!;
+  if (context.mode === "supabase") return workspaceRequest("workspace_settings", context.userId);
   const store = getDemoStore();
   const user = store.users.find((candidate) => candidate.id === context.userId);
   const settings = getOrCreateDemoUserSettings(store, context.userId);
@@ -92,9 +92,11 @@ export async function PATCH(request: Request) {
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
   const input = parsed.data;
+
   const changedFields = Object.keys(input);
   if (!changedFields.length) return NextResponse.json({ error: "EMPTY_UPDATE" }, { status: 400 });
 
+  if (context.mode === "supabase") return workspaceRequest("workspace_settings", context.userId, input);
   const store = getDemoStore();
   const user = store.users.find((candidate) => candidate.id === context.userId);
   const settings = getOrCreateDemoUserSettings(store, context.userId);

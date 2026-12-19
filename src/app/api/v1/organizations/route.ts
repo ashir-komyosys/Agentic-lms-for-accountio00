@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkIntegrationReadiness } from "@/lib/env";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
-import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
+import { appendDemoAuditLog, getDemoStore, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 
 const organizationTypes = ["UNIVERSITY", "COLLEGE", "INSTITUTE", "ACADEMY", "CORPORATE"] as const;
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
   const publicOnly = searchParams.get("public") === "true";
   const readiness = checkIntegrationReadiness();
 
-  if (publicOnly && process.env.NODE_ENV !== "production" && process.env.ENABLE_MOCK_DATA === "true") {
+  if (publicOnly && isDemoModeRuntimeActive()) {
     return NextResponse.json({
       organizations: getDemoStore().organizations.filter((item) => item.status === "ACTIVE")
         .map(({ id, name, slug, shortCode, organizationType, city }) => ({
@@ -86,7 +86,7 @@ export async function GET(request: Request) {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.from("organizations")
       .select("id, name, slug, short_code, organization_type, city")
-      .eq("status", "ACTIVE").is("archived_at", null).order("name");
+      .order("name");
     if (error) return NextResponse.json({ error: "PUBLIC_ORGANIZATIONS_UNAVAILABLE" }, { status: 503 });
     return NextResponse.json({ organizations: data ?? [], mode: "supabase", simulated: false });
   }
@@ -104,7 +104,7 @@ export async function GET(request: Request) {
   }
 
   if (!readiness.supabaseAdminConfigured) return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase.from("organizations").select(
     "id, name, slug, short_code, organization_type, city, status"
   ).is("archived_at", null).order("created_at", { ascending: false });

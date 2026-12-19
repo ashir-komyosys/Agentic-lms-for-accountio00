@@ -47,7 +47,11 @@ interface AppShellProps {
 
 type ShellNotification = { id: string; title: string; body: string; category: string; createdAt: string; isRead: boolean; actionUrl: string | null };
 
-export function AppShell({
+export function AppShell(props: AppShellProps) {
+  return <WorkspaceShell key={props.userEmail + ":" + props.roleCode} {...props}/>;
+}
+
+function WorkspaceShell({
   roleLabel,
   roleCode,
   userName,
@@ -300,13 +304,18 @@ export function AppShell({
             </div>
           )}
           {(!collapsed || isMobile) && (
-            <Link
-              href="/auth/signin"
+            <button
+              type="button"
+              onClick={async () => {
+                const response = await fetch("/api/v1/auth/signout", { method: "POST" }).catch(() => null);
+                if (response?.ok) window.location.replace("/auth/signin");
+                else window.alert("Could not sign out. Please try again.");
+              }}
               title="Sign out"
               className={`rounded-md p-1.5 ${sidebarMuted} ${sidebarHover}`}
             >
               <LogOut className="h-4 w-4" />
-            </Link>
+            </button>
           )}
         </div>
       </div>
@@ -430,7 +439,7 @@ export function AppShell({
               {notificationsOpen && <div id="notification-menu" className="absolute right-0 top-11 z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl">
                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div><b className="text-sm">Notifications</b><p className="text-[11px] text-slate-500">{unreadNotifications} unread</p></div><button type="button" disabled={!unreadNotifications || notificationsUpdating} onClick={async () => { if (!await updateNotificationReadState({ action: "read_all" })) return; setNotifications((items) => items.map((item) => ({ ...item, isRead: true }))); setUnreadNotifications(0); }} className="text-xs font-semibold text-[#B9470C] disabled:opacity-40">Mark all read</button></div>
                 {notificationsError && <p role="status" className="px-4 py-3 text-xs text-rose-700">{notificationsError}</p>}
-                <div className="max-h-80 overflow-y-auto">{notifications.slice(0, 6).map((item) => <button type="button" disabled={notificationsUpdating} key={item.id} onClick={async () => { if (!item.isRead) { if (!await updateNotificationReadState({ action: "read", id: item.id })) return; setNotifications((items) => items.map((current) => current.id === item.id ? { ...current, isRead: true } : current)); setUnreadNotifications((count) => Math.max(0, count - 1)); } setNotificationsOpen(false); window.location.assign(item.actionUrl?.startsWith("/") ? item.actionUrl : notificationsHref); }} className={`block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-orange-50 disabled:cursor-wait ${item.isRead ? "bg-white" : "bg-orange-50/40"}`}><span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.isRead ? "bg-slate-200" : "bg-[#EA5003]"}`}/><span className="min-w-0"><b className="block truncate text-xs">{item.title}</b><span className="mt-0.5 block line-clamp-2 text-[11px] text-slate-500">{item.body}</span></span></span></button>)}{!notifications.length && !notificationsError && <p className="px-4 py-8 text-center text-xs text-slate-500">You’re all caught up.</p>}</div>
+                <div className="max-h-80 overflow-y-auto">{notifications.slice(0, 6).map((item) => <button type="button" disabled={notificationsUpdating} key={item.id} onClick={async () => { if (!item.isRead) { if (!await updateNotificationReadState({ action: "read", id: item.id })) return; setNotifications((items) => items.map((current) => current.id === item.id ? { ...current, isRead: true } : current)); setUnreadNotifications((count) => Math.max(0, count - 1)); } setNotificationsOpen(false); window.location.assign(item.actionUrl && /^\/[^/\\]/.test(item.actionUrl) ? item.actionUrl : notificationsHref); }} className={`block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-orange-50 disabled:cursor-wait ${item.isRead ? "bg-white" : "bg-orange-50/40"}`}><span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.isRead ? "bg-slate-200" : "bg-[#EA5003]"}`}/><span className="min-w-0"><b className="block truncate text-xs">{item.title}</b><span className="mt-0.5 block line-clamp-2 text-[11px] text-slate-500">{item.body}</span></span></span></button>)}{!notifications.length && !notificationsError && <p className="px-4 py-8 text-center text-xs text-slate-500">You’re all caught up.</p>}</div>
                 <Link href={notificationsHref} onClick={() => setNotificationsOpen(false)} className="block px-4 py-3 text-center text-xs font-bold text-[#B9470C] hover:bg-orange-50">View notification center</Link>
               </div>}
             </div>

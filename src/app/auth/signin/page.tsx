@@ -19,7 +19,8 @@ export default function SignInPage() {
   const [role, setRole] = useState<AppRoleCode>("TEACHER");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [demoPassword, setDemoPassword] = useState("AccountioDev#2026!");
+  const [demoPassword, setDemoPassword] = useState("");
+  const [recovery, setRecovery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoEnabled, setDemoEnabled] = useState(false);
@@ -33,7 +34,7 @@ export default function SignInPage() {
         if (data?.enabled && data.mockModeActive && Array.isArray(data.accounts)) {
           setDemoAccounts(data.accounts);
           setDemoEnabled(true);
-          const sharedPassword = String(data.demoPassword ?? "AccountioDev#2026!");
+          const sharedPassword = String(data.demoPassword ?? "");
           setDemoPassword(sharedPassword);
           const firstTeacher = data.accounts.find((account: { role: string }) => account.role === "TEACHER");
           if (firstTeacher) { setEmail((current) => current || firstTeacher.email); setPassword((current) => current || firstTeacher.password); }
@@ -74,10 +75,17 @@ export default function SignInPage() {
       const supabase = createSupabaseBrowserClient();
       const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       if (authError) throw new Error(authError.message);
-      const sessionResponse = await fetch("/api/v1/auth/session");
+      let sessionResponse = await fetch("/api/v1/auth/session", { cache: "no-store" });
+      for (let attempt = 0; attempt < 2 && !sessionResponse.ok; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        sessionResponse = await fetch("/api/v1/auth/session", { cache: "no-store" });
+      }
       const sessionData = await sessionResponse.json();
-      if (!sessionResponse.ok || !sessionData.user) throw new Error(sessionData.message ?? "Unable to load your verified account.");
-      if (sessionData.user.primaryRole !== role) throw new Error(`This account uses the ${String(sessionData.user.primaryRole).replaceAll("_", " ")} role. Select that role and sign in again.`);
+      if (!sessionResponse.ok || !sessionData.user) throw new Error("Your account signed in, but the server could not verify the session. Please try again in a moment.");
+      if (sessionData.user.primaryRole !== role) {
+        await supabase.auth.signOut({ scope: "local" });
+        throw new Error(`This account uses the ${String(sessionData.user.primaryRole).replaceAll("_", " ")} role. Select that role and sign in again.`);
+      }
       if (sessionData.user.accountStatus !== "ACTIVE") {
         window.location.assign("/auth/status");
         return;
@@ -178,7 +186,20 @@ export default function SignInPage() {
             <div className="acc-auth-input"><LockKeyhole/><input id="password" autoComplete={demoEnabled ? "off" : "current-password"} readOnly={demoEnabled} type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password"/></div>
             {demoEnabled && <p className="mt-2 text-xs text-slate-500">Development demo password for this account: <code className="font-semibold text-slate-700">{password || demoPassword}</code></p>}
             {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</p>}
-            <button className="acc-auth-submit mt-5" disabled={loading}>{loading ? "Signing in…" : <>Sign In <ArrowRight className="h-5 w-5"/></>}</button>
+            {!demoEnabled && <div className="mt-2 text-right text-sm">
+            <button type="button" disabled={loading} className="font-semibold text-orange-700" onClick={async () => {
+              if (!email.trim()) { setError("Enter your email address first."); return; }
+              setLoading(true); setError(null);
+              try {
+                const { error } = await createSupabaseBrowserClient().auth.resetPasswordForEmail(email.trim(), {
+                  redirectTo: new URL("/auth/set-password", window.location.origin).toString(),
+                });
+                setRecovery(error ? "Could not request a reset. Try again later." : "If the account exists, check your email for the reset link.");
+              } catch { setError("Password recovery is unavailable."); } finally { setLoading(false); }
+            }}>Forgot password?</button>
+            {recovery && <p role="status">{recovery}</p>}
+          </div>}
+          <button className="acc-auth-submit mt-5" disabled={loading}>{loading ? "Signing in…" : <>Sign In <ArrowRight className="h-5 w-5"/></>}</button>
           </form>
 
           <div className="acc-approval-note mt-5"><ShieldCheck/><div><b>Account Approval Required</b><p>New accounts and role requests may need verification and review before access is granted.</p></div></div>

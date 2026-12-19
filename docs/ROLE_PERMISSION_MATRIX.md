@@ -1,3 +1,19 @@
+## Current authorization evidence — 2026-12-19
+
+Local tests now cover restricted QR issuance and check-in: student role, active enrollment, signed batch/session match, assigned teacher issuance, expiry and duplicate denial. The Supabase QR endpoint is still an isolated route because the main live attendance/session workspace is unavailable. Isolated PostgreSQL checks of all 17 migrations and verified-TLS remote grant/audit/directory checks pass. These checks do not prove multi-organization RLS or all five live roles; only the owner has a real accepted account. See [Workflow Implementation Matrix](WORKFLOW_IMPLEMENTATION_MATRIX.md) for exact boundaries.
+
+## Prior authorization checkpoint — 2026-12-19
+
+The real Super Admin has `organizations.manage` and created the one approved institution. The protected owner is excluded from the new account directory, which is available only to a signed-in Super Admin with effective management authority; Accountio Admin can use exact-email lookup, with a server-side check of each target active organization before identity disclosure or suspend/restore. A focused integration test verifies explicit organization denial. No other live user has been provisioned for role acceptance. The live public organization directory exposes only its approved fields, while anonymous private listing is denied. Duplicate organization-code rejection, unauthorized coordinator creation and assigned-organization scope passed in isolated PostgreSQL; live multi-user and full RLS tests remain open. No coordinator invitation was sent.
+
+## Historical live authorization check — 2026-12-18
+
+Browser roles cannot execute the privileged invitation or account-management functions. Service role has execution grants. Local PostgreSQL tests cover revoked, expired, future and suspended accounts. Live role-session tests remain pending until approved owner provisioning.
+
+## Applied scope in local Supabase integration — 2026-12-18
+
+The initial owner may provision internal admins and organization coordinators. Internal admin invitations are owner only. An organization coordinator can review student applications for their active institution. Accountio admins can suspend or restore active student and teacher accounts if granted the respective manage permission. The protected owner cannot be suspended through the account management RPC. Announcement and support RPCs check role, organization and course/batch scope. These checks have local database coverage and await validation against the linked project after migration approval.
+
 # Role and permission matrix
 
 This document summarizes the approved role model and the current development demo permission baseline. The master plan remains authoritative. Effective access is dynamic; this table is not a substitute for API or database authorization.

@@ -37,12 +37,18 @@ export function SupportWorkspace({ role }: { role: SupportRole }) {
   const [error, setError] = useState("");
   const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
 
+  const request = useRef<AbortController | null>(null);
   const load = useCallback(async (preferredId?: string) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
     setLoading(true);
     try {
-      const response = await fetch("/api/v1/support", { cache: "no-store" });
+      const response = await fetch("/api/v1/support", { cache: "no-store", signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not load support tickets.");
+      if (controller !== request.current) return;
       const nextTickets = data.tickets as Ticket[];
       setTickets(nextTickets);
       setAssignees(data.assignees as Assignee[]);
@@ -54,11 +60,20 @@ export function SupportWorkspace({ role }: { role: SupportRole }) {
       if (ticket) { setStatus(ticket.status); setSelectedPriority(ticket.priority); setAssigneeId(ticket.assignedTo ?? ""); }
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load support tickets.");
-    } finally { setLoading(false); }
+      if (request.current !== controller) return;
+      setTickets([]);
+      setAssignees([]);
+      setError(controller.signal.aborted ? "Loading timed out. Refresh to retry." : cause instanceof Error ? cause.message : "Could not load support tickets.");
+    } finally {
+      window.clearTimeout(timeout);
+      if (controller === request.current) setLoading(false);
+    }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { request.current?.abort(); request.current = null; };
+  }, [load]);
 
   async function send(payload: Record<string, unknown>) {
     setBusy(true);
@@ -67,6 +82,7 @@ export function SupportWorkspace({ role }: { role: SupportRole }) {
       const response = await fetch("/api/v1/support", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Support request failed.");
+      if (!request.current) return null;
       await load(data.ticket?.id ?? selectedId);
       return data;
     } catch (cause) {

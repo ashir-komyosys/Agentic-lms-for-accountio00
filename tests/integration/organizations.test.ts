@@ -28,10 +28,11 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { GET, PATCH, POST } from "@/app/api/v1/organizations/route";
 import { POST as inviteCoordinator } from "@/app/api/v1/organizations/coordinator/route";
+import { GET as getAccounts, PATCH as patchAccount } from "@/app/api/v1/accounts/route";
 
 function thenableQuery(result: typeof mocks.adminResult | typeof mocks.serverResult) {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "is", "order"]) query[method] = vi.fn(() => query);
+  for (const method of ["select", "eq", "is", "in", "order", "limit"]) query[method] = vi.fn(() => query);
   query.maybeSingle = vi.fn(() => Promise.resolve(result));
   query.limit = vi.fn(() => Promise.resolve(result));
   query.then = (resolve: (value: typeof result) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(result).then(resolve, reject);
@@ -109,8 +110,17 @@ describe("organization management with Supabase and development data", () => {
     expect(mocks.serverFrom).not.toHaveBeenCalled();
   });
 
-  it("maps the RLS-protected Supabase rows to the existing workspace data contract", async () => {
+  it("ignores enabled mock flags in Supabase directory mode", async () => {
+    vi.stubEnv("ENABLE_MOCK_DATA","true");
+    const result = await GET(new Request("http://localhost/api/v1/organizations?public=true"));
+    expect((await result.json()).mode).toBe("supabase");
+    expect(mocks.serverFrom).toHaveBeenCalledWith("organizations");
+    expect(mocks.adminFrom).not.toHaveBeenCalled();
+  });
+
+  it("maps the guarded Supabase rows to the existing workspace data contract", async () => {
     useContext("supabase");
+    mocks.adminResult.data = [organizationRow];
     const response = await GET(new Request("http://localhost/api/v1/organizations"));
     const body = await response.json();
     expect(response.status).toBe(200);
@@ -186,7 +196,7 @@ describe("organization management with Supabase and development data", () => {
 
   it("invites a coordinator and provisions an organization-scoped role and membership", async () => {
     const context = useContext("supabase");
-    mocks.rpc.mockResolvedValueOnce({ data: "66666666-6666-4666-8666-666666666666", error: null });
+    mocks.rpc.mockResolvedValueOnce({data:{state:"send",id:"reservation"}}).mockResolvedValueOnce({data:{state:"provisioned",user:"66666666-6666-4666-8666-666666666666"}});
     const response = await inviteCoordinator(jsonRequest("http://localhost/api/v1/organizations/coordinator", "POST", {
       organizationId: organizationRow.id,
       fullName: "Ayesha Rahman",
@@ -196,26 +206,73 @@ describe("organization management with Supabase and development data", () => {
     expect(response.status).toBe(201);
     expect(body).toMatchObject({ mode: "supabase", simulated: false });
     expect(mocks.inviteUserByEmail).toHaveBeenCalledWith("ayesha@example.edu", expect.objectContaining({
-      redirectTo: "http://localhost:3000/auth/callback?next=/auth/set-password%3Fnext%3D%2Fdashboard%2Forganization",
+      redirectTo: "http://localhost:3000/auth/set-password",
     }));
-    expect(mocks.rpc).toHaveBeenCalledWith("provision_organization_coordinator", expect.objectContaining({
-      p_actor_user_id: context.userId,
-      p_organization_id: organizationRow.id,
+    expect(mocks.rpc).toHaveBeenCalledWith("staff_invitation", expect.objectContaining({
+      p_actor: context.userId,
+      p_org: organizationRow.id,
+      p_finish: "reservation",
       p_email: "ayesha@example.edu",
-      p_full_name: "Ayesha Rahman",
+      p_name: "Ayesha Rahman",
     }));
   });
 
-  it("cancels the pending Auth user if database provisioning fails", async () => {
+  it("resumes after delivery without deleting or reinviting the Auth user", async () => {
     useContext("supabase");
-    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "23514" } });
+    mocks.rpc.mockResolvedValueOnce({data:{state:"send",id:"reservation"}}).mockResolvedValueOnce({ data: null, error: { code: "23514" } }).mockResolvedValueOnce({data:{state:"provisioned"}});
     const response = await inviteCoordinator(jsonRequest("http://localhost/api/v1/organizations/coordinator", "POST", {
       organizationId: organizationRow.id,
       fullName: "Ayesha Rahman",
       email: "ayesha@example.edu",
     }));
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(503);
     expect(mocks.deleteUser).not.toHaveBeenCalled();
-    expect((await response.json()).message).toContain("pending Auth user has been reconciled");
+    expect((await response.json()).message).toContain("Retry");
+    const retry = await inviteCoordinator(jsonRequest("http://localhost/api/v1/organizations/coordinator","POST",{
+      organizationId: organizationRow.id, fullName:"Ayesha Rahman", email:"ayesha@example.edu",
+    }));
+    expect(retry.status).toBe(200);
+    expect(mocks.inviteUserByEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists only manageable account roles for a Super Admin on demand", async () => {
+    useContext("supabase");
+    const account = { id: "99999999-9999-4999-8999-999999999999", full_name: "Test Teacher", email: "teacher@example.test", primary_role_code: "TEACHER", account_status: "ACTIVE" };
+    mocks.adminResult = { data: [account], error: null };
+    const query = thenableQuery(mocks.adminResult);
+    mocks.adminFrom.mockReturnValue(query);
+    const response = await getAccounts(new Request("http://localhost/api/v1/accounts?list=true"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).accounts).toEqual([account]);
+    expect(query.in).toHaveBeenCalledWith("primary_role_code", ["STUDENT", "TEACHER", "ADMIN", "ORGANIZATION_COORDINATOR"]);
+    expect(query.limit).toHaveBeenCalledWith(20);
+  });
+
+  it("denies the broad account directory to an Accountio Admin", async () => {
+    useContext("supabase", "ADMIN");
+    const response = await getAccounts(new Request("http://localhost/api/v1/accounts?list=true"));
+    expect(response.status).toBe(403);
+    expect(mocks.adminFrom).not.toHaveBeenCalled();
+  });
+
+  it("does not reveal an account in an organization denied to the managing Admin", async () => {
+    const context = useContext("supabase", "ADMIN");
+    const adminUser = getDemoStore().users.find(user => user.primaryRole === "ADMIN")!;
+    context.userId = adminUser.id;
+    context.subject = buildDemoAuthorizationSubject(getDemoStore(), adminUser);
+    context.subject.userOverrides.push({ permissionKey: "students.manage", organizationId: organizationRow.id, effect: "DENY" });
+    const target = { id: "99999999-9999-4999-8999-999999999999", full_name: "Test Student", email: "student@example.test", primary_role_code: "STUDENT", account_status: "ACTIVE" };
+    mocks.adminFrom.mockImplementation((table: string) => thenableQuery(table === "organization_memberships"
+      ? { data: [{ organization_id: organizationRow.id }], error: null }
+      : { data: target, error: null }));
+    const response = await getAccounts(new Request("http://localhost/api/v1/accounts?email=student@example.test"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).account).toBeNull();
+    expect(mocks.adminFrom).toHaveBeenCalledWith("organization_memberships");
+    const change = await patchAccount(jsonRequest("http://localhost/api/v1/accounts", "PATCH", {
+      target: target.id, suspend: true, reason: "Testing organization scope",
+    }));
+    expect(change.status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalledWith("manage_lms_account", expect.anything());
   });
 });

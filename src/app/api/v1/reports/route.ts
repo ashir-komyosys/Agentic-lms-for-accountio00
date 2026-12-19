@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import JSZip from "jszip";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import * as XLSX from "xlsx";
+import { reportCsv, reportXlsx } from "@/lib/reports/spreadsheet";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
 import { appendDemoAuditLog, evaluateDemoLectureProgression, getDemoStore } from "@/lib/demo/store";
 
@@ -11,11 +11,6 @@ const reportTypes = ["students", "attendance", "assignments", "quiz-attempts", "
 const formats = ["CSV", "XLSX", "PDF", "ZIP"] as const;
 const exportSchema = z.object({ reportType: z.enum(reportTypes), format: z.enum(formats), courseId: z.string().optional(), batchId: z.string().optional(), studentId: z.string().optional(), dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).refine((input) => !input.dateFrom || !input.dateTo || input.dateFrom <= input.dateTo, { message: "dateFrom must be before dateTo" });
 type Row = Record<string, string | number | boolean | null>;
-
-function asCsv(rows: Row[]) {
-  const sheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ message: "No records match these filters." }]);
-  return XLSX.utils.sheet_to_csv(sheet);
-}
 
 async function asPdf(title: string, rows: Row[]) {
   const document = await PDFDocument.create();
@@ -114,17 +109,16 @@ export async function POST(request: Request) {
   const rows = getRows(context, parsed.data);
   const title = `${parsed.data.reportType.replaceAll("-", " ")} · DEMO`;
   const base = `Accountio_${parsed.data.reportType}_${new Date().toISOString().slice(0, 10)}`;
-  const workbook = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows.length ? rows : [{ message: "No records match these filters." }]), "Report");
-  const xlsxBytes = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
-  const csvText = asCsv(rows);
+  const xlsxBytes = parsed.data.format === "XLSX" || parsed.data.format === "ZIP" ? await reportXlsx(rows) : null;
+  const csvText = reportCsv(rows);
   const pdfBytes = await asPdf(title, rows);
   let bytes: Uint8Array | Buffer;
   let contentType: string;
   let filename: string;
   if (parsed.data.format === "CSV") { bytes = Buffer.from(csvText, "utf8"); contentType = "text/csv; charset=utf-8"; filename = `${base}.csv`; }
-  else if (parsed.data.format === "XLSX") { bytes = xlsxBytes; contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; filename = `${base}.xlsx`; }
+  else if (parsed.data.format === "XLSX") { bytes = xlsxBytes!; contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; filename = `${base}.xlsx`; }
   else if (parsed.data.format === "PDF") { bytes = pdfBytes; contentType = "application/pdf"; filename = `${base}.pdf`; }
-  else { const zip = new JSZip(); zip.file("Records.csv", csvText); zip.file("Records.xlsx", xlsxBytes); zip.file("Report.pdf", pdfBytes); zip.file("Export_Manifest.json", JSON.stringify({ generatedAt: new Date().toISOString(), demonstration: true, reportType: parsed.data.reportType, recordCount: rows.length, filters: { courseId: parsed.data.courseId ?? null, batchId: parsed.data.batchId ?? null, studentId: parsed.data.studentId ?? null, dateFrom: parsed.data.dateFrom ?? null, dateTo: parsed.data.dateTo ?? null } }, null, 2)); bytes = await zip.generateAsync({ type: "nodebuffer" }); contentType = "application/zip"; filename = `${base}.zip`; }
+  else { const zip = new JSZip(); zip.file("Records.csv", csvText); zip.file("Records.xlsx", xlsxBytes!); zip.file("Report.pdf", pdfBytes); zip.file("Export_Manifest.json", JSON.stringify({ generatedAt: new Date().toISOString(), demonstration: true, reportType: parsed.data.reportType, recordCount: rows.length, filters: { courseId: parsed.data.courseId ?? null, batchId: parsed.data.batchId ?? null, studentId: parsed.data.studentId ?? null, dateFrom: parsed.data.dateFrom ?? null, dateTo: parsed.data.dateTo ?? null } }, null, 2)); bytes = await zip.generateAsync({ type: "nodebuffer" }); contentType = "application/zip"; filename = `${base}.zip`; }
   const store = getDemoStore();
   store.exportJobs.unshift({ id: crypto.randomUUID(), requestedBy: context.userId, requestedRole: context.primaryRole, organizationId: store.users.find((user) => user.id === context.userId)?.organizationId ?? null, exportType: parsed.data.reportType, format: parsed.data.format, status: "COMPLETED", fileName: filename, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60 * 60_000).toISOString() });
   appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "DEMO_REPORT_EXPORTED", resourceType: "exports", details: { reportType: parsed.data.reportType, format: parsed.data.format, recordCount: rows.length } });

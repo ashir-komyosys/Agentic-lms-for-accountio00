@@ -15,7 +15,7 @@ const issueQrSchema = z.object({
 });
 
 const checkinSchema = z.object({
-  token: z.string().min(10),
+  token: z.string().min(10).max(4096),
 });
 
 export async function GET(request: Request) {
@@ -60,22 +60,30 @@ export async function GET(request: Request) {
   }
 
   const admin = createSupabaseAdminClient();
-  const { data: session } = await admin
+  const { data: session, error: sessionError } = await admin
     .from("attendance_sessions")
-    .select("*")
+    .select("id,batch_id,course_id,teacher_id,status,expires_at,rotation_seconds")
     .eq("id", parsed.data.sessionId)
-    .single();
+    .maybeSingle();
 
+  if (sessionError) return NextResponse.json({ error: "SESSION_UNAVAILABLE" }, { status: 503 });
   if (!session) {
     return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
   }
 
-  const authz = authorizeAction(context, "attendance.start", {
-    teacherBatchAssigned: session.teacher_id === context.userId || context.primaryRole === "SUPER_ADMIN" || context.primaryRole === "ADMIN",
-  });
-  if (!authz.allowed) {
-    return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
+  const isAdmin = context.primaryRole === "SUPER_ADMIN" || context.primaryRole === "ADMIN";
+  let teacherAssigned = false;
+  if (context.primaryRole === "TEACHER" && session.teacher_id === context.userId) {
+    const assignment = await admin.from("teacher_assignments").select("id")
+      .eq("teacher_id", context.userId).eq("course_id", session.course_id)
+      .eq("batch_id", session.batch_id).eq("is_active", true).maybeSingle();
+    if (assignment.error) return NextResponse.json({ error: "ASSIGNMENT_UNAVAILABLE" }, { status: 503 });
+    teacherAssigned = Boolean(assignment.data);
   }
+  const allowed = isAdmin
+    ? authorizeAction(context, context.primaryRole === "ADMIN" ? "attendance.correct" : "attendance.start").allowed
+    : teacherAssigned && authorizeAction(context, "attendance.start", { teacherBatchAssigned: true }).allowed;
+  if (!allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
 
   if (session.status !== "ACTIVE" || new Date(session.expires_at).getTime() <= Date.now()) {
     return NextResponse.json({ error: "SESSION_EXPIRED", message: "Attendance session is closed or expired." }, { status: 409 });
@@ -138,6 +146,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
   }
+  if (context.primaryRole !== "STUDENT") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
 
   const env = getServerEnv();
   const verification = verifySignedQrToken(parsed.data.token, env.QR_SIGNING_SECRET);
@@ -149,25 +158,29 @@ export async function POST(request: Request) {
   const admin = createSupabaseAdminClient();
 
   // Verify session is still ACTIVE
-  const { data: session } = await admin
+  const { data: session, error: sessionError } = await admin
     .from("attendance_sessions")
-    .select("*")
+    .select("id,batch_id,course_id,status,expires_at,started_at,late_grace_minutes")
     .eq("id", sessionId)
-    .single();
+    .maybeSingle();
 
+  if (sessionError) return NextResponse.json({ error: "SESSION_UNAVAILABLE" }, { status: 503 });
+  if (session && session.batch_id !== batchId) return NextResponse.json({ error: "INVALID_QR_SCOPE" }, { status: 400 });
   if (!session || session.status !== "ACTIVE" || new Date(session.expires_at).getTime() <= Date.now()) {
     return NextResponse.json({ error: "SESSION_CLOSED", message: "Attendance session is no longer active." }, { status: 409 });
   }
 
   // Verify active enrollment in this batch (prevents unauthorized batch check-ins)
-  const { data: enrollment } = await admin
+  const { data: enrollment, error: enrollmentError } = await admin
     .from("enrollments")
-    .select("id, organization_id, status")
+    .select("id, organization_id")
     .eq("batch_id", batchId)
+    .eq("course_id", session.course_id)
     .eq("student_id", context.userId)
     .eq("status", "ACTIVE")
     .maybeSingle();
 
+  if (enrollmentError) return NextResponse.json({ error: "ENROLLMENT_UNAVAILABLE" }, { status: 503 });
   if (!enrollment) {
     await recordAuditEvent({
       actorUserId: context.userId,
@@ -199,7 +212,7 @@ export async function POST(request: Request) {
       check_in_method: "QR_SCAN",
       recorded_by: context.userId,
     })
-    .select("*")
+    .select("id,session_id,student_id,status,checked_in_at")
     .single();
 
   if (insertErr) {
@@ -210,8 +223,11 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return NextResponse.json({ error: "CHECKIN_FAILED", message: insertErr.message }, { status: 500 });
+    return NextResponse.json({ error: "CHECKIN_FAILED" }, { status: 503 });
   }
 
+  await recordAuditEvent({ actorUserId: context.userId, actorRole: context.primaryRole,
+    action: "ATTENDANCE_QR_CHECKIN", resourceType: "attendance_records", resourceId: record.id,
+    details: { sessionId } });
   return NextResponse.json({ record }, { status: 201 });
 }

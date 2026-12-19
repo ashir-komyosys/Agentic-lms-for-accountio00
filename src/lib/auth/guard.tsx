@@ -56,7 +56,7 @@ export async function requireRoleWorkspace(
     redirect("/auth/signin");
   }
 
-  if (context.accountStatus !== "ACTIVE") {
+  if (context.accountStatus !== "ACTIVE" || !context.emailVerified) {
     redirect("/auth/status");
   }
 

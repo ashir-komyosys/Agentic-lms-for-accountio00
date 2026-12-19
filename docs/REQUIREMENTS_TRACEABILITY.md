@@ -1,3 +1,19 @@
+## Current requirements evidence — 2026-12-19
+
+Use [Workflow Implementation Matrix](WORKFLOW_IMPLEMENTATION_MATRIX.md) as the current per-workflow status. Local TypeScript, compatibility-mode ESLint, 129/129 Vitest tests, a Next.js production build, 11/11 complete Edge demo journeys and isolated PostgreSQL loading of all 17 migrations pass. The dependency audit reports no known findings after the spreadsheet and package updates. The verified-TLS remote read-only check confirms 17 applied migrations, active owner, selected grants, audit guard, Auth health and directory confidentiality. The only live end-to-end product slice verified remains owner sign-in plus one approved organization creation and persistence. Demo workflow coverage does not imply live Supabase acceptance; no additional remote user or record was created in this checkpoint.
+
+## Prior live organization checkpoint — 2026-12-19
+
+The real owner signed in as Super Admin and created the single approved `ALMSTEST26` institution through the application. Its Supabase row, exact fields and `ORGANIZATION_CREATED` audit entry were checked with verified TLS. It remained visible after restarting the Supabase-mode app. Public directory output omitted contact email; anonymous private listing returned 401. No coordinator was invited. Local PostgreSQL checks passed duplicate-code and cross-organization coordinator-scope cases; these are not live RLS acceptance. An on-demand Super Admin account directory was implemented without creating users. Admin exact-email lookup and account status change now check each target active organization for an explicit permission denial. Migrations 001–017 are applied. Current automated evidence is 119 passing Vitest tests, TypeScript and ESLint; the final production build succeeded with 141 app paths. The Edge suite passed 9/11 on its initial full run; the two failed journeys passed on focused rerun after correcting a stale assertion, while one local connection reset did not recur. Remaining production integration includes non-owner role onboarding, live cross-tenant tests, academic repositories, storage, AI, email and deployment. The dated audit snapshot and checkpoints below are historical.
+
+## Historical live backend checkpoint — 2026-12-18
+
+Migration 017 is applied. Live schema and selected effective privileges were checked read-only. Owner provisioning and production role journeys remain unverified. See `scripts/verify-supabase-security.cjs` for the repeatable checks.
+
+## Verified local Supabase slice — 2026-12-18
+
+Migration 017 supplies a public six-column organization directory, guarded role and application RPCs, invitation reservation and recovery, support, announcements, preferences and account suspension. API and UI routes are locally implemented for these. `scripts/check-postgres.cjs` tests database grants and selected transactions. The real project has migrations 001–016 applied according to the read-only migration list. Migration 017, live owner authentication, private storage, all five production role journeys, AI, email delivery and production acceptance remain pending.
+
 # Accountio LMS requirements traceability
 
 This is the evidence-based feature checklist for the approved product specification in [MASTER_DEVELOPMENT_PLAN.md](MASTER_DEVELOPMENT_PLAN.md) and [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md). It separates local demo implementation from production integration. `Implemented (demo)` means the local mock workflow is present; it does not mean a live service is ready.

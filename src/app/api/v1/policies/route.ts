@@ -35,11 +35,7 @@ export async function GET() {
     return NextResponse.json({ source: "demo_mock", policies });
   }
   if (!readiness.supabaseConfigured) {
-    return NextResponse.json({
-      source: "defaults_fallback_unconfigured",
-      policies: Object.values(DEFAULT_POLICY_CATALOG),
-      versions: [],
-    });
+    return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   }
 
   if (errorCode === "UNAUTHENTICATED" || !context) {

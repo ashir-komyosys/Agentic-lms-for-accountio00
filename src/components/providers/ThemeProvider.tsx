@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 type ThemeMode = "light" | "dark" | "system";
 
@@ -36,10 +36,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener("change", apply);
   }, [theme]);
 
-  const setTheme = (next: ThemeMode) => {
+  const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next);
     window.localStorage.setItem("accountio-lms-theme", next);
-  };
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>

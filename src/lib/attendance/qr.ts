@@ -22,8 +22,8 @@ export function generateSignedQrToken(
     nowMs?: number;
   }
 ): { token: string; payload: QrTokenPayload } {
-  if (!params.secret || params.secret.length < 16) {
-    throw new Error("QR_SIGNING_SECRET must be configured with at least 16 characters.");
+  if (!params.secret || params.secret.length < 32) {
+    throw new Error("QR_SIGNING_SECRET must be configured with at least 32 characters.");
   }
 
   const nowMs = params.nowMs ?? Date.now();
@@ -78,10 +78,17 @@ export function verifySignedQrToken(
 
   try {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as QrTokenPayload;
-    if (!payload.sessionId || !payload.batchId || typeof payload.expiresAtMs !== "number") {
+    if (typeof payload.sessionId !== "string" || !payload.sessionId ||
+      typeof payload.batchId !== "string" || !payload.batchId ||
+      typeof payload.nonce !== "string" || !payload.nonce ||
+      !Number.isInteger(payload.slot) || !Number.isFinite(payload.issuedAtMs) ||
+      !Number.isFinite(payload.expiresAtMs) || payload.expiresAtMs <= payload.issuedAtMs) {
       return { valid: false, reason: "Incomplete QR token payload." };
     }
-    if (nowMs > payload.expiresAtMs) {
+    if (payload.issuedAtMs > nowMs + 5_000) {
+      return { valid: false, reason: "QR token was issued in the future." };
+    }
+    if (nowMs >= payload.expiresAtMs) {
       return { valid: false, reason: "QR token has expired. Please scan the latest QR on the classroom screen." };
     }
     return { valid: true, payload };

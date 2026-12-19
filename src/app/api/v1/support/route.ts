@@ -1,3 +1,4 @@
+import { workspaceRequest } from "@/lib/supabase/workspace";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -17,7 +18,6 @@ async function authorizedContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
   if (!["SUPER_ADMIN", "ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT"].includes(context.primaryRole)) return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
   return { context, response: null };
@@ -65,6 +65,7 @@ function eligibleAssignees(store: ReturnType<typeof getDemoStore>, organizationI
 export async function GET() {
   const { context, response } = await authorizedContext();
   if (!context) return response!;
+  if (context.mode === "supabase") return workspaceRequest("support_workspace", context.userId);
   const store = getDemoStore();
   const tickets = store.supportTickets.filter((ticket) => canView(context, ticket)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((ticket) => ({
     ...ticket,
@@ -86,6 +87,7 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(payload);
   if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
   const input = parsed.data;
+  if (context.mode === "supabase") return workspaceRequest("support_workspace", context.userId, input);
   const store = getDemoStore();
   const user = store.users.find((item) => item.id === context.userId);
   if (!user) return NextResponse.json({ error: "PROFILE_MISSING" }, { status: 403 });

@@ -1,3 +1,11 @@
+## Live migration status — 2026-12-18
+
+Remote history confirms migrations 001–017 applied on project `vyunvwgtnoluwcygfwua`. Read-only SQL found `staff_invitations`, organizations, audit logs, approvals, support tickets, announcements and user preferences. Existing data was not reset or overwritten. The prior preparation notes below predate the migration application.
+
+## Prepared migration 017 — 2026-12-18
+
+The local migration adds `public.staff_invitations`, restricted registration and approval RPCs, active role checks, an organization directory, application settings, support, announcement and account lifecycle RPCs. Existing migrations 001–016 are unchanged. Local PostgreSQL 17 loaded all migrations. The linked Supabase project has not received 017, so the live schema and existing-data compatibility still require verification after approval.
+
 # Database Schema Documentation
 
 Accountio Agentic LMS uses a normalized PostgreSQL schema managed through versioned SQL migrations in `supabase/migrations/`.

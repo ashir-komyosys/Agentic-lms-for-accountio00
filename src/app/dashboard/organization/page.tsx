@@ -13,7 +13,7 @@ export default async function OrganizationDashboardPage() {
 
   const { context } = guard;
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
-  const orgId = context.subject.activeOrgMemberships[0] ?? null;
+  const orgId = context.assignedRoles.find(r => r.roleCode === "ORGANIZATION_COORDINATOR" && !r.customRoleId)?.organizationId ?? null;
   const admin = createSupabaseAdminClient();
 
   const [orgRes, studentsRes, pendingAppsRes, certsRes] = orgId
@@ -21,9 +21,10 @@ export default async function OrganizationDashboardPage() {
         admin.from("organizations").select("*").eq("id", orgId).single(),
         admin
           .from("organization_memberships")
-          .select("id, user_id, roll_or_registration_number, degree_or_department, status, user_profiles(full_name, email)")
+          .select("id, user_id, roll_or_registration_number, degree_or_department, status, user_profiles!organization_memberships_user_id_fkey(full_name)", { count: "exact" })
           .eq("organization_id", orgId)
           .eq("membership_role", "STUDENT")
+          .eq("status", "ACTIVE")
           .limit(10),
         admin
           .from("student_applications")
@@ -35,7 +36,7 @@ export default async function OrganizationDashboardPage() {
           .select("*", { count: "exact", head: true })
           .eq("organization_id", orgId),
       ])
-    : [{ data: null }, { data: [] }, { count: 0 }, { count: 0 }];
+    : [{ data: null, error: new Error("Organization assignment missing") }, { data: [], count: null, error: new Error("Organization assignment missing") }, { count: null, error: new Error("Organization assignment missing") }, { count: null, error: new Error("Organization assignment missing") }];
 
   const canApproveStudents = authorizeAction(context, "students.approve", { organizationId: orgId }).allowed;
   const canResetQuizzes = authorizeAction(context, "quizzes.reset.approve", { organizationId: orgId }).allowed;
@@ -55,11 +56,13 @@ export default async function OrganizationDashboardPage() {
       ]}
     >
       <div className="space-y-6">
+        {(!orgId || orgRes.error) && <Card className="border-red-200 p-4 text-sm text-red-700">Your organization workspace is unavailable. Contact Accountio support to verify your active institution assignment.</Card>}
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
             {orgRes.data?.name ?? "Organization"} · Coordinator Workspace
           </h1>
           <p className="text-xs text-[var(--acc-text-secondary)]">
+            {canApproveStudents && <a className="font-semibold underline" href="/dashboard/admin/action-center">Review student applications</a>}{" "}
             Strictly scoped to your institution&apos;s approved students, reports, and allocated certificates.
           </p>
         </div>
@@ -67,24 +70,24 @@ export default async function OrganizationDashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard
             label="Organization Students"
-            value={(studentsRes.data ?? []).length}
+            value={studentsRes.error ? "Unavailable" : studentsRes.count ?? "Unavailable"}
             icon={<GraduationCap className="h-4 w-4" />}
           />
           <KpiCard
             label="Pending Applications"
-            value={pendingAppsRes.count ?? 0}
+            value={pendingAppsRes.error ? "Unavailable" : pendingAppsRes.count ?? "Unavailable"}
             icon={<CheckSquare className="h-4 w-4" />}
           />
           <KpiCard
             label="Allocated Certificates"
-            value={certsRes.count ?? 0}
+            value={certsRes.error ? "Unavailable" : certsRes.count ?? "Unavailable"}
             sublabel="Issued by Accountio"
             icon={<Award className="h-4 w-4" />}
           />
           <KpiCard
-            label="Tenant Isolation"
-            value="Enforced"
-            sublabel="Own records only"
+            label="Workspace Scope"
+            value="Assigned org"
+            sublabel="Institution workspace"
             icon={<Shield className="h-4 w-4" />}
           />
         </div>
@@ -95,7 +98,9 @@ export default async function OrganizationDashboardPage() {
               <Users className="h-4 w-4 text-[#EA5003]" />
               <h2 className="text-sm font-bold">Our Organization Students</h2>
             </div>
-            {(studentsRes.data ?? []).length === 0 ? (
+            {studentsRes.error ? (
+              <p className="py-6 text-xs text-red-700">The student directory is temporarily unavailable.</p>
+            ) : (studentsRes.data ?? []).length === 0 ? (
               <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
                 No students affiliated with this organization yet.
               </p>

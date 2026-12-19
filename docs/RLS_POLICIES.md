@@ -1,3 +1,19 @@
+## Owner invitation state — 2026-12-18
+
+The invited Auth user, application profile and system Super Admin role are linked. Before accepting the invitation, `email_confirmed_at` is null, profile `email_verified` is false and `active_lms_role` returns false. Live action-level checks await acceptance. No additional role assignments or invites were made.
+
+## Verified TLS and owner preflight — 2026-12-18
+
+Using Supabase's root CA, the live read-only PostgreSQL checks passed with certificate verification enabled. Initial owner reservation, pending invitation and active owner counts are all zero. Protected-owner and organization creation checks passed against the isolated local database. Real owner session and live RLS checks await invitation acceptance.
+
+## Live verification — 2026-12-18
+
+Remote history records migration 017. Read-only checks confirmed organization directory column grants and denied access to `contact_email` through the public API. Runtime roles have no effective UPDATE, DELETE or TRUNCATE privileges on audit logs, and the append-only trigger exists. Browser roles cannot execute `staff_invitation` or `manage_lms_account`; service role can. These checks did not execute live destructive statements or verify every RLS policy with real user sessions. The PostgreSQL pooler check used encrypted TLS without certificate verification because its chain was untrusted locally.
+
+## Migration 017 security review — 2026-12-18
+
+The public organization directory grants SELECT only on id, name, slug, short_code, organization_type and city for active non-archived records. Internal organization fields remain unavailable to browser roles. Privileged RPCs require service role and validate the acting user against current Auth, profile, role, membership and permission state. Audit tables have runtime UPDATE, DELETE and TRUNCATE revoked plus a trigger that rejects those operations. The local test checks effective privileges, including column privileges, and cross-organization support access. Live Supabase policy checks are still pending.
+
 # Row Level Security (RLS) Policies
 
 All domain tables in `public` have RLS enabled (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`).

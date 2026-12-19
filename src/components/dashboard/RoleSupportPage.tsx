@@ -11,5 +11,5 @@ export async function RoleSupportPage({ role }: { role: WorkspaceRole }) {
   const guard = await requireRoleWorkspace([role]);
   if ("unconfigured" in guard) return guard.unconfigured;
   const { context } = guard;
-  return <AppShell roleLabel={`${roleName[role]} · Support`} roleCode={role} userName={context.fullName} userEmail={context.email} organizationName={context.assignedRoles.find((item) => item.roleCode === role)?.organizationName} navGroups={navByRole[role]} isDemoMode={context.mode === "demo_mock"} breadcrumbs={[{ label: roleName[role] }, { label: "Support Center" }]}><SupportWorkspace role={role}/></AppShell>;
+  return <AppShell roleLabel={`${roleName[role]} · Support`} roleCode={role} userName={context.fullName} userEmail={context.email} organizationName={context.assignedRoles.find((item) => item.roleCode === role)?.organizationName} navGroups={navByRole[role]} isDemoMode={context.mode === "demo_mock"} breadcrumbs={[{ label: roleName[role] }, { label: "Support Center" }]}><SupportWorkspace key={context.userId + role} role={role}/></AppShell>;
 }

@@ -100,10 +100,13 @@ export async function loadServerAuthContext(): Promise<{
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  let authResult = await supabase.auth.getUser();
+  if (authResult.error?.name === "AuthRetryableFetchError") {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    authResult = await supabase.auth.getUser();
+  }
+  const { user } = authResult.data;
+  const authError = authResult.error;
 
   if (authError || !user) {
     return { context: null, errorCode: "UNAUTHENTICATED" };
@@ -117,7 +120,7 @@ export async function loadServerAuthContext(): Promise<{
     .eq("id", user.id)
     .single();
 
-  if (profileError || !loadedProfile) {
+  if (profileError || !loadedProfile || loadedProfile.archived_at || loadedProfile.account_status === "SUSPENDED") {
     return { context: null, errorCode: "PROFILE_MISSING" };
   }
 
@@ -126,18 +129,17 @@ export async function loadServerAuthContext(): Promise<{
   let profile = loadedProfile;
   const authEmail = user.email?.trim().toLowerCase();
   const emailVerified = Boolean(user.email_confirmed_at);
-  const profileUpdates: Record<string, unknown> = {};
-  if (profile.email_verified !== emailVerified) profileUpdates.email_verified = emailVerified;
-  if (authEmail && String(profile.email).toLowerCase() !== authEmail) profileUpdates.email = authEmail;
-  if (emailVerified && profile.account_status === "PENDING_EMAIL") profileUpdates.account_status = "PENDING_APPROVAL";
-
-  if (Object.keys(profileUpdates).length) {
-    const { error: syncError } = await db.from("user_profiles").update(profileUpdates).eq("id", user.id);
-    if (syncError) return { context: null, errorCode: "PROFILE_MISSING" };
-    profile = { ...profile, ...profileUpdates };
+  if (profile.email_verified !== emailVerified || (authEmail && String(profile.email).toLowerCase() !== authEmail)
+      || (emailVerified && profile.account_status === "PENDING_EMAIL")) {
+    const { error } = await db.rpc("sync_auth_profile", { actor: user.id });
+    if (error) return { context: null, errorCode: "PROFILE_MISSING" };
+    const { data } = await db.from("user_profiles").select("*").eq("id", user.id).single();
+    if (!data || data.archived_at || data.account_status === "SUSPENDED" || data.email_verified !== emailVerified)
+      return { context: null, errorCode: "PROFILE_MISSING" };
+    profile = data;
   }
 
-  const { data: userRoles } = await db
+  const { data: userRoles, error: rolesError } = await db
     .from("user_roles")
     .select(
       `
@@ -162,32 +164,34 @@ export async function loadServerAuthContext(): Promise<{
           permissions ( key )
         )
       ),
-      organizations ( name )
+      organizations ( name, status, archived_at )
     `
     )
     .eq("user_id", user.id)
     .eq("is_active", true);
 
-  const { data: memberships } = await db
+  const { data: memberships, error: membershipError } = await db
     .from("organization_memberships")
-    .select("organization_id")
+    .select("organization_id,membership_role,organizations!inner(status,archived_at)")
+    .eq("organizations.status","ACTIVE").is("organizations.archived_at",null)
     .eq("user_id", user.id)
     .eq("status", "ACTIVE");
 
   const activeOrgMemberships = (memberships ?? []).map((m) => m.organization_id as string);
 
-  const { data: orgPerms } = activeOrgMemberships.length
+  const { data: orgPerms, error: orgError } = activeOrgMemberships.length
     ? await db
         .from("organization_permissions")
         .select("organization_id, effect, permissions ( key )")
         .in("organization_id", activeOrgMemberships)
-    : { data: [] };
+    : { data: [], error: null };
 
-  const { data: userOverrides } = await db
+  const { data: userOverrides, error: overrideError } = await db
     .from("user_permission_overrides")
     .select("organization_id, effect, expires_at, permissions ( key )")
     .eq("user_id", user.id);
 
+  if (rolesError || membershipError || orgError || overrideError) return { context: null, errorCode: "NOT_CONFIGURED" };
   const roleGrants: RoleGrant[] = [];
   const assignedRoles: ServerAuthContext["assignedRoles"] = [];
   const now = Date.now();
@@ -219,6 +223,10 @@ export async function loadServerAuthContext(): Promise<{
     const globalDenies = globalRoleOverrides.filter((item) => item.effect === "DENY").map((item) => item.permissionKey);
     const roleCode = (roleObj.base_role ?? roleObj.code) as AppRoleCode;
     const organizationId = (ur.organization_id as string | null) ?? null;
+    if (organizationId && (!orgObj || orgObj.status !== "ACTIVE" || orgObj.archived_at || !activeOrgMemberships.includes(organizationId))) continue;
+    if (organizationId && (roleCode === "ADMIN" || roleCode === "SUPER_ADMIN")) continue;
+    if (roleCode === "ORGANIZATION_COORDINATOR" && (!organizationId || !memberships?.some(m => m.organization_id === organizationId && m.membership_role === "COORDINATOR"))) continue;
+    if (roleCode === "SUPER_ADMIN" && (!roleObj.is_system || organizationId)) continue;
     const customRoleId = roleObj.is_system ? undefined : roleObj.id as string;
     roleGrants.push({
       roleCode,
@@ -275,6 +283,9 @@ export async function loadServerAuthContext(): Promise<{
     })
     .filter((v): v is PermissionOverride => v !== null);
 
+  if (profile.account_status === "ACTIVE" && (!emailVerified || !assignedRoles.some(r => !r.customRoleId && r.roleCode === profile.primary_role_code))) {
+    return { context: null, errorCode: "UNAUTHENTICATED" };
+  }
   const subject: AuthorizationSubject = {
     userId: profile.id as string,
     accountStatus: profile.account_status as AccountStatus,

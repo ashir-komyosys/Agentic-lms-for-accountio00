@@ -1,3 +1,4 @@
+import { inviteStaff } from "@/lib/auth/invite";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -7,7 +8,8 @@ import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 const inviteSchema = z.object({
-  organizationId: z.string().uuid(),
+  organizationId: z.string().uuid().optional(),
+  internalAdmin: z.boolean().default(false),
   fullName: z.string().trim().min(2).max(255),
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
   phone: z.string().trim().min(7).max(40).optional().or(z.literal("")),
@@ -30,6 +32,17 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const input = parsed.data;
 
+  if (input.internalAdmin) {
+    if (context.mode !== "supabase" || input.organizationId || !checkIntegrationReadiness().supabaseAdminConfigured) {
+      return NextResponse.json({ error: "INVALID_ADMIN_INVITE" }, { status: 400 });
+    }
+    const result = await inviteStaff(createSupabaseAdminClient(), getServerEnv().NEXT_PUBLIC_APP_URL, {
+      actor: context.userId, organization: null, role: "ADMIN", email: input.email, name: input.fullName, phone: input.phone,
+    });
+    if (result === "sent" || result === "existing") return NextResponse.json({ message: result === "sent" ? "Admin invitation sent." : "Admin already provisioned." });
+    return NextResponse.json({ message: "Admin invitation " + result + ". Check the account before retrying." }, { status: result === "conflict" ? 409 : 503 });
+  }
+  if (!input.organizationId) return NextResponse.json({ error: "ORGANIZATION_REQUIRED" }, { status: 400 });
   if (context.mode === "demo_mock") {
     const store = getDemoStore();
     const organization = store.organizations.find((item) => item.id === input.organizationId && item.status === "ACTIVE");
@@ -81,41 +94,19 @@ export async function POST(request: Request) {
   if (organizationError) return NextResponse.json({ error: "ORGANIZATIONS_QUERY_FAILED" }, { status: 503 });
   if (!organization) return NextResponse.json({ error: "ORGANIZATION_NOT_FOUND" }, { status: 404 });
 
-  const env = getServerEnv();
-  const redirectTo = new URL("/auth/callback?next=/auth/set-password%3Fnext%3D%2Fdashboard%2Forganization", env.NEXT_PUBLIC_APP_URL).toString();
-  const { data: inviteData, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(input.email, {
-    data: { full_name: input.fullName, requested_role: "ORGANIZATION_COORDINATOR" },
-    redirectTo,
+  const result = await inviteStaff(supabase, getServerEnv().NEXT_PUBLIC_APP_URL, {
+    actor: context.userId, organization: organization.id, role: "ORGANIZATION_COORDINATOR",
+    email: input.email, name: input.fullName, phone: input.phone,
   });
-  if (inviteError || !inviteData.user) {
-    const isDuplicate = /already|registered|exists/i.test(inviteError?.message ?? "");
+  if (result !== "sent" && result !== "existing") {
     return NextResponse.json({
-      error: isDuplicate ? "EMAIL_ALREADY_REGISTERED" : "INVITATION_FAILED",
-      message: isDuplicate ? "An account already exists for this email." : "Supabase could not send the invitation. Check the Auth email and redirect URL settings.",
-    }, { status: isDuplicate ? 409 : 502 });
+      error: "INVITATION_" + result.toUpperCase(),
+      message: result === "pending" ? "Invitation pending. Retry these exact details in five minutes to resume setup." : "Check the account and organization before retrying.",
+    }, { status: result === "conflict" ? 409 : result === "forbidden" ? 403 : 503 });
   }
-
-  const { error: provisionError } = await supabase.rpc("provision_organization_coordinator", {
-    p_actor_user_id: context.userId,
-    p_organization_id: organization.id,
-    p_user_id: inviteData.user.id,
-    p_email: input.email,
-    p_full_name: input.fullName,
-    p_phone: input.phone || null,
-  });
-
-  if (provisionError) {
-    const status = provisionError.code === "42501" ? 403 : provisionError.code === "23505" ? 409 : provisionError.code === "P0002" ? 404 : 500;
-    return NextResponse.json({
-      error: status === 403 ? "FORBIDDEN" : status === 409 ? "EMAIL_ALREADY_REGISTERED" : status === 404 ? "ORGANIZATION_NOT_FOUND" : "COORDINATOR_PROVISION_FAILED",
-      message: "Supabase sent the invitation, but the coordinator record was not saved. Do not retry this email until the pending Auth user has been reconciled by an administrator.",
-    }, { status });
-  }
-
   return NextResponse.json({
-    mode: "supabase",
-    simulated: false,
+    mode: "supabase", simulated: false,
     invitation: { fullName: input.fullName, email: input.email, organizationName: organization.name },
-    message: "Coordinator invitation sent. Access becomes available after the recipient accepts and verifies the email.",
-  }, { status: 201 });
+    message: result === "sent" ? "Coordinator invitation sent." : "Coordinator already provisioned. Use the original email or password recovery.",
+  }, { status: result === "sent" ? 201 : 200 });
 }

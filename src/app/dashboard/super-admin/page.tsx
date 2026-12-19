@@ -26,15 +26,7 @@ export default async function SuperAdminDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [
-    { count: orgCount },
-    { count: studentCount },
-    { count: teacherCount },
-    { count: courseCount },
-    { count: pendingApprovalsCount },
-    { data: pendingRequests },
-    { data: recentAudits },
-  ] = await Promise.all([
+  const [orgs, students, teachers, courses, pendingApprovals, pendingRequests, recentAudits] = await Promise.all([
     admin.from("organizations").select("*", { count: "exact", head: true }).is("archived_at", null),
     admin.from("user_profiles").select("*", { count: "exact", head: true }).eq("primary_role_code", "STUDENT"),
     admin.from("user_profiles").select("*", { count: "exact", head: true }).eq("primary_role_code", "TEACHER"),
@@ -43,6 +35,7 @@ export default async function SuperAdminDashboardPage() {
     admin.from("approval_requests").select("*").eq("status", "PENDING").order("created_at", { ascending: false }).limit(8),
     admin.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(6),
   ]);
+  const countValue = (result: { count: number | null; error: unknown }) => result.error ? "Unavailable" : result.count ?? "Unavailable";
 
   return (
     <AppShell
@@ -79,13 +72,13 @@ export default async function SuperAdminDashboardPage() {
 
         {/* Live Platform KPIs */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <KpiCard label="Organizations" value={orgCount ?? 0} icon={<Building2 className="h-4 w-4" />} />
-          <KpiCard label="Total Students" value={studentCount ?? 0} icon={<GraduationCap className="h-4 w-4" />} />
-          <KpiCard label="Teachers" value={teacherCount ?? 0} icon={<Users className="h-4 w-4" />} />
-          <KpiCard label="Master Courses" value={courseCount ?? 0} icon={<BookOpen className="h-4 w-4" />} />
+          <KpiCard label="Organizations" value={countValue(orgs)} icon={<Building2 className="h-4 w-4" />} />
+          <KpiCard label="Total Students" value={countValue(students)} icon={<GraduationCap className="h-4 w-4" />} />
+          <KpiCard label="Teachers" value={countValue(teachers)} icon={<Users className="h-4 w-4" />} />
+          <KpiCard label="Master Courses" value={countValue(courses)} icon={<BookOpen className="h-4 w-4" />} />
           <KpiCard
             label="Pending Approvals"
-            value={pendingApprovalsCount ?? 0}
+            value={countValue(pendingApprovals)}
             sublabel="Action Center queue"
             icon={<CheckSquare className="h-4 w-4" />}
           />
@@ -106,13 +99,15 @@ export default async function SuperAdminDashboardPage() {
               </Link>
             </div>
 
-            {(pendingRequests ?? []).length === 0 ? (
+            {pendingRequests.error ? (
+              <p className="py-8 text-center text-xs text-red-700">The request queue is temporarily unavailable.</p>
+            ) : (pendingRequests.data ?? []).length === 0 ? (
               <p className="py-8 text-center text-xs text-[var(--acc-text-secondary)]">
                 No pending requests in the queue.
               </p>
             ) : (
               <div className="divide-y divide-[var(--acc-border)]">
-                {(pendingRequests ?? []).map((req) => (
+                {(pendingRequests.data ?? []).map((req) => (
                   <div key={req.id} className="flex items-center justify-between gap-3 py-3 text-xs">
                     <div className="min-w-0">
                       <p className="font-semibold truncate">{req.title}</p>
@@ -140,7 +135,7 @@ export default async function SuperAdminDashboardPage() {
                 <span className="flex items-center gap-2 font-medium">
                   <Sliders className="h-4 w-4 text-[#EA5003]" /> Central Policy Engine
                 </span>
-                <span className="text-[var(--acc-text-secondary)]">70% / 10 attempts / 30s QR</span>
+                  <span className="text-[var(--acc-text-secondary)]">View effective policies</span>
               </Link>
               <Link
                 href="/dashboard/super-admin/permissions"
@@ -173,11 +168,13 @@ export default async function SuperAdminDashboardPage() {
             <Activity className="h-4 w-4 text-[#EA5003]" />
             <h2 className="text-sm font-bold">Recent Security & Governance Audit Logs</h2>
           </div>
-          {(recentAudits ?? []).length === 0 ? (
+          {recentAudits.error ? (
+            <p className="text-xs text-red-700">Audit history is temporarily unavailable.</p>
+          ) : (recentAudits.data ?? []).length === 0 ? (
             <p className="text-xs text-[var(--acc-text-secondary)]">No audit events recorded yet.</p>
           ) : (
             <div className="space-y-2 text-xs">
-              {(recentAudits ?? []).map((log) => (
+              {(recentAudits.data ?? []).map((log) => (
                 <div
                   key={log.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--acc-border)] px-3 py-2"

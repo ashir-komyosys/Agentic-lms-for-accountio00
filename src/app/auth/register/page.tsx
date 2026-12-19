@@ -15,14 +15,14 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
-  const [demoPassword, setDemoPassword] = useState("AccountioDev#2026!");
+  const [demoPassword, setDemoPassword] = useState("");
   const [form, setForm] = useState({ fullName: "", email: "", phone: "", password: "", organizationId: "", isIndependent: false, registrationOrRollNumber: "", degreeOrDepartment: "", semester: "", policyConsent: false, designation: "", qualifications: "", expertise: "", experienceYears: 1 });
 
   useEffect(() => {
     fetch("/api/v1/organizations?public=true").then((response) => response.json()).then((data) => setOrgs(data.organizations ?? [])).catch(() => {});
     fetch("/api/v1/demo/session").then((response) => response.json()).then((data) => {
       if (data?.enabled && data.mockModeActive) {
-        const sharedPassword = String(data.demoPassword ?? "AccountioDev#2026!");
+        const sharedPassword = String(data.demoPassword ?? "");
         setDemoMode(true); setDemoPassword(sharedPassword); setForm((current) => ({ ...current, password: sharedPassword }));
       }
     }).catch(() => {});

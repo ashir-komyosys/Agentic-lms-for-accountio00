@@ -34,7 +34,7 @@ test("student correction request is reviewed and the issued replacement supersed
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept("Verified against the approved identity record."));
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(page.getByText("APPROVED", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Correction approved.");
 
   await page.evaluate(() => fetch("/api/v1/demo/session", { method: "DELETE" }));
   await signIn(page, "Super Admin", "superadmin@demo.accountio.test", "/dashboard/super-admin");

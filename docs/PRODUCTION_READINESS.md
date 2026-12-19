@@ -1,6 +1,45 @@
+## Current verification boundary — 2026-12-19
+
+Release remains **blocked**. The local suite passes 129/129 Vitest tests, TypeScript, compatibility-mode ESLint and a Next.js production build. The complete Edge suite passes 11/11 against the final lockfile. The production and full dependency audits report no known findings after replacing the vulnerable `xlsx` dependency and updating Zod, Vitest and PostCSS. All 17 migrations pass in an isolated PostgreSQL cluster. Read-only, verified-TLS remote checks confirm 17 applied migrations, the active owner, selected table/function grants, audit append-only protection, Auth health and directory confidentiality. The 64-character QR signing secret and trusted CA path are configured in ignored `.env.local`; `.env.example` contains no signing secret value. No remote database mutation, additional invitation or deployment was performed in this checkpoint.
+
+The live application still lacks a complete five-role acceptance run. Schedules, attendance session management, assignments, quizzes, certificates, reports, portfolios, discussions, group projects and research remain demo-only or incomplete in Supabase mode. The QR endpoint has stronger local authorization checks but no connected production classroom journey or atomic audit transaction. Private Storage and file access, tenant isolation with real users from separate organizations, MFA, real AI/email providers, monitoring, backup and restore, and deployment acceptance remain open. Use [Workflow Implementation Matrix](WORKFLOW_IMPLEMENTATION_MATRIX.md) as the current per-workflow record. Historical sections below are retained as dated observations and contain now-obsolete pending/missing statements.
+
+The user has one accessible owner mailbox. A separate, non-account test message to the proposed `+admin` alias was sent with approval and had not arrived when checked. No remote test accounts were created. The domain uses Cloudflare mail routing, whose plus-address setting may be enabled separately; delivery must be proven before using aliases. Docker Desktop's engine is not currently running, so full local Supabase Auth/Storage acceptance is blocked; isolated PostgreSQL and synthetic demo identity tests continue without modifying the remote project.
+
+Final local production-mode smoke reports `backendMode=supabase`, mock/demo disabled, QR signing configured and the demo session list empty. The QR secret does not appear in generated client assets. Email and AI remain unconfigured. The temporary localhost server was stopped; no port 3000 or 3100 listener remains.
+
+## Prior production boundary — 2026-12-19
+
+The real owner login and one approved organization create/list/persist journey work against the dedicated Supabase project. Verified TLS confirmed exactly one `ALMSTEST26` row and one owner-attributed creation audit event. All 17 migrations and read-only schema/grant/Auth checks pass. An isolated PostgreSQL test covers duplicate validation, coordinator denial and cross-organization scope. This is a limited live slice, not a production release: other roles have no live acceptance accounts, most academic and file workflows remain demo-backed or unconnected, and full RLS, MFA, storage, email, AI, backup/recovery and deployment verification are open. No additional live writes, invitations or deployment were made.
+
+The local Supabase server disables mock data and demo accounts. TypeScript, ESLint and 119 Vitest tests pass after account-scope hardening. The full Edge run passed 9/11; both failures passed on focused rerun after fixing a stale certificate assertion, while a local connection reset did not recur. The final production build passed with 141 app paths. The final health response still lists `QR_SIGNING_SECRET` as missing. Historical sections below preserve earlier gates and should not be read as the current migration or owner state.
+
+## Historical production boundary — 2026-12-18
+
+The initial owner account is active in the approved Supabase project. A real authenticated session and Super Admin dashboard response were observed locally, and the owner confirmed the dashboard opens. Demo login returns 403. Live organization workflow, full RLS and five-role testing, MFA, storage, email, AI, backups and deployment remain open. No deployment or further invitation occurred. Earlier checkpoints below are historical.
+
+Browser sign-in later encountered a transient Supabase Auth fetch failure despite an auth cookie being present. A bounded retry and session-preserving sign-in behavior were added; 116 automated tests and TypeScript pass. This network path requires fresh browser acceptance before it can be called stable.
+The owner subsequently confirmed a fresh real sign-in reaches the Super Admin dashboard, including in an InPrivate browser window without the extension overlay. A live read-only preflight confirmed the owner's organization-management permission. Live organization creation remains pending the user's approval of the proposed test record.
+
+## Historical owner activation checkpoint — 2026-12-18
+
+One approved owner invitation was sent and database linkage verified. The owner has not yet confirmed the email or signed in. Live dashboard access, MFA, role checks and organization creation are pending. The default email template is used because hosted custom templates require a paid plan or custom SMTP. No deployment occurred.
+
+## Owner milestone blocker — 2026-12-18
+
+Verified TLS and live schema checks pass. The real owner invitation has not been sent because required `.env.local` mailbox settings are absent. Supabase Auth Site URL, redirect allow list, Invite template and email delivery remain to be verified. No real login or live organization operation has been performed. The running local app is not a deployment.
+
+## Current verification boundary — 2026-12-18
+
+Migration 017 is applied and the live schema, selected grants, audit guard, Auth health and public directory passed read-only checks. Real owner provisioning, live five-role authorization, storage, email delivery, AI, security acceptance, backups and deployment remain pending. No owner invitation or deployment occurred.
+
+## Current gate — 2026-12-18
+
+Production readiness is not established. Migration 017 is local only. Local PostgreSQL checks do not establish parity with the linked Supabase project. Owner account provisioning, live authentication, target RLS, private storage, real email and AI, full browser journeys, backup and recovery tests, staging acceptance and deployment approval remain open. Do not enable production traffic on the basis of the local build.
+
 # Production Readiness
 
-**Current release posture: local frontend demonstration only. Do not deploy this build for institutional use.** A successful TypeScript check, test run, or production build does not establish operational readiness.
+**Current release posture: local development with a limited live Supabase slice. Do not deploy this build for institutional use.** A successful TypeScript check, test run, or production build does not establish operational readiness. The older evidence list below is a historical 2026-12-14 snapshot; use the current boundary at the top for the latest state.
 
 ## Current evidence
 

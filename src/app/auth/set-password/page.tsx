@@ -6,7 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
 
 function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || new URL(value, window.location.origin).origin !== window.location.origin) return "/dashboard";
   return value;
 }
 
@@ -24,13 +24,23 @@ export default function SetPasswordPage() {
     setNextPath(next);
     try {
       const supabase = createSupabaseBrowserClient();
-      void supabase.auth.getUser().then(({ data, error: authError }) => {
-        if (authError || !data.user) {
+      void (async () => {
+        const fragment = new URLSearchParams(window.location.hash.slice(1));
+        const { data: current } = await supabase.auth.getSession();
+        if (!current.session && fragment.get("access_token") && fragment.get("refresh_token")) {
+          const { error } = await supabase.auth.setSession({
+            access_token: fragment.get("access_token")!, refresh_token: fragment.get("refresh_token")!,
+          });
+          if (error) throw error;
+        }
+        if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        const { data, error } = await supabase.auth.getUser();
+        if (error || !data.user) {
           setError("This account setup link is no longer active. Sign in or request a new invitation.");
           return;
         }
         setReady(true);
-      }).catch(() => setError("Supabase Auth could not be reached. Try again in a moment."));
+      })().catch(() => setError("Supabase Auth could not be reached. Try again in a moment."));
     } catch {
       setError("Supabase Auth is not configured. Check the public project URL and key.");
     }

@@ -14,7 +14,7 @@ export default async function StudentDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [{ data: enrollments }, { data: lectureProgress }, { data: quizAttempts }] = await Promise.all([
+  const [enrollments, lectureProgress, completedLectures, quizAttempts] = await Promise.all([
     admin
       .from("enrollments")
       .select("batch_id, course_id, courses(title), batches(name)")
@@ -27,24 +27,24 @@ export default async function StudentDashboardPage() {
       .order("lectures(lecture_number)", { ascending: true })
       .limit(12),
     admin
+      .from("lecture_progress")
+      .select("*", { count: "exact", head: true })
+      .eq("student_id", context.userId)
+      .eq("is_completed", true),
+    admin
       .from("quiz_attempts")
-      .select("id, quiz_id, attempt_number, score_percentage, passed, quizzes(title, max_attempts)")
+      .select("id, quiz_id, attempt_number, score_percentage, passed, quizzes(title, max_attempts)", { count: "exact" })
       .eq("student_id", context.userId)
       .order("started_at", { ascending: false })
       .limit(10),
   ]);
 
-  const currentUnlocked = (lectureProgress ?? []).find((lp) => lp.is_unlocked && !lp.is_completed);
+  const currentUnlocked = (lectureProgress.data ?? []).find((lp) => lp.is_unlocked && !lp.is_completed);
   const currentLectureObj = currentUnlocked
     ? Array.isArray(currentUnlocked.lectures)
       ? currentUnlocked.lectures[0]
       : currentUnlocked.lectures
     : null;
-
-  // Determine if attempts are exhausted on any quiz (Reset button appears ONLY when exhausted)
-  const attemptsUsed = (quizAttempts ?? []).length;
-  const maxAttempts = 10;
-  const attemptsExhausted = attemptsUsed >= maxAttempts && !(quizAttempts ?? []).some((a) => a.passed);
 
   return (
     <AppShell
@@ -66,10 +66,10 @@ export default async function StudentDashboardPage() {
               <h1 className="mt-1 text-xl font-bold">
                 {currentLectureObj
                   ? `Lecture ${String(currentLectureObj.lecture_number).padStart(2, "0")}: ${currentLectureObj.title}`
-                  : "Ready to Continue Learning"}
+                  : lectureProgress.error ? "Learning status unavailable" : "No unlocked lecture yet"}
               </h1>
               <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-                Complete required lecture activities, submit mandatory assignments, and pass quizzes (≥ 70%) to unlock the next lecture.
+                Complete required lecture activities, submit mandatory assignments, and pass quizzes according to your course policy to unlock the next lecture.
               </p>
             </div>
             <a
@@ -82,19 +82,19 @@ export default async function StudentDashboardPage() {
         </Card>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard label="Enrolled Courses" value={(enrollments ?? []).length} icon={<BookOpen className="h-4 w-4" />} />
+          <KpiCard label="Enrolled Courses" value={enrollments.error ? "Unavailable" : (enrollments.data ?? []).length} icon={<BookOpen className="h-4 w-4" />} />
           <KpiCard
             label="Completed Lectures"
-            value={(lectureProgress ?? []).filter((l) => l.is_completed).length}
+            value={completedLectures.error ? "Unavailable" : completedLectures.count ?? "Unavailable"}
             icon={<CheckCircle2 className="h-4 w-4" />}
           />
           <KpiCard
-            label="Quiz Attempts Used"
-            value={`${attemptsUsed} / ${maxAttempts}`}
-            sublabel="Passing threshold: 70%"
+            label="Quiz Attempts"
+            value={quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
+            sublabel="Across enrolled quizzes"
             icon={<RotateCcw className="h-4 w-4" />}
           />
-          <KpiCard label="Attendance Check-In" value="QR Ready" icon={<QrCode className="h-4 w-4" />} />
+          <KpiCard label="Attendance Check-In" value="Not connected" icon={<QrCode className="h-4 w-4" />} />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-12">
@@ -102,15 +102,17 @@ export default async function StudentDashboardPage() {
           <Card id="roadmap" className="p-5 lg:col-span-7">
             <h2 className="text-sm font-bold mb-1">Course Learning Roadmap</h2>
             <p className="text-xs text-[var(--acc-text-secondary)] mb-4">
-              Sequential locking is enforced by the backend Policy Engine.
+              Lecture access follows your published course progression.
             </p>
-            {(lectureProgress ?? []).length === 0 ? (
+            {lectureProgress.error ? (
+              <p className="py-6 text-xs text-red-700">Learning progress is temporarily unavailable.</p>
+            ) : (lectureProgress.data ?? []).length === 0 ? (
               <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
                 No lecture progression records yet. Once enrolled in an active batch, unlocked lectures appear here.
               </p>
             ) : (
               <div className="space-y-2.5 text-xs">
-                {(lectureProgress ?? []).map((lp) => {
+                {(lectureProgress.data ?? []).map((lp) => {
                   const lec = Array.isArray(lp.lectures) ? lp.lectures[0] : lp.lectures;
                   const reasons = Array.isArray(lp.lock_reasons) ? (lp.lock_reasons as string[]) : [];
                   return (
@@ -150,24 +152,16 @@ export default async function StudentDashboardPage() {
           {/* Quiz Attempts & AI Tutor */}
           <div className="lg:col-span-5 space-y-6">
             <Card id="quizzes" className="p-5">
-              <h2 className="text-sm font-bold">Quiz Attempts & Reset Policy</h2>
+              <h2 className="text-sm font-bold">Quiz Attempts</h2>
               <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-                Up to {maxAttempts} attempts allowed by default. Reset requests unlock only after all allowed attempts are exhausted without passing.
+                Attempt limits and reset eligibility are evaluated for each quiz by the applicable policy.
               </p>
               <div className="mt-4 flex items-center justify-between rounded-lg border border-[var(--acc-border)] p-3 text-xs">
-                <span>Attempts Used</span>
+                <span>Total attempts recorded</span>
                 <span className="font-bold">
-                  {attemptsUsed} / {maxAttempts}
+                  {quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
                 </span>
               </div>
-              {attemptsExhausted && (
-                <button
-                  type="button"
-                  className="mt-3 w-full rounded-lg border border-[#EA5003] bg-[#FFF7F2] py-2 text-xs font-semibold text-[#EA5003]"
-                >
-                  Request Quiz Reset (+10 Attempts)
-                </button>
-              )}
             </Card>
 
             <Card id="tutor" className="p-5">
@@ -176,7 +170,7 @@ export default async function StudentDashboardPage() {
                 <h2 className="text-sm font-bold">AI Learning Tutor</h2>
               </div>
               <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-                Course-scoped explanations in Easy English, Urdu, or Roman Urdu. Respects lecture locks and never leaks active quiz keys.
+                The AI tutor becomes available after an approved provider and course-scoped controls are configured.
               </p>
             </Card>
 

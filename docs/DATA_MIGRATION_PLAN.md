@@ -1,3 +1,11 @@
+## Migration checkpoint — 2026-12-18
+
+Migration 017 schema changes are applied. No demonstration records were imported and no existing records were overwritten. Data migration still requires a reviewed dry run and separate approval.
+
+## Backend transition status — 2026-12-18
+
+The existing demonstration store remains local to explicit development demo mode. No demonstration records have been written to Supabase. Migration 017 prepares auth, application, settings, announcement and support persistence, but the approved data importer and mapping remain outstanding. Inspect duplicate users, role scopes and organization identifiers in a dry run before any approved staging import.
+
 # Demonstration data migration plan
 
 **Status: OFFLINE DRY RUN READY FOR TARGET REVIEW — no SQL execution or data import has been run.** The v17 source store passed local relationship, group-project invariant and file-reference checks. This does not validate PostgreSQL SQL or authorize connecting a live Supabase project or importing records.

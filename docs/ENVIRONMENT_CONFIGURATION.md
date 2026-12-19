@@ -6,6 +6,8 @@ Copy `.env.example` to `.env.local` for local development. Never commit `.env.lo
 
 After adding `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and the server-only `SUPABASE_SECRET_KEY`, restart the development server and check `/api/v1/health/supabase`. This checks API reachability and a small set of core tables; it does not apply migrations or verify all LMS workflows.
 
+For local read-only PostgreSQL checks, set `SUPABASE_DB_CA_CERT` to the trusted Supabase CA file path. The checked-in template leaves it blank. Direct database checks must keep certificate verification enabled. `QR_SIGNING_SECRET` also stays blank in the template; generate at least 32 random bytes and place the private value only in ignored `.env.local` or a managed server secret store. The current local ignored file has both the CA path and a 64-character hex QR secret. External AI, transactional email and cron credentials are still missing, so those services are not production ready. Do not copy the local secret to this document.
+
 ## Strict Development vs. Production Rules
 
 - In `NODE_ENV=production`, `isMockDataEnabled()` and `isDemoAccountsEnabled()` in `src/lib/env.ts` **unconditionally return `false`**, even if `ENABLE_MOCK_DATA=true` or `ENABLE_DEMO_ACCOUNTS=true` are accidentally set.

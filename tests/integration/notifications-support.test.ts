@@ -1,3 +1,5 @@
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseAdminClient: () => ({ rpc }) }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerAuthContext } from "@/lib/auth/session";
 import { buildDemoAuthorizationSubject, getDemoStore, resetDemoStore } from "@/lib/demo/store";
@@ -114,10 +116,13 @@ describe("support tickets and notifications", () => {
     expect(another.isRead).toBe(false);
   });
 
-  it("keeps support disconnected from Supabase until its repository is integrated", async () => {
+  it("keeps support scoped to the verified Supabase identity and fails closed", async () => {
     const store = getDemoStore();
     const user = store.users[0];
     useContext(user.id, "supabase");
-    expect((await supportGet()).status).toBe(501);
+    rpc.mockResolvedValueOnce({ data: { tickets: [], assignees: [] }, error: null }).mockResolvedValueOnce({ data: null, error: {code:"PGRST202"} });
+    expect((await supportGet()).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("support_workspace", { actor: user.id, payload: {} });
+    expect((await supportGet()).status).toBe(503);
   });
 });

@@ -333,7 +333,7 @@ export const policyPublishSchema = z.object({
     "ASSESSMENT",
   ]),
   scopeEntityId: z.string().uuid().nullable().optional(),
-  value: z.union([z.number(), z.boolean(), z.string(), z.record(z.unknown())]),
+  value: z.union([z.number(), z.boolean(), z.string(), z.record(z.string(), z.unknown())]),
   changeReason: z.string().min(5, "Change reason must be at least 5 characters."),
 });
 

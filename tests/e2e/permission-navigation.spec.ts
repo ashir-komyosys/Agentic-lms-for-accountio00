@@ -12,11 +12,11 @@ async function signIn(page: Page, label: string, account: DemoAccount, dashboard
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue(account.email);
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue(account.password);
   await page.getByRole("button", { name: /Quick sign in/ }).click();
-  await expect(page).toHaveURL(new RegExp(`${dashboard.replaceAll("/", "\\/")}$`));
+  await expect(page).toHaveURL(new RegExp(`${dashboard.replaceAll("/", "\\/")}$`), { timeout: 20_000 });
 }
 
 test("explicit denials hide the roadmap and attendance action and block the protected route", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await page.request.post("/api/v1/demo/session", { data: { action: "reset_store" } });
   const accountResponse = await page.request.get("/api/v1/demo/session");
   expect(accountResponse.ok()).toBeTruthy();

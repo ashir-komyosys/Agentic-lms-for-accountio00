@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { POST as registerPost } from "@/app/api/v1/auth/register/route";
 import { GET as healthGet } from "@/app/api/v1/health/route";
+import { GET as policiesGet } from "@/app/api/v1/policies/route";
 
 describe("API Security Guards", () => {
   beforeEach(() => {
@@ -14,6 +15,12 @@ describe("API Security Guards", () => {
     expect(json.service).toBe("accountio-agentic-lms");
     expect(json.integrations.supabaseConfigured).toBe(false);
     expect(json.integrations.missingRequired).toContain("NEXT_PUBLIC_SUPABASE_URL");
+  });
+
+  it("does not return policy defaults as successful live data when Supabase is unconfigured", async () => {
+    const response = await policiesGet();
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toBe("SERVICE_UNAVAILABLE");
   });
 
   it("blocks public signup for SUPER_ADMIN and ADMIN roles", async () => {

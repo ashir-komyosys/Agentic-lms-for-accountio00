@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkIntegrationReadiness } from "@/lib/env";
+import { checkIntegrationReadiness, resolveBackendMode } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function safeNextPath(value: string | null) {
@@ -12,10 +12,19 @@ export async function GET(request: Request) {
   const code = requestUrl.searchParams.get("code");
   const next = safeNextPath(requestUrl.searchParams.get("next"));
 
-  if (code && checkIntegrationReadiness().supabaseConfigured) {
+  const hash = requestUrl.searchParams.get("token_hash");
+  const type = requestUrl.searchParams.get("type");
+  const configured = resolveBackendMode() === "supabase" && checkIntegrationReadiness().supabaseConfigured;
+  if (configured && hash && (type === "invite" || type === "recovery" || type === "signup")) {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.auth.verifyOtp({ type, token_hash: hash });
+    if (!error) return NextResponse.redirect(new URL(type === "signup" ? "/auth/status" : "/auth/set-password", requestUrl.origin));
+  }
+  if (code && configured) {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, requestUrl.origin));
+    const destination = new URL(next, requestUrl.origin);
+    if (!error && destination.origin === requestUrl.origin) return NextResponse.redirect(destination);
   }
 
   const signin = new URL("/auth/signin", requestUrl.origin);

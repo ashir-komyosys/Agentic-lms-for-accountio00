@@ -1,3 +1,5 @@
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseAdminClient: () => ({ rpc }) }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerAuthContext } from "@/lib/auth/session";
 import { buildDemoAuthorizationSubject, getDemoStore, resetDemoStore } from "@/lib/demo/store";
@@ -98,15 +100,17 @@ describe("self-service user settings", () => {
     expect(store.userSettings.find((candidate) => candidate.userId === user.id)?.displayName).toBe(user.fullName);
   });
 
-  it("requires an active verified account and remains disconnected from Supabase", async () => {
+  it("requires an active verified account and scopes Supabase settings to that account", async () => {
     const store = getDemoStore();
     const activeUser = store.users.find((candidate) => candidate.primaryRole === "TEACHER" && candidate.accountStatus === "ACTIVE")!;
     useContext(activeUser.id, "demo_mock", { emailVerified: false });
     expect((await settingsGet()).status).toBe(403);
 
     useContext(activeUser.id, "supabase");
-    expect((await settingsGet()).status).toBe(501);
-    expect((await settingsPatch(patch({ theme: "dark" }))).status).toBe(501);
+    rpc.mockResolvedValueOnce({ data: { settings: {} }, error: null }).mockResolvedValueOnce({ data: null, error: { code: "42501" } });
+    expect((await settingsGet()).status).toBe(200);
+    expect((await settingsPatch(patch({ theme: "dark" }))).status).toBe(403);
+    expect(rpc).toHaveBeenLastCalledWith("workspace_settings", { actor: activeUser.id, changes: { theme: "dark" } });
 
     loadContext.mockResolvedValue({ context: null, errorCode: "UNAUTHENTICATED" });
     expect((await settingsGet()).status).toBe(401);

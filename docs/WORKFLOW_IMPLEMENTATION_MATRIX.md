@@ -1,0 +1,36 @@
+# Workflow implementation matrix
+
+Snapshot: 2026-12-19. This records what the application does today, based on route inspection and the verification in [Implementation Status](IMPLEMENTATION_STATUS.md). A table or page in the database is not proof of an operational workflow. The protected remote project is `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`), branch labeled `production`; migrations 001–017 are applied. No further remote mutation is authorized by this document.
+
+| Workflow | Current state | Evidence and next exit condition |
+| --- | --- | --- |
+| Owner authentication and Super Admin dashboard | **Live verified, limited** | Real owner signed in; session and dashboard loaded from Supabase. Broader session, MFA and failure-path acceptance remain. |
+| Organization create, list and persistence | **Live verified, limited** | Exactly one approved `ALMSTEST26` organization was created through the UI, read back after restart, and linked to one audit event. Update, suspend, archive and restore still need live acceptance. |
+| Public organization directory | **Live verified, limited** | The approved organization appears without private contact fields; anonymous private list was denied. Full RLS isolation needs real users from separate organizations. |
+| Initial owner and internal staff invitations | **Owner live verified; staff local implementation** | One owner invitation was accepted. Admin/coordinator invitation code and local PostgreSQL checks exist; no additional real invitation is approved or sent. A non-account delivery test to a proposed plus-address did not arrive, so alias routing is unverified. |
+| Teacher/student registration and application review | **Local implementation, not live verified** | Supabase Auth signup, `register_application` and approval routes exist. Real email, two-role account activation and organization review journeys require approved test identities. |
+| Account status management | **Local implementation, not live verified** | Protected owner and scoped lookup/suspend/restore routes exist; organization denial has an integration test. Real non-owner accounts are needed for live acceptance. |
+| Custom roles, permission overrides, templates and preview | **Demo workflow; production partial** | SQL tables and permission evaluation exist, but several `/api/v1/permissions/*` write routes return 501 in Supabase mode. Build authenticated, guarded repositories and test explicit denials with real role sessions. |
+| Central policy management | **Local Supabase implementation, not live verified** | Policy read/publish routes exist. Unconfigured live mode now returns 503 rather than successful defaults. Version history, target scope and security invariants need live acceptance. |
+| Courses, curriculum, batches and enrollments | **Local Supabase implementation, not live verified** | Server routes have Supabase branches; batch creation uses a guarded SQL function. Verify connected create/edit/publish/enroll journeys and organization/resource scope. |
+| Role dashboards | **Partially live** | All five have Supabase read paths. Counts and lists are being corrected to show query errors instead of invented zeroes; each role still needs a real browser journey. |
+| Schedules, attendance sessions and corrections | **Demo-only workspace** | `/api/v1/schedules` and `/api/v1/attendance` return 501 in Supabase mode. A separate QR token/check-in route exists, but cannot complete the classroom journey until live session and correction workflows are connected. |
+| QR signing and check-in | **Local Supabase route, not live verified** | A local secret is configured; route checks active student, signed session/batch, enrollment, active teacher assignment, expiration and unique record. No real attendance mutation or full session journey has been approved. A database transaction and stronger audit guarantee remain. |
+| Assignments, submissions, quizzes and sequential learning | **Demo-only workflows** | Main routes return 501 in Supabase mode. Connect scoped DB records, private files and policy-based progression, then test real teacher/student journeys. |
+| Certificates, reports and exports | **Demo-only workflows** | Operational routes return 501 in Supabase mode. Official issuance, private PDFs, public verification and scoped exports need production repositories and acceptance. |
+| Portfolios, discussions, group projects, research and learning resources | **Demo-only workflows** | Routes return 501 or otherwise lack complete Supabase paths. Private Storage and tenant-scoped services are required. |
+| Announcements, support, notifications and settings | **Local Supabase implementation, not live verified** | Guarded Supabase paths and local tests exist. Verify real cross-role delivery, persistence and organization isolation after approved test accounts exist. |
+| Agentic AI and transactional email | **Blocked by external provider configuration** | Simulated agent is demo-only; no approved AI or email provider credentials are configured. Human review, data minimization and delivery tests remain. |
+| Hosting, backups, monitoring and recovery | **Prepared in documents; not accepted** | No public deployment or restore drill. Approval and a separate staging/production plan are required. |
+
+## Evidence boundaries
+
+- Frontend coverage: not quantified against every approved screen and action; responsive and accessibility acceptance remains.
+- Functional workflow coverage: individual demo journeys exist, but the live five-role path is incomplete. Proposed plus-addresses are not yet usable for live acceptance because the first delivery test was not received; Docker is not running for the full local Supabase stack. Isolated PostgreSQL and demo identities remain available for local security/workflow tests.
+- Backend integration: only the owner and organization slice has live end-to-end evidence. Other Supabase code paths are unverified or return 501.
+- Security verification: selected grants, directory confidentiality, owner protections and local PostgreSQL cases pass; full real-user RLS, storage and penetration checks remain.
+- Browser acceptance: a complete local Edge run passed 11 of 11 demo journeys against the final upgraded dependencies. Real five-role Supabase browser acceptance remains open.
+- Dependency security: the final package audit reports no known findings. The vulnerable `xlsx` package was removed; the demo export uses the existing ZIP library for XLSX and CSV formula escaping. This does not establish security of the missing live report repository.
+- Deployment readiness: not established. Supabase Storage, real email and AI, backup recovery, five real roles and public release approval remain open.
+
+Next connected milestone: complete the teacher/student onboarding and organization approval journey with isolated local tests, then request one consolidated approval for any real test identities, email invitations, database migrations or records needed for live acceptance.

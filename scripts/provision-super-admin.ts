@@ -4,6 +4,7 @@
  * No password is generated, stored, or set by this script. Run only after
  * confirming that SUPER_ADMIN_EMAIL is a mailbox you control.
  */
+import { inviteStaff } from "../src/lib/auth/invite";
 import { existsSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -23,6 +24,10 @@ async function main() {
   const confirmedMailbox = requireEnv("SUPER_ADMIN_EMAIL_CONFIRMATION").toLowerCase();
   const appUrl = requireEnv("NEXT_PUBLIC_APP_URL");
 
+  if (new URL(supabaseUrl).hostname !== "vyunvwgtnoluwcygfwua.supabase.co") {
+    throw new Error("Owner invitation target does not match the approved Accountio Supabase project.");
+  }
+
   if (ownerName.length < 2) throw new Error("SUPER_ADMIN_NAME must contain at least two characters.");
   if (ownerEmail !== confirmedMailbox) {
     throw new Error("SUPER_ADMIN_EMAIL_CONFIRMATION must exactly match SUPER_ADMIN_EMAIL after you verify mailbox access.");
@@ -33,37 +38,12 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: existingAdmins, error: queryError } = await supabase
-    .from("user_roles")
-    .select("id, roles!inner(code), user_profiles!inner(account_status)")
-    .eq("is_active", true)
-    .eq("roles.code", "SUPER_ADMIN")
-    .eq("user_profiles.account_status", "ACTIVE")
-    .limit(1);
-  if (queryError) throw new Error("Could not verify that this Supabase project has no active Super Admin. Apply the approved API-grants migration first.");
-  if (existingAdmins?.length) throw new Error("An active Super Admin already exists; initial-owner provisioning is disabled.");
-
-  const redirectTo = new URL("/auth/callback?next=/auth/set-password%3Fnext%3D%2Fdashboard%2Fsuper-admin", appUrl).toString();
-  const { data: invitation, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(ownerEmail, {
-    data: { full_name: ownerName, requested_role: "SUPER_ADMIN" },
-    redirectTo,
+  const result = await inviteStaff(supabase, appUrl, {
+    actor: null, organization: null, role: "SUPER_ADMIN", email: ownerEmail, name: ownerName,
   });
-  if (inviteError || !invitation.user) {
-    throw new Error("Supabase could not create the owner invitation. Check the Auth email provider and allowed redirect URLs.");
-  }
-
-  const { error: provisionError } = await supabase.rpc("bootstrap_initial_super_admin", {
-    p_user_id: invitation.user.id,
-    p_email: ownerEmail,
-    p_full_name: ownerName,
-  });
-
-  if (provisionError) {
-    if (provisionError.code === "23505") throw new Error("An active Super Admin already exists. The pending Auth invitation requires administrator reconciliation.");
-    throw new Error("The Super Admin database record could not be created. The pending Auth invitation requires administrator reconciliation.");
-  }
-
-  console.log("[Provision] Initial Super Admin invitation created. Use the verified email link to set the account password.");
+  if (result === "existing") return console.log("Owner already provisioned. Use the original invitation or password recovery.");
+  if (result !== "sent") throw new Error("Owner setup " + result + ". Check the reservation and follow docs/SUPABASE_SETUP.md before retrying.");
+  console.log("Owner invitation sent. Follow the email link to set your password.");
 }
 
 main().catch((error: unknown) => {

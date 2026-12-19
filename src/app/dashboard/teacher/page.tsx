@@ -14,7 +14,7 @@ export default async function TeacherDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [{ data: assignments }, { data: scheduled }, { data: activeSessions }] = await Promise.all([
+  const [assignments, scheduled, activeSessions] = await Promise.all([
     admin
       .from("teacher_assignments")
       .select("batch_id, course_id, batches(name, code), courses(title)")
@@ -22,15 +22,18 @@ export default async function TeacherDashboardPage() {
       .eq("is_active", true),
     admin
       .from("scheduled_classes")
-      .select("id, title, session_date, starts_at, ends_at, status, classroom_location")
+      .select("id, title, session_date, starts_at, ends_at, status, classroom_location", { count: "exact" })
       .eq("teacher_id", context.userId)
+      .gte("starts_at", new Date().toISOString())
+      .neq("status", "CANCELLED")
       .order("starts_at", { ascending: true })
       .limit(5),
     admin
       .from("attendance_sessions")
-      .select("id, session_code, rotation_seconds, window_minutes, status, expires_at")
+      .select("id, session_code, rotation_seconds, window_minutes, status, expires_at", { count: "exact" })
       .eq("teacher_id", context.userId)
       .eq("status", "ACTIVE")
+      .gt("expires_at", new Date().toISOString())
       .limit(3),
   ]);
 
@@ -52,15 +55,15 @@ export default async function TeacherDashboardPage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard label="Assigned Batches" value={(assignments ?? []).length} icon={<Users className="h-4 w-4" />} />
-          <KpiCard label="Scheduled Classes" value={(scheduled ?? []).length} icon={<Calendar className="h-4 w-4" />} />
+          <KpiCard label="Assigned Batches" value={assignments.error ? "Unavailable" : (assignments.data ?? []).length} icon={<Users className="h-4 w-4" />} />
+          <KpiCard label="Upcoming Classes" value={scheduled.error ? "Unavailable" : scheduled.count ?? "Unavailable"} icon={<Calendar className="h-4 w-4" />} />
           <KpiCard
             label="Active QR Sessions"
-            value={(activeSessions ?? []).length}
-            sublabel="Default 30s rotation"
+            value={activeSessions.error ? "Unavailable" : activeSessions.count ?? "Unavailable"}
+            sublabel="Current open windows"
             icon={<QrCode className="h-4 w-4" />}
           />
-          <KpiCard label="Grading & Rubrics" value="Ready" icon={<FileCheck2 className="h-4 w-4" />} />
+          <KpiCard label="Grading & Rubrics" value="Not connected" icon={<FileCheck2 className="h-4 w-4" />} />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-12">
@@ -69,13 +72,15 @@ export default async function TeacherDashboardPage() {
               <BookOpen className="h-4 w-4 text-[#EA5003]" />
               <h2 className="text-sm font-bold">Assigned Courses & Batches</h2>
             </div>
-            {(assignments ?? []).length === 0 ? (
+            {assignments.error ? (
+              <p className="py-6 text-xs text-red-700">Assignments are temporarily unavailable.</p>
+            ) : (assignments.data ?? []).length === 0 ? (
               <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
                 No batches assigned yet. Accountio Admin assigns batches after teacher approval.
               </p>
             ) : (
               <div className="space-y-2.5 text-xs">
-                {(assignments ?? []).map((a) => {
+                {(assignments.data ?? []).map((a) => {
                   const batch = Array.isArray(a.batches) ? a.batches[0] : a.batches;
                   const course = Array.isArray(a.courses) ? a.courses[0] : a.courses;
                   return (
@@ -100,15 +105,17 @@ export default async function TeacherDashboardPage() {
                 <QrCode className="h-4 w-4 text-[#EA5003]" />
                 <h2 className="text-sm font-bold">Live Dynamic QR Attendance</h2>
               </div>
-              <StatusBadge tone="info">Policy: 30s / 10m</StatusBadge>
+              <StatusBadge tone="info">Configured per session</StatusBadge>
             </div>
-            {(activeSessions ?? []).length === 0 ? (
+            {activeSessions.error ? (
+              <p className="py-6 text-xs text-red-700">Attendance sessions are temporarily unavailable.</p>
+            ) : (activeSessions.data ?? []).length === 0 ? (
               <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
                 No active QR attendance sessions right now. Start a session from a scheduled class to enter LCD display mode.
               </p>
             ) : (
               <div className="space-y-2.5 text-xs">
-                {(activeSessions ?? []).map((s) => (
+                {(activeSessions.data ?? []).map((s) => (
                   <div key={s.id} className="flex items-center justify-between rounded-lg border border-[var(--acc-border)] p-3">
                     <div>
                       <p className="font-mono font-bold">{s.session_code}</p>

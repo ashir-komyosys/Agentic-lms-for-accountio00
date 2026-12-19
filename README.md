@@ -3,25 +3,23 @@
 > **Intelligent Learning. Measurable Progress. Real Impact.**
 > Owned and operated by [Accountio AI](https://accountio.ai)
 
-Frontend-first development demonstration for a multi-organization, policy-driven learning and research platform, built with **Next.js 15 (TypeScript)** and **Tailwind CSS v4**. The repository includes earlier Supabase schema/API scaffolding, but the current demo runs on local mock data and does not require or connect to Supabase.
+An existing multi-organization learning and research application built with **Next.js 15 (TypeScript)**, **Tailwind CSS v4** and Supabase. The real Super Admin login and organization workflow are connected to the approved Supabase project. Many academic and research workflows still run only in explicit development demo mode; see [the workflow matrix](docs/WORKFLOW_IMPLEMENTATION_MATRIX.md) before using a feature with real users.
 
 ## Core Architecture
 
 - **5 Protected Roles + Custom RBAC**: `SUPER_ADMIN`, `ADMIN`, `ORGANIZATION_COORDINATOR`, `TEACHER`, `STUDENT`.
-- **Dynamic Authorization Engine** (`src/lib/rbac/engine.ts` + PostgreSQL `has_permission()`): Deny-by-default, organization-scoped, explicit `DENY` overrides cannot be bypassed, plus a live **Permission Simulator**.
-- **Centralized Versioned Policy Engine** (`src/lib/policy/engine.ts` + `resolve_effective_policy()`): Deterministic resolution across Global, Organization, Course, Batch, Lecture, Assessment, and Individual Exception scopes with unbreakable Security Invariants.
-- **Sequential Learning Engine** (`src/lib/progression/engine.ts` + RLS): Enforces lecture prerequisites, mandatory assignment submissions, and quiz passing thresholds (70% default, 10 max attempts, +10 on reset).
-- **Live Dynamic QR Attendance** (`src/lib/attendance/qr.ts`): HMAC-SHA256 rotating 30-second QR codes with 10-minute session windows and batch enrollment verification.
+- **Dynamic Authorization Engine** (`src/lib/rbac/engine.ts` + PostgreSQL `has_permission()`): Explicit denials, organization scope and a development permission simulator. Live governance workflows still need acceptance.
+- **Centralized Versioned Policy Engine** (`src/lib/policy/engine.ts` + `resolve_effective_policy()`): Scoped policy resolution and protected defaults. Full production policy acceptance remains open.
+- **Sequential Learning Engine** (`src/lib/progression/engine.ts`): Enforces prerequisites, mandatory work and configured quiz thresholds in the development workflow; the live academic repository is still pending.
+- **QR Attendance Preparation** (`src/lib/attendance/qr.ts`): Server-signed rotating tokens and scoped check-in logic. The full Supabase attendance session workspace is still pending.
 - **Development Mock Data**: Versioned records are stored in `.data/demo-store.json` inside the project, ignored by Git, and disabled in production. Frontend mock authorization is for demonstration only and is not production security.
 
 ## Quick Start (Development)
 
-```bash
-pnpm install
-# Create .env.local with the development mock flags shown in docs/DEMO_ACCOUNTS.md
+```powershell
+pnpm install --frozen-lockfile
+# Configure .env.local for the approved Supabase project; never commit it.
 pnpm dev
 ```
 
-The local demo does not need Supabase credentials. See [docs/DEMO_ACCOUNTS.md](docs/DEMO_ACCOUNTS.md), [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for setup and current scope. The authoritative product documents are [docs/MASTER_DEVELOPMENT_PLAN.md](docs/MASTER_DEVELOPMENT_PLAN.md), [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md), [docs/ROLE_PERMISSION_MATRIX.md](docs/ROLE_PERMISSION_MATRIX.md), and [docs/DATA_MIGRATION_PLAN.md](docs/DATA_MIGRATION_PLAN.md). Project boundaries and continuation workflow are in [AGENTS.md](AGENTS.md).
-
-On Windows, if dependencies are already installed but Corepack cannot download the pinned pnpm version, start the app directly from PowerShell with `& "$PWD/node_modules/.bin/next.cmd" dev`. Keep `ENABLE_MOCK_DATA=true` and `ENABLE_DEMO_ACCOUNTS=true` in `.env.local` for the local demo account flow. Do not add real Supabase credentials to run mock development.
+Use one server on port 3000. The local server is stopped until you start it. In Supabase mode set `ACCOUNTIO_BACKEND_MODE=supabase`, `ENABLE_MOCK_DATA=false`, and `ENABLE_DEMO_ACCOUNTS=false`. The separate synthetic demo requires explicit demo mode and never writes to Supabase. See [Supabase setup](docs/SUPABASE_SETUP.md), [demo setup](docs/DEMO_ACCOUNTS.md), [implementation status](docs/IMPLEMENTATION_STATUS.md), and [deployment plan](docs/DEPLOYMENT_PLAN.md). Do not run provisioning or database push commands without reviewing the target and the required approval.

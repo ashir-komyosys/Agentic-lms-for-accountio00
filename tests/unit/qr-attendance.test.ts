@@ -44,4 +44,10 @@ describe("Dynamic QR Attendance Signing & Verification", () => {
     const verified = verifySignedQrToken(tampered, TEST_SECRET);
     expect(verified.valid).toBe(false);
   });
+
+  it("rejects a signed token issued too far in the future", () => {
+    const now = 1_700_000_000_000;
+    const { token } = generateSignedQrToken({ sessionId: "sess-1", batchId: "batch-1", rotationSeconds: 30, secret: TEST_SECRET, nowMs: now + 30_000 });
+    expect(verifySignedQrToken(token, TEST_SECRET, now)).toMatchObject({ valid: false, reason: "QR token was issued in the future." });
+  });
 });

@@ -8,7 +8,7 @@ import { appendDemoAuditLog, getDemoStore, isDemoAccountSelectorVisible, isDemoM
 const baseRegisterSchema = z.object({
   email: z.string().email(),
   password: z.string().min(10, "Password must be at least 10 characters."),
-  fullName: z.string().min(2),
+  fullName: z.string().trim().min(2).max(255),
   phone: z.string().min(7),
 });
 
@@ -29,9 +29,7 @@ const studentRegisterSchema = baseRegisterSchema.extend({
   degreeOrDepartment: z.string().optional(),
   semester: z.string().optional(),
   coursePreferenceSlug: z.string().optional(),
-  policyConsent: z.literal(true, {
-    errorMap: () => ({ message: "You must consent to Accountio academic policies." }),
-  }),
+  policyConsent: z.literal(true, { error: "You must consent to Accountio academic policies." }),
 });
 
 const registerSchema = z.discriminatedUnion("applicantType", [
@@ -127,8 +125,16 @@ export async function POST(request: Request) {
     );
   }
 
+  if (isDemoModeRuntimeActive()) return NextResponse.json({ error: "DEMO_DISABLED" }, { status: 503 });
   const supabase = await createSupabaseServerClient();
   const admin = createSupabaseAdminClient();
+  if (input.applicantType === "STUDENT" && input.isIndependent === Boolean(input.organizationId)) {
+    return NextResponse.json({ error: "INVALID_ORGANIZATION" }, { status: 400 });
+  }
+  if (input.organizationId) {
+    const { data, error } = await supabase.from("organizations").select("id").eq("id", input.organizationId).maybeSingle();
+    if (error || !data) return NextResponse.json({ error: "INVALID_ORGANIZATION" }, { status: 422 });
+  }
 
   const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
     email: input.email.toLowerCase(),
@@ -152,130 +158,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const userId = signUpData.user.id;
-  const primaryRole = input.applicantType === "TEACHER" ? "TEACHER" : "STUDENT";
-
-  // Create user_profile in PENDING_EMAIL status — NEVER active or privileged upon signup
-  const { error: profileError } = await admin.from("user_profiles").insert({
-    id: userId,
-    email: input.email.toLowerCase(),
-    full_name: input.fullName,
-    phone: input.phone,
-    primary_role_code: primaryRole,
-    account_status: "PENDING_EMAIL",
-    email_verified: false,
+  const { email, password, ...form } = input;
+  void password;
+  const { data: applicationId, error } = await admin.rpc("register_application", {
+    p_user: signUpData.user.id, p_email: email.toLowerCase(), p_form: form,
   });
-
-  if (profileError) {
-    return NextResponse.json(
-      { error: "PROFILE_CREATE_FAILED", message: profileError.message },
-      { status: 500 }
-    );
-  }
-
-  let applicationId = "";
-  let requestType = "STUDENT_APPLICATION";
-  let targetEntityType = "student_applications";
-  let targetOrgId: string | null = null;
-  let assignedReviewerRole: "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" = "ADMIN";
-
-  if (input.applicantType === "TEACHER") {
-    requestType = "TEACHER_APPLICATION";
-    targetEntityType = "teacher_applications";
-    assignedReviewerRole = "ADMIN";
-    targetOrgId = input.organizationId ?? null;
-
-    const { data: appRow, error: appErr } = await admin
-      .from("teacher_applications")
-      .insert({
-        applicant_user_id: userId,
-        organization_id: targetOrgId,
-        full_name: input.fullName,
-        email: input.email.toLowerCase(),
-        phone: input.phone,
-        designation: input.designation,
-        qualifications: input.qualifications,
-        expertise: input.expertise,
-        experience_years: input.experienceYears,
-        status: "PENDING",
-      })
-      .select("id")
-      .single();
-
-    if (appErr || !appRow) {
-      return NextResponse.json({ error: "APPLICATION_FAILED", message: appErr?.message }, { status: 500 });
-    }
-    applicationId = appRow.id;
-  } else {
-    targetOrgId = input.isIndependent ? null : input.organizationId ?? null;
-
-    // Route student application to org coordinator if org has students.approve authority, else Accountio
-    let routedToAccountio = input.isIndependent || !targetOrgId;
-    if (targetOrgId && !input.isIndependent) {
-      const { data: orgPerm } = await admin
-        .from("organization_permissions")
-        .select("effect, permissions!inner(key)")
-        .eq("organization_id", targetOrgId)
-        .eq("permissions.key", "students.approve")
-        .maybeSingle();
-
-      if (orgPerm?.effect === "DENY") {
-        routedToAccountio = true;
-      }
-    }
-
-    assignedReviewerRole = routedToAccountio ? "ADMIN" : "ORGANIZATION_COORDINATOR";
-
-    const { data: appRow, error: appErr } = await admin
-      .from("student_applications")
-      .insert({
-        applicant_user_id: userId,
-        organization_id: targetOrgId,
-        is_independent: input.isIndependent,
-        full_name: input.fullName,
-        email: input.email.toLowerCase(),
-        phone: input.phone,
-        registration_or_roll_number: input.registrationOrRollNumber ?? null,
-        degree_or_department: input.degreeOrDepartment ?? null,
-        semester: input.semester ?? null,
-        course_preference_slug: input.coursePreferenceSlug ?? null,
-        policy_consent: input.policyConsent,
-        policy_consent_at: new Date().toISOString(),
-        routed_to_accountio: routedToAccountio,
-        status: "PENDING",
-      })
-      .select("id")
-      .single();
-
-    if (appErr || !appRow) {
-      return NextResponse.json({ error: "APPLICATION_FAILED", message: appErr?.message }, { status: 500 });
-    }
-    applicationId = appRow.id;
-  }
-
-  // Enqueue into Centralized Action Center
-  await admin.from("approval_requests").insert({
-    request_type: requestType,
-    applicant_user_id: userId,
-    organization_id: targetOrgId,
-    target_entity_type: targetEntityType,
-    target_entity_id: applicationId,
-    title: `${input.applicantType} Application — ${input.fullName}`,
-    reason: `Public registration application (${input.applicantType})`,
-    status: "PENDING",
-    assigned_reviewer_role: assignedReviewerRole,
-  });
-
-  await recordAuditEvent({
-    actorUserId: userId,
-    actorRole: primaryRole,
-    organizationId: targetOrgId,
-    action: "REGISTRATION_SUBMITTED",
-    resourceType: targetEntityType,
-    resourceId: applicationId,
-    details: { applicantType: input.applicantType },
-  });
-
+  if (error || !applicationId) return NextResponse.json({
+    error: "APPLICATION_FAILED", message: "Your application could not be saved. Contact support before registering again.",
+  }, { status: 409 });
   return NextResponse.json(
     {
       success: true,
