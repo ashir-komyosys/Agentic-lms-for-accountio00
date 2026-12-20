@@ -90,8 +90,8 @@ test("passing a required lecture quiz unlocks the next lecture", async ({ page }
   await page.getByRole("button", { name: "Start quiz" }).click();
   await expect(page.getByRole("heading", { name: prompt })).toBeVisible();
   await page.getByRole("radio").first().check();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Submit quiz" }).click();
+  await page.getByRole("button", { name: "Confirm submission" }).click();
   await expect(page.getByRole("status")).toContainText("Passed. Continue with the next unlocked lecture.");
 
   const afterResponse = await page.request.get("/api/v1/learning-path");

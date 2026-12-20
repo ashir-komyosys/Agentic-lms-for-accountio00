@@ -2,7 +2,13 @@ import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
 import { Award, BookOpen, CheckCircle2, Lock, PlayCircle, QrCode, RotateCcw, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { STUDENT_NAV } from "@/components/layout/RoleNav";
-import { Card, KpiCard, StatusBadge } from "@/components/ui/primitives";
+import {
+  Card,
+  KpiCard,
+  PageHeader,
+  SectionHeader,
+  StatusBadge,
+} from "@/components/ui/primitives";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -33,7 +39,10 @@ export default async function StudentDashboardPage() {
       .eq("is_completed", true),
     admin
       .from("quiz_attempts")
-      .select("id, quiz_id, attempt_number, score_percentage, passed, quizzes(title, max_attempts)", { count: "exact" })
+      .select(
+        "id, quiz_id, attempt_number, score_percentage, passed, quizzes(title, max_attempts)",
+        { count: "exact" }
+      )
       .eq("student_id", context.userId)
       .order("started_at", { ascending: false })
       .limit(10),
@@ -56,33 +65,45 @@ export default async function StudentDashboardPage() {
       breadcrumbs={[{ label: "Student" }, { label: "Learning Dashboard" }]}
     >
       <div className="space-y-6">
-        {/* Action-First Learning Banner (no marketing fluff) */}
-        <Card className="border-[#EA5003]/30 bg-[var(--acc-warm-surface)] p-5">
+        <PageHeader
+          eyebrow="Student Learning Workspace"
+          title={`Welcome back, ${context.fullName.split(" ")[0]}`}
+          description="Follow your sequential course roadmap, complete assessments, and track attendance."
+        />
+
+        {/* Action-First Learning Banner */}
+        <Card className="border-[var(--primary)]/25 bg-[var(--primary-soft)] p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#EA5003]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary-accessible)]">
                 Next Actionable Learning Task
               </p>
-              <h1 className="mt-1 text-xl font-bold">
+              <h2 className="mt-1 text-xl font-bold text-[var(--text-primary)]">
                 {currentLectureObj
                   ? `Lecture ${String(currentLectureObj.lecture_number).padStart(2, "0")}: ${currentLectureObj.title}`
-                  : lectureProgress.error ? "Learning status unavailable" : "No unlocked lecture yet"}
-              </h1>
-              <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
+                  : lectureProgress.error
+                  ? "Learning status unavailable"
+                  : "No unlocked lecture yet"}
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 Complete required lecture activities, submit mandatory assignments, and pass quizzes according to your course policy to unlock the next lecture.
               </p>
             </div>
             <a
               href="#roadmap"
-              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#EA5003] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#D94700]"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
             >
               <PlayCircle className="h-4 w-4" /> Continue Learning
             </a>
           </div>
         </Card>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard label="Enrolled Courses" value={enrollments.error ? "Unavailable" : (enrollments.data ?? []).length} icon={<BookOpen className="h-4 w-4" />} />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <KpiCard
+            label="Enrolled Courses"
+            value={enrollments.error ? "Unavailable" : (enrollments.data ?? []).length}
+            icon={<BookOpen className="h-4 w-4" />}
+          />
           <KpiCard
             label="Completed Lectures"
             value={completedLectures.error ? "Unavailable" : completedLectures.count ?? "Unavailable"}
@@ -97,39 +118,42 @@ export default async function StudentDashboardPage() {
           <KpiCard label="Attendance Check-In" value="Not connected" icon={<QrCode className="h-4 w-4" />} />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Sequential Learning Roadmap */}
+        <div className="grid gap-5 lg:grid-cols-12">
           <Card id="roadmap" className="p-5 lg:col-span-7">
-            <h2 className="text-sm font-bold mb-1">Course Learning Roadmap</h2>
-            <p className="text-xs text-[var(--acc-text-secondary)] mb-4">
-              Lecture access follows your published course progression.
-            </p>
+            <SectionHeader
+              icon={<BookOpen className="h-4 w-4" />}
+              title="Course Learning Roadmap"
+              description="Lecture access follows your published course progression."
+            />
             {lectureProgress.error ? (
-              <p className="py-6 text-xs text-red-700">Learning progress is temporarily unavailable.</p>
+              <p className="py-6 text-xs text-[var(--danger)]">
+                Learning progress is temporarily unavailable.
+              </p>
             ) : (lectureProgress.data ?? []).length === 0 ? (
-              <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
+              <p className="py-6 text-xs text-[var(--text-muted)]">
                 No lecture progression records yet. Once enrolled in an active batch, unlocked lectures appear here.
               </p>
             ) : (
-              <div className="space-y-2.5 text-xs">
+              <div className="mt-4 space-y-2.5 text-xs">
                 {(lectureProgress.data ?? []).map((lp) => {
                   const lec = Array.isArray(lp.lectures) ? lp.lectures[0] : lp.lectures;
                   const reasons = Array.isArray(lp.lock_reasons) ? (lp.lock_reasons as string[]) : [];
                   return (
                     <div
                       key={lp.lecture_id}
-                      className="flex flex-col gap-1.5 rounded-lg border border-[var(--acc-border)] p-3"
+                      className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 font-semibold">
+                        <span className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
                           {lp.is_completed ? (
-                            <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                            <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
                           ) : lp.is_unlocked ? (
-                            <PlayCircle className="h-4 w-4 text-[#EA5003]" />
+                            <PlayCircle className="h-4 w-4 text-[var(--primary)]" />
                           ) : (
-                            <Lock className="h-4 w-4 text-zinc-400" />
+                            <Lock className="h-4 w-4 text-[var(--text-muted)]" />
                           )}
-                          Lecture {String(lec?.lecture_number ?? 0).padStart(2, "0")} · {lec?.title ?? "Lecture"}
+                          Lecture {String(lec?.lecture_number ?? 0).padStart(2, "0")} ·{" "}
+                          {lec?.title ?? "Lecture"}
                         </span>
                         <StatusBadge
                           tone={lp.is_completed ? "success" : lp.is_unlocked ? "brand" : "neutral"}
@@ -138,7 +162,7 @@ export default async function StudentDashboardPage() {
                         </StatusBadge>
                       </div>
                       {!lp.is_unlocked && reasons.length > 0 && (
-                        <p className="pl-6 text-[11px] text-[#D97706]">
+                        <p className="pl-6 text-[11px] text-[var(--warning)]">
                           Locked: {reasons.join(" ")}
                         </p>
                       )}
@@ -149,39 +173,35 @@ export default async function StudentDashboardPage() {
             )}
           </Card>
 
-          {/* Quiz Attempts & AI Tutor */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="space-y-5 lg:col-span-5">
             <Card id="quizzes" className="p-5">
-              <h2 className="text-sm font-bold">Quiz Attempts</h2>
-              <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-                Attempt limits and reset eligibility are evaluated for each quiz by the applicable policy.
-              </p>
-              <div className="mt-4 flex items-center justify-between rounded-lg border border-[var(--acc-border)] p-3 text-xs">
+              <SectionHeader
+                icon={<RotateCcw className="h-4 w-4" />}
+                title="Quiz Attempts"
+                description="Attempt limits and reset eligibility are evaluated for each quiz by policy."
+              />
+              <div className="mt-4 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
                 <span>Total attempts recorded</span>
-                <span className="font-bold">
+                <span className="font-bold tabular-nums">
                   {quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
                 </span>
               </div>
             </Card>
 
             <Card id="tutor" className="p-5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#EA5003]" />
-                <h2 className="text-sm font-bold">AI Learning Tutor</h2>
-              </div>
-              <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-                The AI tutor becomes available after an approved provider and course-scoped controls are configured.
-              </p>
+              <SectionHeader
+                icon={<Sparkles className="h-4 w-4" />}
+                title="AI Learning Tutor"
+                description="The AI tutor becomes available after an approved provider and course-scoped controls are configured."
+              />
             </Card>
 
             <Card id="certificates" className="p-5">
-              <div className="flex items-center gap-2">
-                <Award className="h-4 w-4 text-[#EA5003]" />
-                <h2 className="text-sm font-bold">Certificate Eligibility</h2>
-              </div>
-              <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-                Digital certificates become downloadable after Accountio issuance and authorized partner release.
-              </p>
+              <SectionHeader
+                icon={<Award className="h-4 w-4" />}
+                title="Certificate Eligibility"
+                description="Digital certificates become downloadable after Accountio issuance and authorized partner release."
+              />
             </Card>
           </div>
         </div>

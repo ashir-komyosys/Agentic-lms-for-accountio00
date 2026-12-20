@@ -2,12 +2,70 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, CircleAlert, Clock3, QrCode, RefreshCw, Users, X } from "lucide-react";
-import { Card, KpiCard, StatusBadge } from "@/components/ui/primitives";
+import {
+  CalendarDays,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  QrCode,
+  RefreshCw,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  AlertBanner,
+  Card,
+  KpiCard,
+  PageHeader,
+  ProgressBar,
+  SectionHeader,
+  SkeletonBlock,
+  StatusBadge,
+} from "@/components/ui/primitives";
 
-type ClassItem = { id: string; batchId: string; courseId: string; lectureId: string; title: string; startsAt: string; endsAt: string; status: string; courseName: string; batchName: string; lectureTitle: string };
-type Session = { id: string; scheduledClassId: string | null; batchId: string; courseId: string; lectureId: string | null; teacherId: string; sessionCode: string; status: string; windowMinutes: number; rotationSeconds: number; lateGraceMinutes: number; startedAt: string; expiresAt: string; closedAt: string | null; courseName: string; batchName: string; lectureTitle: string; presentCount: number; eligibleCount: number };
-type RecordItem = { id: string; sessionId: string; studentId: string; status: string; checkedInAt: string | null; studentName: string; session: Session | null };
+type ClassItem = {
+  id: string;
+  batchId: string;
+  courseId: string;
+  lectureId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  courseName: string;
+  batchName: string;
+  lectureTitle: string;
+};
+type Session = {
+  id: string;
+  scheduledClassId: string | null;
+  batchId: string;
+  courseId: string;
+  lectureId: string | null;
+  teacherId: string;
+  sessionCode: string;
+  status: string;
+  windowMinutes: number;
+  rotationSeconds: number;
+  lateGraceMinutes: number;
+  startedAt: string;
+  expiresAt: string;
+  closedAt: string | null;
+  courseName: string;
+  batchName: string;
+  lectureTitle: string;
+  presentCount: number;
+  eligibleCount: number;
+};
+type RecordItem = {
+  id: string;
+  sessionId: string;
+  studentId: string;
+  status: string;
+  checkedInAt: string | null;
+  studentName: string;
+  session: Session | null;
+};
 
 function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -18,58 +76,630 @@ function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClo
     let timer = 0;
     void (async () => {
       try {
-        const Detector = (window as unknown as { BarcodeDetector?: new (options?: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
-        if (!Detector) throw new Error("QR camera scanning is unavailable in this browser. Enter the attendance code below instead.");
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        const Detector = (
+          window as unknown as {
+            BarcodeDetector?: new (options?: { formats: string[] }) => {
+              detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
+            };
+          }
+        ).BarcodeDetector;
+        if (!Detector) {
+          throw new Error(
+            "QR camera scanning is unavailable in this browser. Enter the attendance code below instead."
+          );
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+        });
         if (!active || !video.current) return;
         video.current.srcObject = stream;
         await video.current.play();
         const detector = new Detector({ formats: ["qr_code"] });
         const scan = async () => {
           if (!active || !video.current) return;
-          try { const codes = await detector.detect(video.current); if (codes[0]?.rawValue) { onToken(codes[0].rawValue); return; } } catch { setError("Could not read the QR. Hold the camera steady or use the attendance code."); }
+          try {
+            const codes = await detector.detect(video.current);
+            if (codes[0]?.rawValue) {
+              onToken(codes[0].rawValue);
+              return;
+            }
+          } catch {
+            setError(
+              "Could not read the QR. Hold the camera steady or use the attendance code."
+            );
+          }
           timer = window.setTimeout(() => void scan(), 350);
         };
         void scan();
-      } catch (cause) { setError(cause instanceof Error ? cause.message : "Camera access was not available."); }
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Camera access was not available.");
+      }
     })();
-    return () => { active = false; window.clearTimeout(timer); stream?.getTracks().forEach((track) => track.stop()); };
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      stream?.getTracks().forEach((track) => track.stop());
+    };
   }, [onToken]);
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><Card className="w-full max-w-xl p-4"><div className="mb-3 flex items-center justify-between"><b>Scan classroom QR</b><button aria-label="Close scanner" onClick={onClose} className="rounded-lg border p-2"><X className="h-4 w-4"/></button></div><video ref={video} muted playsInline className="aspect-video w-full rounded-xl bg-black object-cover"/>{error && <p role="status" className="mt-3 text-sm text-amber-800">{error}</p>}<p className="mt-2 text-xs text-slate-500">Camera scanning is a local demo interaction and does not verify physical presence.</p></Card></div>;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Scan classroom QR"
+      className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4 backdrop-blur-xs"
+    >
+      <Card className="w-full max-w-xl p-5 acc-animate-scale-in">
+        <div className="mb-3 flex items-center justify-between">
+          <div>
+            <b className="text-sm">Scan classroom QR</b>
+            <p className="text-xs text-[var(--text-muted)]">
+              Align the classroom projector QR inside the frame.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close scanner"
+            onClick={onClose}
+            className="rounded-xl border border-[var(--border)] p-2 text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="relative overflow-hidden rounded-2xl bg-black">
+          <video ref={video} muted playsInline className="aspect-video w-full object-cover" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-6 rounded-2xl border-2 border-dashed border-[#EA5003]/80"
+          />
+        </div>
+        {error && (
+          <AlertBanner tone="warning" className="mt-3">
+            {error}
+          </AlertBanner>
+        )}
+        <p className="mt-2.5 text-[11px] text-[var(--text-muted)]">
+          Camera scanning is a local demo interaction and does not verify physical presence.
+        </p>
+      </Card>
+    </div>
+  );
 }
 
-export function AttendanceWorkspace({ role }: { role: "TEACHER" | "STUDENT" | "ORGANIZATION_COORDINATOR" | "ADMIN" | "SUPER_ADMIN" }) {
-  const [classes, setClasses] = useState<ClassItem[]>([]); const [sessions, setSessions] = useState<Session[]>([]); const [records, setRecords] = useState<RecordItem[]>([]);
-  const [canManage, setCanManage] = useState(false); const [canCorrect, setCanCorrect] = useState(false); const [loading, setLoading] = useState(true); const [available, setAvailable] = useState(true); const [error, setError] = useState(""); const [code, setCode] = useState(""); const [scanner, setScanner] = useState(false);
-  const load = useCallback(async () => { setLoading(true); try { const response = await fetch("/api/v1/attendance", { cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Attendance workspace is unavailable."); setClasses(data.classes); setSessions(data.sessions); setRecords(data.records); setCanManage(data.canManage); setCanCorrect(data.canCorrect); setAvailable(true); setError(""); } catch (cause) { setAvailable(false); setError(cause instanceof Error ? cause.message : "Could not load attendance."); } finally { setLoading(false); } }, []);
-  useEffect(() => { void load(); }, [load]);
-  const activeSessions = sessions.filter((session) => session.status === "ACTIVE" && new Date(session.expiresAt).getTime() > Date.now());
-  const attended = records.filter((record) => ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status)).length;
-  const attendanceRate = records.length ? Math.round(attended / records.length * 100) : 0;
-  async function mutate(action: Record<string, string>, method = "POST") { setError(""); try { const response = await fetch("/api/v1/attendance", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Attendance action failed."); await load(); if (action.action === "check_in") setError("Attendance recorded for this simulated session."); return data; } catch (cause) { setError(cause instanceof Error ? cause.message : "Attendance action failed."); return null; } }
-  async function checkInToken(token: string) { const response = await fetch("/api/v1/attendance/qr", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) }); const data = await response.json(); if (!response.ok) { setError(data.message ?? data.error ?? "Check-in failed."); return; } setScanner(false); setCode(""); await load(); setError(data.simulated ? "Attendance recorded for this simulated session." : "Attendance check-in recorded."); }
+export function AttendanceWorkspace({
+  role,
+}: {
+  role: "TEACHER" | "STUDENT" | "ORGANIZATION_COORDINATOR" | "ADMIN" | "SUPER_ADMIN";
+}) {
+  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [records, setRecords] = useState<RecordItem[]>([]);
+  const [canManage, setCanManage] = useState(false);
+  const [canCorrect, setCanCorrect] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [available, setAvailable] = useState(true);
+  const [error, setError] = useState("");
+  const [code, setCode] = useState("");
+  const [scanner, setScanner] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/v1/attendance", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message ?? data.error ?? "Attendance workspace is unavailable.");
+      }
+      setClasses(data.classes);
+      setSessions(data.sessions);
+      setRecords(data.records);
+      setCanManage(data.canManage);
+      setCanCorrect(data.canCorrect);
+      setAvailable(true);
+      setError("");
+    } catch (cause) {
+      setAvailable(false);
+      setError(cause instanceof Error ? cause.message : "Could not load attendance.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const activeSessions = sessions.filter(
+    (session) => session.status === "ACTIVE" && new Date(session.expiresAt).getTime() > Date.now()
+  );
+  const attended = records.filter((record) =>
+    ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status)
+  ).length;
+  const attendanceRate = records.length ? Math.round((attended / records.length) * 100) : 0;
+
+  async function mutate(action: Record<string, string>, method = "POST") {
+    setError("");
+    try {
+      const response = await fetch("/api/v1/attendance", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message ?? data.error ?? "Attendance action failed.");
+      }
+      await load();
+      if (action.action === "check_in") {
+        setError("Attendance recorded for this simulated session.");
+      }
+      return data;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Attendance action failed.");
+      return null;
+    }
+  }
+
+  async function checkInToken(token: string) {
+    const response = await fetch("/api/v1/attendance/qr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setError(data.message ?? data.error ?? "Check-in failed.");
+      return;
+    }
+    setScanner(false);
+    setCode("");
+    await load();
+    setError(
+      data.simulated
+        ? "Attendance recorded for this simulated session."
+        : "Attendance check-in recorded."
+    );
+  }
+
   const isStudent = role === "STUDENT";
-  if (!available) return <div className="space-y-4"><h1 className="text-2xl font-extrabold">Attendance</h1><Card className="p-5"><p role="status" className="text-sm text-amber-900">{error || "Attendance is temporarily unavailable."}</p><button onClick={() => void load()} className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold">Retry</button></Card></div>;
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-[#EA5003]">Attendance · Simulated</p><h1 className="mt-1 text-2xl font-extrabold">{isStudent ? "My Attendance" : role === "TEACHER" ? "Live Class Attendance" : "Attendance Monitoring"}</h1><p className="mt-1 text-sm text-slate-600">Demo records illustrate the workflow; QR check-in does not verify physical presence.</p></div><button onClick={() => void load()} className="inline-flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-xs font-bold"><RefreshCw className="h-4 w-4"/>Refresh</button></div>
-    {error && <div role="status" className="flex items-start gap-2 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0"/>{error}</div>}
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><KpiCard label="Scheduled Classes" value={classes.length} icon={<CalendarDays className="h-4 w-4"/>}/><KpiCard label={isStudent ? "Sessions Attended" : "Active Sessions"} value={isStudent ? attended : activeSessions.length} icon={<QrCode className="h-4 w-4"/>}/><KpiCard label={isStudent ? "Recorded Attendance" : "Check-ins Recorded"} value={isStudent ? `${attendanceRate}%` : records.length} icon={<CheckCircle2 className="h-4 w-4"/>}/><KpiCard label="Students Eligible" value={sessions.reduce((sum, session) => sum + session.eligibleCount, 0)} icon={<Users className="h-4 w-4"/>}/></div>
+  if (!available) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Attendance" />
+        <AlertBanner
+          tone="warning"
+          action={
+            <button
+              onClick={() => void load()}
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Retry
+            </button>
+          }
+        >
+          {error || "Attendance is temporarily unavailable."}
+        </AlertBanner>
+      </div>
+    );
+  }
 
-    {isStudent ? <>
-      <Card className="p-5"><h2 className="font-bold">Today’s and upcoming classes</h2>{loading ? <p className="py-6 text-center text-sm text-slate-500">Loading your schedule…</p> : <div className="mt-3 divide-y">{classes.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><b className="text-sm">{item.title}</b><p className="mt-1 text-xs text-slate-500">{item.courseName} · {item.batchName} · {new Date(item.startsAt).toLocaleString()}</p></div><StatusBadge tone={item.status === "IN_PROGRESS" ? "brand" : "neutral"}>{item.status.replaceAll("_", " ")}</StatusBadge></div>)}{!classes.length && <p className="py-6 text-sm text-slate-500">No classes are scheduled for your active batches.</p>}</div>}</Card>
-      <div className="grid gap-4 lg:grid-cols-2"><Card className="p-5"><h2 className="font-bold">Active classroom sessions</h2><div className="mt-3 space-y-3">{activeSessions.map((session) => <div key={session.id} className="rounded-xl border border-orange-100 p-4"><b>{session.courseName} · {session.lectureTitle}</b><p className="mt-1 text-xs text-slate-500">{session.batchName} · closes {new Date(session.expiresAt).toLocaleTimeString()}</p><div className="mt-3 flex flex-wrap items-center gap-2"><button onClick={() => setScanner(true)} className="rounded-lg bg-[#EA5003] px-3 py-2 text-xs font-bold text-white">Scan QR</button><label className="flex min-w-48 flex-1 gap-2"><input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Attendance code" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-xs"/><button onClick={() => void mutate({ action: "check_in", sessionCode: code })} disabled={!code.trim()} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Check in</button></label></div></div>)}{!activeSessions.length && <p className="py-6 text-sm text-slate-500">No active sessions. Your teacher’s live session will appear here.</p>}</div></Card>
-      <Card className="p-5"><h2 className="font-bold">Attendance history</h2><div className="mt-3 divide-y">{records.slice(0, 20).map((record) => <div key={record.id} className="flex items-center justify-between gap-2 py-2.5 text-xs"><span>{record.session?.courseName ?? "Class session"} · {record.session?.lectureTitle ?? "Attendance"}<small className="block text-slate-500">{record.checkedInAt ? new Date(record.checkedInAt).toLocaleString() : "No check-in time"}</small></span><StatusBadge tone={["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status) ? "success" : "warning"}>{record.status}</StatusBadge></div>)}{!records.length && <p className="py-6 text-sm text-slate-500">Your recorded check-ins will appear here.</p>}</div></Card></div>
-    </> : <>
-      {canManage && role === "TEACHER" && <Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold">Start a class session</h2><p className="mt-1 text-xs text-slate-500">Session length and QR rotation are resolved from the policy engine.</p></div><StatusBadge tone="warning">DEMO ATTENDANCE</StatusBadge></div><div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]"><select id="attendance-class" defaultValue="" className="rounded-xl border bg-white px-3 py-2.5 text-sm"><option value="" disabled>Select an assigned class</option>{classes.filter((item) => item.status !== "CANCELLED" && item.status !== "COMPLETED").map((item) => <option key={item.id} value={item.id}>{item.courseName} · {item.batchName} · {item.lectureTitle}</option>)}</select><button onClick={() => { const id = (document.getElementById("attendance-class") as HTMLSelectElement | null)?.value; if (id) void mutate({ action: "start_session", scheduledClassId: id }); else setError("Choose a scheduled class first."); }} className="rounded-xl bg-[#EA5003] px-5 py-2.5 text-sm font-bold text-white">Start attendance</button></div></Card>}
-      <Card className="p-5"><div className="flex items-center justify-between"><div><h2 className="font-bold">{role === "TEACHER" ? "Your sessions" : "Attendance sessions"}</h2><p className="mt-1 text-xs text-slate-500">{sessions.length} sessions · live totals update when refreshed.</p></div><Clock3 className="h-5 w-5 text-[#EA5003]"/></div><div className="mt-4 grid gap-3 lg:grid-cols-2">{sessions.map((session) => <div key={session.id} className="rounded-xl border p-4"><div className="flex items-start justify-between gap-2"><div><b>{session.courseName}</b><p className="mt-1 text-xs text-slate-500">{session.batchName} · {session.lectureTitle}</p></div><StatusBadge tone={session.status === "ACTIVE" && new Date(session.expiresAt).getTime() > Date.now() ? "success" : "neutral"}>{session.status}</StatusBadge></div><div className="mt-3 flex items-center justify-between text-sm"><span>{session.presentCount} / {session.eligibleCount} present</span><b>{session.eligibleCount ? Math.round(session.presentCount / session.eligibleCount * 100) : 0}%</b></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-emerald-500" style={{ width: `${session.eligibleCount ? Math.round(session.presentCount / session.eligibleCount * 100) : 0}%` }}/></div><p className="mt-2 text-xs text-slate-500">{session.sessionCode} · Ends {new Date(session.expiresAt).toLocaleTimeString()}</p><div className="mt-3 flex flex-wrap gap-2">{session.status === "ACTIVE" && role === "TEACHER" && <Link href={`/dashboard/teacher/attendance/lcd/${session.id}`} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white">Open classroom LCD</Link>}{session.status === "ACTIVE" && canManage && <button onClick={() => void mutate({ action: "close_session", sessionId: session.id })} className="rounded-lg border px-3 py-2 text-xs font-bold">Close session</button>}</div></div>)}{loading && !sessions.length && <p className="py-6 text-sm text-slate-500">Loading attendance sessions…</p>}{!loading && !sessions.length && <p className="py-6 text-sm text-slate-500">No sessions are available in your authorized scope.</p>}</div></Card>
-      <Card className="p-5"><h2 className="font-bold">Check-in and correction records</h2><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-xs"><thead className="text-slate-500"><tr><th className="py-2">Student</th><th>Class</th><th>Status</th><th>Recorded</th><th>Correction</th></tr></thead><tbody className="divide-y">{records.map((record) => <tr key={record.id}><td className="py-2 font-semibold">{record.studentName}</td><td>{record.session?.courseName ?? "Session"}</td><td><StatusBadge tone={["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status) ? "success" : "warning"}>{record.status}</StatusBadge></td><td>{record.checkedInAt ? new Date(record.checkedInAt).toLocaleString() : "—"}</td><td>{canCorrect && record.session && <CorrectionControl record={record} onCorrect={(status, reason) => mutate({ action: "correct_record", sessionId: record.sessionId, studentId: record.studentId, status, reason })}/>}</td></tr>)}{!records.length && <tr><td colSpan={5} className="py-6 text-center text-slate-500">No attendance records in your authorized scope.</td></tr>}</tbody></table></div></Card>
-    </>}
-    {scanner && <Scanner onToken={(token) => void checkInToken(token)} onClose={() => setScanner(false)}/>}
-  </div>;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Attendance · Simulated"
+        title={
+          isStudent
+            ? "My Attendance"
+            : role === "TEACHER"
+            ? "Live Class Attendance"
+            : "Attendance Monitoring"
+        }
+        description="Demo records illustrate the attendance workflow; QR check-in does not verify physical presence."
+        actions={
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--surface-muted)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        }
+      />
+
+      {error && (
+        <AlertBanner tone="info" icon={<CircleAlert className="h-4 w-4" />}>
+          {error}
+        </AlertBanner>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <KpiCard
+          label="Scheduled Classes"
+          value={classes.length}
+          icon={<CalendarDays className="h-4 w-4" />}
+        />
+        <KpiCard
+          label={isStudent ? "Sessions Attended" : "Active Sessions"}
+          value={isStudent ? attended : activeSessions.length}
+          icon={<QrCode className="h-4 w-4" />}
+        />
+        <KpiCard
+          label={isStudent ? "Recorded Attendance" : "Check-ins Recorded"}
+          value={isStudent ? `${attendanceRate}%` : records.length}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+        />
+        <KpiCard
+          label="Students Eligible"
+          value={sessions.reduce((sum, session) => sum + session.eligibleCount, 0)}
+          icon={<Users className="h-4 w-4" />}
+        />
+      </div>
+
+      {isStudent ? (
+        <>
+          <Card className="p-5">
+            <SectionHeader title="Today's and upcoming classes" />
+            {loading ? (
+              <div className="mt-4 space-y-2.5">
+                <SkeletonBlock className="h-14 w-full" />
+                <SkeletonBlock className="h-14 w-full" />
+              </div>
+            ) : (
+              <div className="mt-4 divide-y divide-[var(--border)]">
+                {classes.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <b className="text-sm text-[var(--text-primary)]">{item.title}</b>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
+                        {item.courseName} · {item.batchName} ·{" "}
+                        {new Date(item.startsAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <StatusBadge tone={item.status === "IN_PROGRESS" ? "brand" : "neutral"}>
+                      {item.status.replaceAll("_", " ")}
+                    </StatusBadge>
+                  </div>
+                ))}
+                {!classes.length && (
+                  <p className="py-6 text-xs text-[var(--text-muted)]">
+                    No classes are scheduled for your active batches.
+                  </p>
+                )}
+              </div>
+            )}
+          </Card>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="p-5">
+              <SectionHeader title="Active classroom sessions" />
+              <div className="mt-4 space-y-3">
+                {activeSessions.map((session) => (
+                  <div
+                    key={session.id}
+                    className="rounded-xl border border-[var(--primary)]/25 bg-[var(--primary-soft)] p-4"
+                  >
+                    <b className="text-sm text-[var(--text-primary)]">
+                      {session.courseName} · {session.lectureTitle}
+                    </b>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+                      {session.batchName} · closes{" "}
+                      {new Date(session.expiresAt).toLocaleTimeString()}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setScanner(true)}
+                        className="rounded-xl bg-[var(--primary)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-hover)]"
+                      >
+                        Scan QR
+                      </button>
+                      <label className="flex min-w-48 flex-1 gap-2">
+                        <input
+                          value={code}
+                          onChange={(event) => setCode(event.target.value)}
+                          placeholder="Attendance code"
+                          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void mutate({ action: "check_in", sessionCode: code })}
+                          disabled={!code.trim()}
+                          className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                        >
+                          Check in
+                        </button>
+                      </label>
+                    </div>
+                  </div>
+                ))}
+                {!activeSessions.length && (
+                  <p className="py-6 text-xs text-[var(--text-muted)]">
+                    No active sessions. Your teacher&apos;s live session will appear here.
+                  </p>
+                )}
+              </div>
+            </Card>
+
+            <Card className="p-5">
+              <SectionHeader title="Attendance history" />
+              <div className="mt-4 divide-y divide-[var(--border)]">
+                {records.slice(0, 20).map((record) => (
+                  <div
+                    key={record.id}
+                    className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                  >
+                    <span>
+                      <b className="text-[var(--text-primary)]">
+                        {record.session?.courseName ?? "Class session"}
+                      </b>{" "}
+                      · {record.session?.lectureTitle ?? "Attendance"}
+                      <small className="block text-[var(--text-muted)] tabular-nums">
+                        {record.checkedInAt
+                          ? new Date(record.checkedInAt).toLocaleString()
+                          : "No check-in time"}
+                      </small>
+                    </span>
+                    <StatusBadge
+                      tone={
+                        ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status)
+                          ? "success"
+                          : "warning"
+                      }
+                    >
+                      {record.status}
+                    </StatusBadge>
+                  </div>
+                ))}
+                {!records.length && (
+                  <p className="py-6 text-xs text-[var(--text-muted)]">
+                    Your recorded check-ins will appear here.
+                  </p>
+                )}
+              </div>
+            </Card>
+          </div>
+        </>
+      ) : (
+        <>
+          {canManage && role === "TEACHER" && (
+            <Card className="p-5">
+              <SectionHeader
+                title="Start a class session"
+                description="Session length and QR rotation are resolved from the policy engine."
+                action={<StatusBadge tone="warning">DEMO ATTENDANCE</StatusBadge>}
+              />
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
+                <select
+                  id="attendance-class"
+                  defaultValue=""
+                  aria-label="Select scheduled class"
+                  className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs"
+                >
+                  <option value="" disabled>
+                    Select an assigned class
+                  </option>
+                  {classes
+                    .filter((item) => item.status !== "CANCELLED" && item.status !== "COMPLETED")
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.courseName} · {item.batchName} · {item.lectureTitle}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = (
+                      document.getElementById("attendance-class") as HTMLSelectElement | null
+                    )?.value;
+                    if (id) void mutate({ action: "start_session", scheduledClassId: id });
+                    else setError("Choose a scheduled class first.");
+                  }}
+                  className="h-11 rounded-xl bg-[var(--primary)] px-5 text-xs font-bold text-white transition hover:bg-[var(--primary-hover)]"
+                >
+                  Start attendance
+                </button>
+              </div>
+            </Card>
+          )}
+
+          <Card className="p-5">
+            <SectionHeader
+              icon={<Clock3 className="h-4 w-4" />}
+              title={role === "TEACHER" ? "Your sessions" : "Attendance sessions"}
+              description={`${sessions.length} sessions · totals update when refreshed`}
+            />
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              {sessions.map((session) => (
+                <div
+                  key={session.id}
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <b className="text-sm text-[var(--text-primary)]">{session.courseName}</b>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        {session.batchName} · {session.lectureTitle}
+                      </p>
+                    </div>
+                    <StatusBadge
+                      tone={
+                        session.status === "ACTIVE" &&
+                        new Date(session.expiresAt).getTime() > Date.now()
+                          ? "success"
+                          : "neutral"
+                      }
+                    >
+                      {session.status}
+                    </StatusBadge>
+                  </div>
+
+                  <div className="mt-3">
+                    <ProgressBar
+                      value={session.presentCount}
+                      max={Math.max(1, session.eligibleCount)}
+                      label={`${session.presentCount} / ${session.eligibleCount} present`}
+                      tone="success"
+                    />
+                  </div>
+
+                  <p className="mt-2.5 text-xs text-[var(--text-muted)] tabular-nums">
+                    Code: <strong className="font-mono">{session.sessionCode}</strong> · Ends{" "}
+                    {new Date(session.expiresAt).toLocaleTimeString()}
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {session.status === "ACTIVE" && role === "TEACHER" && (
+                      <Link
+                        href={`/dashboard/teacher/attendance/lcd/${session.id}`}
+                        className="rounded-xl bg-[#191817] px-3.5 py-2 text-xs font-semibold text-white hover:bg-black"
+                      >
+                        Open classroom LCD
+                      </Link>
+                    )}
+                    {session.status === "ACTIVE" && canManage && (
+                      <button
+                        type="button"
+                        onClick={() => void mutate({ action: "close_session", sessionId: session.id })}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold"
+                      >
+                        Close session
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {loading && !sessions.length && (
+                <SkeletonBlock className="h-32 w-full lg:col-span-2" />
+              )}
+              {!loading && !sessions.length && (
+                <p className="py-6 text-xs text-[var(--text-muted)]">
+                  No sessions are available in your authorized scope.
+                </p>
+              )}
+            </div>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="border-b border-[var(--border)] p-4 sm:p-5">
+              <h2 className="text-sm font-bold">Check-in and correction records</h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] text-left text-xs">
+                <thead className="border-b border-[var(--border)] bg-[var(--background)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Student</th>
+                    <th className="px-4 py-3">Class</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Recorded</th>
+                    <th className="px-4 py-3">Correction</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {records.map((record) => (
+                    <tr key={record.id}>
+                      <td className="px-4 py-3 font-semibold">{record.studentName}</td>
+                      <td className="px-4 py-3 text-[var(--text-secondary)]">
+                        {record.session?.courseName ?? "Session"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          tone={
+                            ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status)
+                              ? "success"
+                              : "warning"
+                          }
+                        >
+                          {record.status}
+                        </StatusBadge>
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-[var(--text-muted)]">
+                        {record.checkedInAt
+                          ? new Date(record.checkedInAt).toLocaleString()
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {canCorrect && record.session && (
+                          <CorrectionControl
+                            record={record}
+                            onCorrect={(status, reason) =>
+                              mutate({
+                                action: "correct_record",
+                                sessionId: record.sessionId,
+                                studentId: record.studentId,
+                                status,
+                                reason,
+                              })
+                            }
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {!records.length && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[var(--text-muted)]">
+                        No attendance records in your authorized scope.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      )}
+
+      {scanner && (
+        <Scanner onToken={(token) => void checkInToken(token)} onClose={() => setScanner(false)} />
+      )}
+    </div>
+  );
 }
 
-function CorrectionControl({ record, onCorrect }: { record: RecordItem; onCorrect: (status: string, reason: string) => void }) {
-  const [status, setStatus] = useState(record.status === "PRESENT" || record.status === "LATE" || record.status === "MANUAL_PRESENT" ? "PRESENT" : record.status === "EXCUSED" ? "EXCUSED" : "ABSENT");
+function CorrectionControl({
+  record,
+  onCorrect,
+}: {
+  record: RecordItem;
+  onCorrect: (status: string, reason: string) => void;
+}) {
+  const [status, setStatus] = useState(
+    record.status === "PRESENT" || record.status === "LATE" || record.status === "MANUAL_PRESENT"
+      ? "PRESENT"
+      : record.status === "EXCUSED"
+      ? "EXCUSED"
+      : "ABSENT"
+  );
   const [reason, setReason] = useState("");
-  return <div className="flex min-w-[290px] gap-1"><select value={status} onChange={(event) => setStatus(event.target.value)} className="rounded border px-1.5 py-1"><option>PRESENT</option><option>ABSENT</option><option>EXCUSED</option></select><input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason" className="min-w-0 rounded border px-2 py-1"/><button disabled={reason.trim().length < 5} onClick={() => onCorrect(status, reason)} className="rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-40">Save</button></div>;
+  return (
+    <div className="flex min-w-[290px] gap-1.5">
+      <select
+        value={status}
+        onChange={(event) => setStatus(event.target.value)}
+        className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs"
+      >
+        <option>PRESENT</option>
+        <option>ABSENT</option>
+        <option>EXCUSED</option>
+      </select>
+      <input
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        placeholder="Reason"
+        className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs"
+      />
+      <button
+        type="button"
+        disabled={reason.trim().length < 5}
+        onClick={() => onCorrect(status, reason)}
+        className="rounded-lg bg-[var(--primary)] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
+      >
+        Save
+      </button>
+    </div>
+  );
 }

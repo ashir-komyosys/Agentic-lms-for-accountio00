@@ -3,38 +3,853 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Award, Download, RefreshCw, ShieldCheck } from "lucide-react";
-import { Card, StatusBadge } from "@/components/ui/primitives";
+import { PromptDialog } from "@/components/ui/dialog";
+import {
+  AlertBanner,
+  Card,
+  PageHeader,
+  SectionHeader,
+  StatusBadge,
+} from "@/components/ui/primitives";
 
 type Role = "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "TEACHER" | "STUDENT";
-type Certificate = { id: string; verificationCode: string; studentId: string; courseId: string; batchId: string; studentNameSnapshot: string; organizationId: string | null; organizationNameSnapshot: string | null; courseTitleSnapshot: string; completionDate: string; trainingHours: number; status: "ELIGIBLE" | "RECOMMENDED" | "PREPARED" | "ISSUED" | "ALLOCATED" | "DISTRIBUTED" | "REVOKED"; distributionMode: string | null; issuedAt: string | null; revokedAt: string | null; revocationReason: string | null; reissuedFromId?: string | null };
-type CertificateCorrection = { id: string; certificateId: string; requestedBy: string; requestedChanges: { studentNameSnapshot?: string; organizationNameSnapshot?: string | null; courseTitleSnapshot?: string }; reason: string; status: "PENDING" | "APPROVED" | "REJECTED"; reviewedBy: string | null; reviewedAt: string | null; createdAt: string; certificateCode: string; certificateName: string; courseTitle: string; reissuedCertificateId: string | null };
-type Eligibility = { studentId: string; studentName: string; courseId: string; courseName: string; batchId: string; batchName: string; eligible: boolean; eligibleByException: boolean; exceptionReason: string | null; requirements: Array<{ key: string; label: string; current: string | number; required: string | number; passed: boolean; applicable: boolean }>; unresolvedRequirements: string[] };
-type Payload = { certificates: Certificate[]; eligibilities: Eligibility[]; certificateCorrections: CertificateCorrection[]; canRecommend: boolean; canPrepare: boolean; canIssue: boolean; canAllocate: boolean; canDistribute: boolean; canRevoke: boolean; canRequestCorrection: boolean; canReviewCorrections: boolean; canReissue: boolean };
+type Certificate = {
+  id: string;
+  verificationCode: string;
+  studentId: string;
+  courseId: string;
+  batchId: string;
+  studentNameSnapshot: string;
+  organizationId: string | null;
+  organizationNameSnapshot: string | null;
+  courseTitleSnapshot: string;
+  completionDate: string;
+  trainingHours: number;
+  status:
+    | "ELIGIBLE"
+    | "RECOMMENDED"
+    | "PREPARED"
+    | "ISSUED"
+    | "ALLOCATED"
+    | "DISTRIBUTED"
+    | "REVOKED";
+  distributionMode: string | null;
+  issuedAt: string | null;
+  revokedAt: string | null;
+  revocationReason: string | null;
+  reissuedFromId?: string | null;
+};
+type CertificateCorrection = {
+  id: string;
+  certificateId: string;
+  requestedBy: string;
+  requestedChanges: {
+    studentNameSnapshot?: string;
+    organizationNameSnapshot?: string | null;
+    courseTitleSnapshot?: string;
+  };
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  certificateCode: string;
+  certificateName: string;
+  courseTitle: string;
+  reissuedCertificateId: string | null;
+};
+type Eligibility = {
+  studentId: string;
+  studentName: string;
+  courseId: string;
+  courseName: string;
+  batchId: string;
+  batchName: string;
+  eligible: boolean;
+  eligibleByException: boolean;
+  exceptionReason: string | null;
+  requirements: Array<{
+    key: string;
+    label: string;
+    current: string | number;
+    required: string | number;
+    passed: boolean;
+    applicable: boolean;
+  }>;
+  unresolvedRequirements: string[];
+};
+type Payload = {
+  certificates: Certificate[];
+  eligibilities: Eligibility[];
+  certificateCorrections: CertificateCorrection[];
+  canRecommend: boolean;
+  canPrepare: boolean;
+  canIssue: boolean;
+  canAllocate: boolean;
+  canDistribute: boolean;
+  canRevoke: boolean;
+  canRequestCorrection: boolean;
+  canReviewCorrections: boolean;
+  canReissue: boolean;
+};
 
-const emptyPayload: Payload = { certificates: [], eligibilities: [], certificateCorrections: [], canRecommend: false, canPrepare: false, canIssue: false, canAllocate: false, canDistribute: false, canRevoke: false, canRequestCorrection: false, canReviewCorrections: false, canReissue: false };
+type CertPrompt =
+  | { kind: "revoke"; certificate: Certificate }
+  | { kind: "recommend"; item: Eligibility }
+  | { kind: "review_correction"; correction: CertificateCorrection; decision: "APPROVED" | "REJECTED" };
+
+const emptyPayload: Payload = {
+  certificates: [],
+  eligibilities: [],
+  certificateCorrections: [],
+  canRecommend: false,
+  canPrepare: false,
+  canIssue: false,
+  canAllocate: false,
+  canDistribute: false,
+  canRevoke: false,
+  canRequestCorrection: false,
+  canReviewCorrections: false,
+  canReissue: false,
+};
 
 export function CertificatesWorkspace({ role }: { role: Role }) {
   const [payload, setPayload] = useState<Payload>(emptyPayload);
-  const [loading, setLoading] = useState(true); const [busyId, setBusyId] = useState(""); const [message, setMessage] = useState("");
-  const [correctionTarget, setCorrectionTarget] = useState<Certificate | null>(null); const [correctedStudentName, setCorrectedStudentName] = useState(""); const [correctionReason, setCorrectionReason] = useState("");
-  const reload = useCallback(async () => { setLoading(true); try { const response = await fetch("/api/v1/certificates", { cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Could not load certificates."); setPayload(data); } catch (error) { setPayload(emptyPayload); setMessage(error instanceof Error ? error.message : "Could not load certificates."); } finally { setLoading(false); } }, []);
-  useEffect(() => { void reload(); }, [reload]);
-  async function act(certificate: Certificate, action: "prepare" | "issue" | "allocate" | "distribute") { setBusyId(certificate.id); setMessage(""); try { const body = { action, certificateId: certificate.id, ...(action === "allocate" ? { distributionMode: "BOTH" } : {}) }; const response = await fetch("/api/v1/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Certificate action failed."); setMessage(`${certificate.verificationCode} moved to ${data.certificate.status}.`); await reload(); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate action failed."); } finally { setBusyId(""); } }
-  async function revoke(certificate: Certificate) { const reason = window.prompt("Enter the reason for revoking this certificate (at least 8 characters):")?.trim(); if (!reason) return; setBusyId(certificate.id); try { const response = await fetch("/api/v1/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "revoke", certificateId: certificate.id, reason }) }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Certificate revocation failed."); setMessage(`${certificate.verificationCode} has been revoked.`); await reload(); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate revocation failed."); } finally { setBusyId(""); } }
-  async function recommend(item: Eligibility) { const reason = window.prompt(`Explain the academic basis for recommending ${item.studentName}'s certificate:`)?.trim(); if (!reason) return; setBusyId(item.studentId); try { const response = await fetch("/api/v1/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "recommend", studentId: item.studentId, courseId: item.courseId, batchId: item.batchId, reason }) }); const data = await response.json(); if (!response.ok) throw new Error(data.unresolvedRequirements?.join(" ") ?? data.message ?? data.error ?? "Certificate recommendation failed."); setMessage(`${item.studentName} was recommended for Admin review.`); await reload(); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate recommendation failed."); } finally { setBusyId(""); } }
-  async function requestCorrection(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!correctionTarget) return; setBusyId(correctionTarget.id); setMessage(""); try { const response = await fetch("/api/v1/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "request_correction", certificateId: correctionTarget.id, requestedChanges: { studentNameSnapshot: correctedStudentName.trim() }, reason: correctionReason.trim() }) }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Correction request failed."); setMessage("Correction request submitted for institutional review."); setCorrectionTarget(null); setCorrectedStudentName(""); setCorrectionReason(""); await reload(); } catch (error) { setMessage(error instanceof Error ? error.message : "Correction request failed."); } finally { setBusyId(""); } }
-  async function reviewCorrection(correction: CertificateCorrection, decision: "APPROVED" | "REJECTED") { const reviewReason = window.prompt(`${decision === "APPROVED" ? "Approve" : "Decline"} this certificate correction. Enter the review reason (at least 8 characters):`)?.trim(); if (!reviewReason || reviewReason.length < 8) return; setBusyId(correction.id); try { const response = await fetch("/api/v1/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "review_correction", correctionId: correction.id, decision, reviewReason }) }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Correction review failed."); setMessage(`Correction ${decision.toLowerCase()}.`); await reload(); } catch (error) { setMessage(error instanceof Error ? error.message : "Correction review failed."); } finally { setBusyId(""); } }
-  async function reissue(correction: CertificateCorrection) { setBusyId(correction.id); try { const response = await fetch("/api/v1/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reissue", correctionId: correction.id }) }); const data = await response.json(); if (!response.ok) throw new Error(data.message ?? data.error ?? "Certificate reissue preparation failed."); setMessage(`Corrected certificate ${data.certificate.verificationCode} is prepared for issuance.`); await reload(); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate reissue preparation failed."); } finally { setBusyId(""); } }
-  async function download(certificate: Certificate) { setBusyId(certificate.id); try { const response = await fetch(`/api/v1/certificates?download=${encodeURIComponent(certificate.id)}`); if (!response.ok) { const data = await response.json(); throw new Error(data.message ?? data.error ?? "Certificate download failed."); } const url = URL.createObjectURL(await response.blob()); const link = document.createElement("a"); link.href = url; link.download = `${certificate.verificationCode}.pdf`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1500); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate download failed."); } finally { setBusyId(""); } }
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
+  const [message, setMessage] = useState("");
+  const [correctionTarget, setCorrectionTarget] = useState<Certificate | null>(null);
+  const [correctedStudentName, setCorrectedStudentName] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [certPrompt, setCertPrompt] = useState<CertPrompt | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/v1/certificates", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not load certificates.");
+      setPayload(data);
+    } catch (error) {
+      setPayload(emptyPayload);
+      setMessage(error instanceof Error ? error.message : "Could not load certificates.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  async function act(
+    certificate: Certificate,
+    action: "prepare" | "issue" | "allocate" | "distribute"
+  ) {
+    setBusyId(certificate.id);
+    setMessage("");
+    try {
+      const body = {
+        action,
+        certificateId: certificate.id,
+        ...(action === "allocate" ? { distributionMode: "BOTH" } : {}),
+      };
+      const response = await fetch("/api/v1/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? "Certificate action failed.");
+      setMessage(`${certificate.verificationCode} moved to ${data.certificate.status}.`);
+      await reload();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Certificate action failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handlePromptConfirm(reason: string) {
+    if (!certPrompt) return;
+    if (certPrompt.kind === "revoke") {
+      setBusyId(certPrompt.certificate.id);
+      try {
+        const response = await fetch("/api/v1/certificates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "revoke",
+            certificateId: certPrompt.certificate.id,
+            reason,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message ?? data.error ?? "Certificate revocation failed.");
+        }
+        setMessage(`${certPrompt.certificate.verificationCode} has been revoked.`);
+        await reload();
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Certificate revocation failed.");
+      } finally {
+        setBusyId("");
+        setCertPrompt(null);
+      }
+      return;
+    }
+
+    if (certPrompt.kind === "recommend") {
+      setBusyId(certPrompt.item.studentId);
+      try {
+        const response = await fetch("/api/v1/certificates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "recommend",
+            studentId: certPrompt.item.studentId,
+            courseId: certPrompt.item.courseId,
+            batchId: certPrompt.item.batchId,
+            reason,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(
+            data.unresolvedRequirements?.join(" ") ??
+              data.message ??
+              data.error ??
+              "Certificate recommendation failed."
+          );
+        }
+        setMessage(`${certPrompt.item.studentName} was recommended for Admin review.`);
+        await reload();
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Certificate recommendation failed.");
+      } finally {
+        setBusyId("");
+        setCertPrompt(null);
+      }
+      return;
+    }
+
+    if (certPrompt.kind === "review_correction") {
+      setBusyId(certPrompt.correction.id);
+      try {
+        const response = await fetch("/api/v1/certificates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "review_correction",
+            correctionId: certPrompt.correction.id,
+            decision: certPrompt.decision,
+            reviewReason: reason,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message ?? data.error ?? "Correction review failed.");
+        setMessage(`Correction ${certPrompt.decision.toLowerCase()}.`);
+        await reload();
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Correction review failed.");
+      } finally {
+        setBusyId("");
+        setCertPrompt(null);
+      }
+    }
+  }
+
+  async function requestCorrection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!correctionTarget) return;
+    setBusyId(correctionTarget.id);
+    setMessage("");
+    try {
+      const response = await fetch("/api/v1/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_correction",
+          certificateId: correctionTarget.id,
+          requestedChanges: { studentNameSnapshot: correctedStudentName.trim() },
+          reason: correctionReason.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? "Correction request failed.");
+      setMessage("Correction request submitted for institutional review.");
+      setCorrectionTarget(null);
+      setCorrectedStudentName("");
+      setCorrectionReason("");
+      await reload();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Correction request failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function reissue(correction: CertificateCorrection) {
+    setBusyId(correction.id);
+    try {
+      const response = await fetch("/api/v1/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reissue", correctionId: correction.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message ?? data.error ?? "Certificate reissue preparation failed.");
+      }
+      setMessage(
+        `Corrected certificate ${data.certificate.verificationCode} is prepared for issuance.`
+      );
+      await reload();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Certificate reissue preparation failed."
+      );
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function download(certificate: Certificate) {
+    setBusyId(certificate.id);
+    try {
+      const response = await fetch(
+        `/api/v1/certificates?download=${encodeURIComponent(certificate.id)}`
+      );
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message ?? data.error ?? "Certificate download failed.");
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${certificate.verificationCode}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Certificate download failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   const filter = payload.certificates;
-  return <div className="space-y-5"><header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-[#EA5003]">Credentials · Simulated</p><h1 className="mt-1 text-2xl font-extrabold">Certificate Center</h1><p className="mt-1 text-sm text-slate-600">Prepare, issue, allocate and distribute certificates through the approval lifecycle.</p></div><StatusBadge tone="warning">DEMO CERTIFICATES</StatusBadge></header>
-    <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950"><ShieldCheck className="mr-2 inline h-4 w-4"/>Files are explicitly marked as demonstration certificates and are not official credentials.</div>
-    {message && <div role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">{message}</div>}
-    <Card className="p-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="font-bold">Automatic eligibility</h2><p className="text-xs text-slate-500">Live evaluation from enrollments, published lectures, assignments, quizzes and attendance.</p></div><span className="text-xs text-slate-500">{payload.eligibilities.length} enrollments</span></div><div className="space-y-3">{payload.eligibilities.map((item) => { const alreadyInWorkflow = payload.certificates.some((certificate) => certificate.studentId === item.studentId && certificate.courseId === item.courseId && certificate.batchId === item.batchId && certificate.status !== "REVOKED"); return <div key={`${item.studentId}-${item.batchId}`} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><b>{item.studentName}</b><p className="text-xs text-slate-500">{item.courseName} · {item.batchName}</p></div><StatusBadge tone={item.eligible ? "success" : "warning"}>{item.eligible ? item.eligibleByException ? "ELIGIBLE · EXCEPTION" : "ELIGIBLE" : "REQUIREMENTS OPEN"}</StatusBadge></div><div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{item.requirements.map((requirement) => <div key={requirement.key} className="rounded-lg bg-slate-50 p-2 text-xs"><div className="flex items-center justify-between gap-1"><b>{requirement.label}</b><span className={requirement.passed ? "text-green-700" : "text-red-700"}>{requirement.applicable ? requirement.passed ? "Met" : "Open" : "N/A"}</span></div><p className="mt-1 text-slate-600">{requirement.current}</p><p className="text-slate-500">Required: {requirement.required}</p></div>)}</div>{item.exceptionReason && <p className="mt-2 text-xs text-blue-800">Authorized exception: {item.exceptionReason}</p>}{!item.eligible && item.unresolvedRequirements.length > 0 && <ul className="mt-2 list-inside list-disc text-xs text-amber-800">{item.unresolvedRequirements.map((reason) => <li key={reason}>{reason}</li>)}</ul>}{payload.canRecommend && item.eligible && !alreadyInWorkflow && <button disabled={!!busyId} onClick={() => void recommend(item)} className="mt-3 rounded-lg bg-[#EA5003] px-3 py-2 text-xs font-bold text-white">Recommend for certificate</button>}</div>; })}{!payload.eligibilities.length && <p className="py-6 text-center text-sm text-slate-500">No enrolled learner records in this workspace.</p>}</div></Card>
-    {correctionTarget && <Card className="border-orange-200 p-5"><form onSubmit={(event) => void requestCorrection(event)} className="space-y-3"><div><h2 className="font-bold">Request a certificate correction</h2><p className="text-xs text-slate-500">An authorized reviewer must approve the requested display change before Accountio prepares a replacement.</p></div><label className="block text-xs font-semibold">Correct recipient name<input required minLength={2} maxLength={120} value={correctedStudentName} onChange={(event) => setCorrectedStudentName(event.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label><label className="block text-xs font-semibold">Reason<textarea required minLength={8} maxLength={500} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-normal" placeholder="Explain the correction and how it should be verified" /></label><div className="flex gap-2"><button disabled={!!busyId} className="rounded-lg bg-[#EA5003] px-3 py-2 text-xs font-bold text-white">Submit for review</button><button type="button" onClick={() => setCorrectionTarget(null)} className="rounded-lg border px-3 py-2 text-xs font-bold">Cancel</button></div></form></Card>}
-    <Card className="p-5"><div className="mb-3"><h2 className="font-bold">Correction requests</h2><p className="text-xs text-slate-500">Approved changes create a replacement record; the original remains valid until the replacement is issued.</p></div><div className="space-y-3">{payload.certificateCorrections.map((correction) => <div key={correction.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><b className="text-sm">{correction.certificateCode} · {correction.certificateName}</b><StatusBadge tone={correction.status === "APPROVED" ? "success" : correction.status === "REJECTED" ? "error" : "warning"}>{correction.status}</StatusBadge></div><p className="mt-1 text-xs text-slate-600">{correction.courseTitle} · Requested: {new Date(correction.createdAt).toLocaleDateString()}</p><p className="mt-2 text-xs">Requested display: {Object.values(correction.requestedChanges).filter(Boolean).join(" · ")}</p><p className="mt-1 text-xs text-slate-500">Reason: {correction.reason}</p>{correction.reissuedCertificateId && <p className="mt-1 text-xs font-semibold text-green-700">Replacement prepared: {correction.reissuedCertificateId}</p>}</div><div className="flex flex-wrap gap-2">{payload.canReviewCorrections && correction.status === "PENDING" && <><button disabled={!!busyId} onClick={() => void reviewCorrection(correction, "APPROVED")} className="rounded-lg bg-[#EA5003] px-3 py-2 text-xs font-bold text-white">Approve</button><button disabled={!!busyId} onClick={() => void reviewCorrection(correction, "REJECTED")} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Decline</button></>}{payload.canReissue && correction.status === "APPROVED" && !correction.reissuedCertificateId && <button disabled={!!busyId} onClick={() => void reissue(correction)} className="rounded-lg bg-[#EA5003] px-3 py-2 text-xs font-bold text-white">Prepare replacement</button>}</div></div></div>)}{!payload.certificateCorrections.length && <p className="py-5 text-center text-sm text-slate-500">No correction requests are available in this account’s scope.</p>}</div></Card>
-    <Card className="overflow-hidden"><div className="flex items-center justify-between border-b p-4"><div className="flex items-center gap-2"><Award className="h-5 w-5 text-[#EA5003]"/><h2 className="font-bold">Certificate records</h2></div><button onClick={() => void reload()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold"><RefreshCw className="h-4 w-4"/>Refresh</button></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="p-3">Recipient</th><th className="p-3">Course</th><th className="p-3">Verification</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">{filter.map((certificate) => { const correctionAlreadyOpen = payload.certificateCorrections.some((item) => item.certificateId === certificate.id && (item.status === "PENDING" || item.status === "APPROVED")); return <tr key={certificate.id}><td className="p-3"><b>{certificate.studentNameSnapshot}</b><div className="text-xs text-slate-500">{certificate.organizationNameSnapshot ?? "Independent"}</div></td><td className="p-3">{certificate.courseTitleSnapshot}<div className="text-xs text-slate-500">{certificate.trainingHours} hours · {certificate.completionDate}</div></td><td className="p-3 font-mono text-xs">{certificate.verificationCode}</td><td className="p-3"><StatusBadge tone={certificate.status === "DISTRIBUTED" ? "success" : certificate.status === "REVOKED" ? "error" : "warning"}>{certificate.status}</StatusBadge></td><td className="p-3"><div className="flex flex-wrap gap-2">{payload.canPrepare && ["RECOMMENDED", "ELIGIBLE"].includes(certificate.status) && <button disabled={!!busyId} onClick={() => void act(certificate, "prepare")} className="rounded-lg border px-3 py-1.5 text-xs font-bold">Prepare</button>}{payload.canIssue && certificate.status === "PREPARED" && <button disabled={!!busyId} onClick={() => void act(certificate, "issue")} className="rounded-lg bg-[#EA5003] px-3 py-1.5 text-xs font-bold text-white">Issue</button>}{payload.canAllocate && certificate.status === "ISSUED" && <button disabled={!!busyId} onClick={() => void act(certificate, "allocate")} className="rounded-lg border px-3 py-1.5 text-xs font-bold">Allocate to institution</button>}{payload.canDistribute && certificate.status === "ALLOCATED" && <button disabled={!!busyId} onClick={() => void act(certificate, "distribute")} className="rounded-lg bg-[#EA5003] px-3 py-1.5 text-xs font-bold text-white">Release to learner</button>}{payload.canRevoke && ["ISSUED", "ALLOCATED", "DISTRIBUTED"].includes(certificate.status) && <button disabled={!!busyId} onClick={() => void revoke(certificate)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700">Revoke</button>}{payload.canRequestCorrection && certificate.status === "DISTRIBUTED" && !correctionAlreadyOpen && <button disabled={!!busyId} onClick={() => { setCorrectionTarget(certificate); setCorrectedStudentName(certificate.studentNameSnapshot); setCorrectionReason(""); }} className="rounded-lg border px-3 py-1.5 text-xs font-bold">Request correction</button>}{role === "STUDENT" && certificate.status === "DISTRIBUTED" && <button disabled={!!busyId} onClick={() => void download(certificate)} className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-bold"><Download className="h-3.5 w-3.5"/>Download PDF</button>}</div></td></tr>; })}{!filter.length && <tr><td colSpan={5} className="p-10 text-center text-sm text-slate-500">{loading ? "Loading certificate records…" : "No certificate records are available in this account’s scope."}</td></tr>}</tbody></table></div>
-    </Card>
-  </div>;
+  const featuredCert = filter.find((c) => c.status !== "REVOKED") ?? filter[0];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Credentials · Simulated"
+        title="Certificate Center"
+        description="Evaluate course eligibility, prepare, issue, allocate to institutions, and distribute verifiable credentials."
+        badge={<StatusBadge tone="warning">DEMO CERTIFICATES</StatusBadge>}
+      />
+
+      <AlertBanner tone="warning" role="note" icon={<ShieldCheck className="h-4 w-4" />}>
+        Files are explicitly marked as demonstration certificates and are not official credentials.
+      </AlertBanner>
+
+      {message && <AlertBanner tone="info">{message}</AlertBanner>}
+
+      {featuredCert && (
+        <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
+          <Card className="flex flex-col items-center justify-center border-[var(--primary)]/20 bg-[var(--surface-warm)] p-6 text-center">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--primary-accessible)]">
+              accountio.ai
+            </p>
+            <h2 className="mt-2 text-lg font-extrabold tracking-tight">
+              Certificate of Completion
+            </h2>
+            <p className="mt-3 font-serif text-2xl font-semibold text-[var(--text-primary)]">
+              {featuredCert.studentNameSnapshot}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-[var(--primary-accessible)]">
+              {featuredCert.courseTitleSnapshot}
+            </p>
+            <p className="mt-3 font-mono text-[11px] text-[var(--text-muted)]">
+              Credential ID: {featuredCert.verificationCode}
+            </p>
+          </Card>
+
+          <Card className="p-5">
+            <SectionHeader title="Credential record" />
+            <dl className="mt-4 space-y-2.5 text-xs">
+              <div className="flex justify-between gap-2 border-b border-[var(--border)] pb-2">
+                <dt className="text-[var(--text-muted)]">Status</dt>
+                <dd>
+                  <StatusBadge
+                    tone={
+                      featuredCert.status === "DISTRIBUTED" || featuredCert.status === "ISSUED"
+                        ? "success"
+                        : featuredCert.status === "REVOKED"
+                        ? "error"
+                        : "warning"
+                    }
+                  >
+                    {featuredCert.status}
+                  </StatusBadge>
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2 border-b border-[var(--border)] pb-2">
+                <dt className="text-[var(--text-muted)]">Completion date</dt>
+                <dd className="font-semibold tabular-nums">{featuredCert.completionDate}</dd>
+              </div>
+              <div className="flex justify-between gap-2 border-b border-[var(--border)] pb-2">
+                <dt className="text-[var(--text-muted)]">Training hours</dt>
+                <dd className="font-semibold tabular-nums">{featuredCert.trainingHours} hours</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">Institution</dt>
+                <dd className="font-semibold">
+                  {featuredCert.organizationNameSnapshot ?? "Independent Learner"}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+      )}
+
+      <Card className="p-5">
+        <SectionHeader
+          title="Automatic eligibility"
+          description="Live evaluation from enrollments, published lectures, assignments, quizzes, and attendance."
+          action={
+            <span className="text-xs text-[var(--text-muted)] tabular-nums">
+              {payload.eligibilities.length} enrollments
+            </span>
+          }
+        />
+        <div className="mt-4 space-y-3">
+          {payload.eligibilities.map((item) => {
+            const alreadyInWorkflow = payload.certificates.some(
+              (certificate) =>
+                certificate.studentId === item.studentId &&
+                certificate.courseId === item.courseId &&
+                certificate.batchId === item.batchId &&
+                certificate.status !== "REVOKED"
+            );
+            return (
+              <div
+                key={`${item.studentId}-${item.batchId}`}
+                className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <b className="text-sm">{item.studentName}</b>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {item.courseName} · {item.batchName}
+                    </p>
+                  </div>
+                  <StatusBadge tone={item.eligible ? "success" : "warning"}>
+                    {item.eligible
+                      ? item.eligibleByException
+                        ? "ELIGIBLE · EXCEPTION"
+                        : "ELIGIBLE"
+                      : "REQUIREMENTS OPEN"}
+                  </StatusBadge>
+                </div>
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+                  {item.requirements.map((requirement) => (
+                    <div
+                      key={requirement.key}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <b className="truncate">{requirement.label}</b>
+                        <span
+                          className={
+                            requirement.passed ? "text-[var(--success)]" : "text-[var(--danger)]"
+                          }
+                        >
+                          {requirement.applicable ? (requirement.passed ? "Met" : "Open") : "N/A"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[var(--text-secondary)] tabular-nums">
+                        {requirement.current}
+                      </p>
+                      <p className="text-[var(--text-muted)] tabular-nums">
+                        Required: {requirement.required}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {item.exceptionReason && (
+                  <p className="mt-2 text-xs text-[var(--info)]">
+                    Authorized exception: {item.exceptionReason}
+                  </p>
+                )}
+                {!item.eligible && item.unresolvedRequirements.length > 0 && (
+                  <ul className="mt-2 list-inside list-disc text-xs text-[var(--warning)]">
+                    {item.unresolvedRequirements.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                )}
+                {payload.canRecommend && item.eligible && !alreadyInWorkflow && (
+                  <button
+                    disabled={!!busyId}
+                    onClick={() => setCertPrompt({ kind: "recommend", item })}
+                    className="mt-3 rounded-xl bg-[var(--primary)] px-3.5 py-2 text-xs font-semibold text-white"
+                  >
+                    Recommend for certificate
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          {!payload.eligibilities.length && (
+            <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+              No enrolled learner records in this workspace.
+            </p>
+          )}
+        </div>
+      </Card>
+
+      {correctionTarget && (
+        <Card className="border-[var(--primary)]/30 p-5 acc-animate-fade-up">
+          <form onSubmit={(event) => void requestCorrection(event)} className="space-y-3">
+            <div>
+              <h2 className="text-sm font-bold">Request a certificate correction</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                An authorized reviewer must approve the requested display change before Accountio prepares a replacement.
+              </p>
+            </div>
+            <label className="acc-form-field">
+              Correct recipient name
+              <input
+                required
+                minLength={2}
+                maxLength={120}
+                value={correctedStudentName}
+                onChange={(event) => setCorrectedStudentName(event.target.value)}
+              />
+            </label>
+            <label className="acc-form-field">
+              Reason
+              <textarea
+                required
+                minLength={8}
+                maxLength={500}
+                value={correctionReason}
+                onChange={(event) => setCorrectionReason(event.target.value)}
+                placeholder="Explain the correction and how it should be verified"
+              />
+            </label>
+            <div className="flex gap-2">
+              <button
+                disabled={!!busyId}
+                className="rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Submit for review
+              </button>
+              <button
+                type="button"
+                onClick={() => setCorrectionTarget(null)}
+                className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      <Card className="p-5">
+        <SectionHeader
+          title="Correction requests"
+          description="Approved changes create a replacement record; the original remains valid until the replacement is issued."
+        />
+        <div className="mt-4 space-y-3">
+          {payload.certificateCorrections.map((correction) => (
+            <div
+              key={correction.id}
+              className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <b className="text-sm">
+                      {correction.certificateCode} · {correction.certificateName}
+                    </b>
+                    <StatusBadge
+                      tone={
+                        correction.status === "APPROVED"
+                          ? "success"
+                          : correction.status === "REJECTED"
+                          ? "error"
+                          : "warning"
+                      }
+                    >
+                      {correction.status}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+                    {correction.courseTitle} · Requested:{" "}
+                    {new Date(correction.createdAt).toLocaleDateString()}
+                  </p>
+                  <p className="mt-2 text-xs">
+                    Requested display:{" "}
+                    {Object.values(correction.requestedChanges).filter(Boolean).join(" · ")}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Reason: {correction.reason}
+                  </p>
+                  {correction.reissuedCertificateId && (
+                    <p className="mt-1 text-xs font-semibold text-[var(--success)]">
+                      Replacement prepared: {correction.reissuedCertificateId}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {payload.canReviewCorrections && correction.status === "PENDING" && (
+                    <>
+                      <button
+                        disabled={!!busyId}
+                        onClick={() =>
+                          setCertPrompt({
+                            kind: "review_correction",
+                            correction,
+                            decision: "APPROVED",
+                          })
+                        }
+                        className="rounded-xl bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        disabled={!!busyId}
+                        onClick={() =>
+                          setCertPrompt({
+                            kind: "review_correction",
+                            correction,
+                            decision: "REJECTED",
+                          })
+                        }
+                        className="rounded-xl border border-[var(--danger)]/30 px-3 py-1.5 text-xs font-semibold text-[var(--danger)]"
+                      >
+                        Decline
+                      </button>
+                    </>
+                  )}
+                  {payload.canReissue &&
+                    correction.status === "APPROVED" &&
+                    !correction.reissuedCertificateId && (
+                      <button
+                        disabled={!!busyId}
+                        onClick={() => void reissue(correction)}
+                        className="rounded-xl bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Prepare replacement
+                      </button>
+                    )}
+                </div>
+              </div>
+            </div>
+          ))}
+          {!payload.certificateCorrections.length && (
+            <p className="py-5 text-center text-xs text-[var(--text-muted)]">
+              No correction requests are available in this account&apos;s scope.
+            </p>
+          )}
+        </div>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[var(--border)] p-4 sm:p-5">
+          <div className="flex items-center gap-2.5">
+            <Award className="h-5 w-5 text-[var(--primary)]" />
+            <h2 className="text-sm font-bold">Certificate records</h2>
+          </div>
+          <button
+            onClick={() => void reload()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-xs">
+            <thead className="border-b border-[var(--border)] bg-[var(--background)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <tr>
+                <th className="px-4 py-3">Recipient</th>
+                <th className="px-4 py-3">Course</th>
+                <th className="px-4 py-3">Verification</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {filter.map((certificate) => {
+                const correctionAlreadyOpen = payload.certificateCorrections.some(
+                  (item) =>
+                    item.certificateId === certificate.id &&
+                    (item.status === "PENDING" || item.status === "APPROVED")
+                );
+                return (
+                  <tr key={certificate.id}>
+                    <td className="px-4 py-3">
+                      <b className="text-[var(--text-primary)]">{certificate.studentNameSnapshot}</b>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        {certificate.organizationNameSnapshot ?? "Independent"}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      {certificate.courseTitleSnapshot}
+                      <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                        {certificate.trainingHours} hours · {certificate.completionDate}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs">{certificate.verificationCode}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge
+                        tone={
+                          certificate.status === "DISTRIBUTED"
+                            ? "success"
+                            : certificate.status === "REVOKED"
+                            ? "error"
+                            : "warning"
+                        }
+                      >
+                        {certificate.status}
+                      </StatusBadge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-2">
+                        {payload.canPrepare &&
+                          ["RECOMMENDED", "ELIGIBLE"].includes(certificate.status) && (
+                            <button
+                              disabled={!!busyId}
+                              onClick={() => void act(certificate, "prepare")}
+                              className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                            >
+                              Prepare
+                            </button>
+                          )}
+                        {payload.canIssue && certificate.status === "PREPARED" && (
+                          <button
+                            disabled={!!busyId}
+                            onClick={() => void act(certificate, "issue")}
+                            className="rounded-xl bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white"
+                          >
+                            Issue
+                          </button>
+                        )}
+                        {payload.canAllocate && certificate.status === "ISSUED" && (
+                          <button
+                            disabled={!!busyId}
+                            onClick={() => void act(certificate, "allocate")}
+                            className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                          >
+                            Allocate to institution
+                          </button>
+                        )}
+                        {payload.canDistribute && certificate.status === "ALLOCATED" && (
+                          <button
+                            disabled={!!busyId}
+                            onClick={() => void act(certificate, "distribute")}
+                            className="rounded-xl bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white"
+                          >
+                            Release to learner
+                          </button>
+                        )}
+                        {payload.canRevoke &&
+                          ["ISSUED", "ALLOCATED", "DISTRIBUTED"].includes(certificate.status) && (
+                            <button
+                              disabled={!!busyId}
+                              onClick={() => setCertPrompt({ kind: "revoke", certificate })}
+                              className="rounded-xl border border-[var(--danger)]/30 px-3 py-1.5 text-xs font-semibold text-[var(--danger)]"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        {payload.canRequestCorrection &&
+                          certificate.status === "DISTRIBUTED" &&
+                          !correctionAlreadyOpen && (
+                            <button
+                              disabled={!!busyId}
+                              onClick={() => {
+                                setCorrectionTarget(certificate);
+                                setCorrectedStudentName(certificate.studentNameSnapshot);
+                                setCorrectionReason("");
+                              }}
+                              className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                            >
+                              Request correction
+                            </button>
+                          )}
+                        {role === "STUDENT" && certificate.status === "DISTRIBUTED" && (
+                          <button
+                            disabled={!!busyId}
+                            onClick={() => void download(certificate)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                          >
+                            <Download className="h-3.5 w-3.5" /> Download PDF
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!filter.length && (
+                <tr>
+                  <td colSpan={5} className="p-10 text-center text-xs text-[var(--text-muted)]">
+                    {loading
+                      ? "Loading certificate records…"
+                      : "No certificate records are available in this account's scope."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <PromptDialog
+        open={Boolean(certPrompt)}
+        onClose={() => setCertPrompt(null)}
+        onSubmit={(reason) => void handlePromptConfirm(reason)}
+        busy={Boolean(busyId)}
+        tone={
+          certPrompt?.kind === "revoke" ||
+          (certPrompt?.kind === "review_correction" && certPrompt.decision === "REJECTED")
+            ? "danger"
+            : "primary"
+        }
+        title={
+          certPrompt?.kind === "revoke"
+            ? `Revoke ${certPrompt.certificate.verificationCode}`
+            : certPrompt?.kind === "recommend"
+            ? `Recommend ${certPrompt.item.studentName}`
+            : certPrompt?.kind === "review_correction"
+            ? `${certPrompt.decision === "APPROVED" ? "Approve" : "Decline"} certificate correction`
+            : "Confirm"
+        }
+        label={
+          certPrompt?.kind === "revoke"
+            ? "Reason for revoking this certificate"
+            : certPrompt?.kind === "recommend"
+            ? "Academic basis for recommending this certificate"
+            : "Review reason"
+        }
+        minLength={8}
+        confirmLabel={
+          certPrompt?.kind === "revoke"
+            ? "Revoke certificate"
+            : certPrompt?.kind === "recommend"
+            ? "Submit recommendation"
+            : "Submit review"
+        }
+      />
+    </div>
+  );
 }

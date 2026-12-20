@@ -1,24 +1,118 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Activity, ArrowRight, Award, BarChart3, BookOpen, Building2, CalendarDays, CheckCircle2, CheckSquare, CircleHelp, ClipboardCheck, Clock3, Download, FileText, FlaskConical, GraduationCap, Layers3, LockKeyhole, QrCode, RotateCcw, Settings2, ShieldCheck, Sparkles, Users, UserRoundCheck } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  Award,
+  BarChart3,
+  BookOpen,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  CheckSquare,
+  ChevronRight,
+  CircleHelp,
+  ClipboardCheck,
+  Clock3,
+  Download,
+  FileText,
+  FlaskConical,
+  GraduationCap,
+  Layers3,
+  LockKeyhole,
+  PlayCircle,
+  QrCode,
+  RotateCcw,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  UserRoundCheck,
+} from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { ADMIN_NAV, ORG_NAV, STUDENT_NAV, SUPER_ADMIN_NAV, TEACHER_NAV } from "@/components/layout/RoleNav";
+import {
+  ADMIN_NAV,
+  ORG_NAV,
+  STUDENT_NAV,
+  SUPER_ADMIN_NAV,
+  TEACHER_NAV,
+} from "@/components/layout/RoleNav";
 import { BatchManager } from "@/components/dashboard/BatchManager";
 import { CourseManager } from "@/components/dashboard/CourseManager";
 import { EnrollmentManager } from "@/components/dashboard/EnrollmentManager";
-import { Card, KpiCard, StatusBadge } from "@/components/ui/primitives";
+import { EnrollmentTrendChart, WeeklyBarChart } from "@/components/ui/charts";
+import {
+  Card,
+  KpiCard,
+  PageHeader,
+  ProgressBar,
+  ProgressRing,
+  SectionHeader,
+  StatusBadge,
+} from "@/components/ui/primitives";
 import { evaluateDemoLectureProgression, getDemoStore } from "@/lib/demo/store";
 import type { ServerAuthContext } from "@/lib/auth/session";
 
-function Heading({ icon, title, detail, action }: { icon: React.ReactNode; title: string; detail?: string; action?: React.ReactNode }) {
-  return <div className="mb-4 flex items-start justify-between gap-3"><div className="flex items-start gap-2.5"><span className="acc-panel-icon">{icon}</span><div><h2 className="text-sm font-extrabold">{title}</h2>{detail && <p className="mt-1 text-xs leading-5 text-[var(--acc-text-secondary)]">{detail}</p>}</div></div>{action}</div>;
+function AttentionRow({
+  href,
+  icon,
+  title,
+  meta,
+  tone = "brand",
+}: {
+  href: string;
+  icon: React.ReactNode;
+  title: string;
+  meta: string;
+  tone?: "brand" | "info" | "ai" | "warning";
+}) {
+  const iconStyles = {
+    brand: "bg-[var(--primary-subtle)] text-[var(--primary)]",
+    info: "bg-[var(--success-bg)] text-[var(--success)]",
+    ai: "bg-[var(--ai-accent-bg)] text-[var(--ai-accent)]",
+    warning: "bg-[var(--warning-bg)] text-[var(--warning)]",
+  };
+  return (
+    <Link
+      href={href}
+      className="group flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5 py-2.5 transition hover:border-[var(--primary)]/35 hover:bg-[var(--surface)]"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconStyles[tone]}`}>
+          {icon}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{title}</p>
+          <p className="truncate text-[11px] text-[var(--text-muted)]">{meta}</p>
+        </div>
+      </div>
+      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+    </Link>
+  );
 }
 
-function ActionLink({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
-  return <Link href={href} className="acc-dashboard-action"><span>{icon}</span><b>{label}</b></Link>;
-}
-
-function DemoNotice() {
-  return <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><span className="font-extrabold">DEVELOPMENT DEMO</span><span>Changes are saved in this local development workspace and persist across restarts.</span></div>;
+function QuickActionTile({
+  href,
+  icon,
+  label,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--background)] px-3 py-3.5 text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:bg-[var(--surface)] hover:shadow-[var(--shadow-sm)]"
+    >
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--primary-subtle)] text-[var(--primary)] transition-transform group-hover:scale-105">
+        {icon}
+      </span>
+      <span className="text-[11px] font-semibold text-[var(--text-primary)] leading-tight">
+        {label}
+      </span>
+    </Link>
+  );
 }
 
 export function DemoRoleDashboard({ context }: { context: ServerAuthContext }) {
@@ -26,87 +120,906 @@ export function DemoRoleDashboard({ context }: { context: ServerAuthContext }) {
   const role = context.primaryRole;
   const account = store.users.find((user) => user.id === context.userId);
   const organization = store.organizations.find((item) => item.id === account?.organizationId);
-  const orgStudents = store.users.filter((item) => item.primaryRole === "STUDENT" && item.organizationId === organization?.id);
+  const orgStudents = store.users.filter(
+    (item) => item.primaryRole === "STUDENT" && item.organizationId === organization?.id
+  );
   const enrollments = store.enrollments.filter((item) => item.studentId === context.userId);
-  const batches = store.batches.filter((item) => role !== "TEACHER" || item.teacherIds.includes(context.userId));
+  const batches = store.batches.filter(
+    (item) => role !== "TEACHER" || item.teacherIds.includes(context.userId)
+  );
   const activeBatches = store.batches.filter((item) => item.status === "ACTIVE");
   const pending = store.approvalRequests.filter((item) => item.status === "PENDING");
   const teacherClasses = store.scheduledClasses.filter((item) => item.teacherId === context.userId);
-  const activeQr = store.attendanceSessions.filter((item) => item.teacherId === context.userId && item.status === "ACTIVE");
+  const activeQr = store.attendanceSessions.filter(
+    (item) => item.teacherId === context.userId && item.status === "ACTIVE"
+  );
   const attempts = store.quizAttempts.filter((item) => item.studentId === context.userId);
-  const course = role === "STUDENT"
-    ? store.courses.find((item) => item.status === "PUBLISHED" && enrollments.some((enrollment) => enrollment.status === "ACTIVE" && enrollment.courseId === item.id))
-    : store.courses.find((item) => item.status === "PUBLISHED") ?? store.courses[0];
+
+  const course =
+    role === "STUDENT"
+      ? store.courses.find(
+          (item) =>
+            item.status === "PUBLISHED" &&
+            enrollments.some((enrollment) => enrollment.status === "ACTIVE" && enrollment.courseId === item.id)
+        )
+      : store.courses.find((item) => item.status === "PUBLISHED") ?? store.courses[0];
+
   const progress = course ? evaluateDemoLectureProgression(store, context.userId, course.id) : [];
   const completed = progress.filter((item) => item.isCompleted).length;
   const progressPercent = progress.length ? Math.round((completed / progress.length) * 100) : 0;
-  const roleNav = role === "SUPER_ADMIN" ? SUPER_ADMIN_NAV : role === "ADMIN" ? ADMIN_NAV : role === "ORGANIZATION_COORDINATOR" ? ORG_NAV : role === "TEACHER" ? TEACHER_NAV : STUDENT_NAV;
-  const roleLabel = role === "SUPER_ADMIN" ? "Super Admin" : role === "ADMIN" ? "Admin" : role === "ORGANIZATION_COORDINATOR" ? "Organization Coordinator" : role === "TEACHER" ? "Teacher" : "Student";
-  const roleTitle = role === "SUPER_ADMIN" ? "Platform Command Center" : role === "ADMIN" ? "Admin Dashboard" : role === "ORGANIZATION_COORDINATOR" ? `${organization?.shortCode ?? "Organization"} Dashboard` : role === "TEACHER" ? "Teacher Dashboard" : `Welcome back, ${context.fullName.split(" ")[0]}!`;
-  const teacherAssignments = store.assignments.filter((item) => batches.some((batch) => batch.id === item.batchId));
-  const studentAssignments = store.assignments.filter((item) => store.enrollments.some((enrollment) => enrollment.studentId === context.userId && enrollment.batchId === item.batchId));
+  const currentLecture = progress.find((item) => item.unlocked && !item.isCompleted) ?? progress[0];
+
+  const roleNav =
+    role === "SUPER_ADMIN"
+      ? SUPER_ADMIN_NAV
+      : role === "ADMIN"
+      ? ADMIN_NAV
+      : role === "ORGANIZATION_COORDINATOR"
+      ? ORG_NAV
+      : role === "TEACHER"
+      ? TEACHER_NAV
+      : STUDENT_NAV;
+
+  const roleLabel =
+    role === "SUPER_ADMIN"
+      ? "Super Admin"
+      : role === "ADMIN"
+      ? "Accountio Admin"
+      : role === "ORGANIZATION_COORDINATOR"
+      ? "Organization Coordinator"
+      : role === "TEACHER"
+      ? "Teacher"
+      : "Student";
+
+  const nameParts = context.fullName.trim().split(/\s+/);
+  const honorifics = new Set(["Dr.", "Prof.", "Engr.", "Mr.", "Ms.", "Mrs."]);
+  const greetingName =
+    honorifics.has(nameParts[0] ?? "") && nameParts[1]
+      ? `${nameParts[0]} ${nameParts[1]}`
+      : (nameParts[0] ?? context.fullName);
+  const roleTitle =
+    role === "SUPER_ADMIN"
+      ? "Platform overview"
+      : role === "ADMIN"
+      ? "Academic operations"
+      : role === "ORGANIZATION_COORDINATOR"
+      ? "Institution overview"
+      : role === "TEACHER"
+      ? `Good morning, ${greetingName}`
+      : `Welcome back, ${greetingName}`;
+
+  const teacherAssignments = store.assignments.filter((item) =>
+    batches.some((batch) => batch.id === item.batchId)
+  );
+  const studentAssignments = store.assignments.filter((item) =>
+    store.enrollments.some(
+      (enrollment) => enrollment.studentId === context.userId && enrollment.batchId === item.batchId
+    )
+  );
   const resetQueue = store.quizResetRequests.filter((item) => item.status === "PENDING").length;
 
-  const roleKpis = role === "SUPER_ADMIN" ? [
-    ["Organizations", store.organizations.length, <Building2 key="o"/>], ["Students", store.users.filter((item) => item.primaryRole === "STUDENT").length, <GraduationCap key="s"/>], ["Teachers", store.users.filter((item) => item.primaryRole === "TEACHER").length, <Users key="t"/>], ["Active Courses", store.courses.filter((item) => item.status === "PUBLISHED").length, <BookOpen key="c"/>], ["Pending Approvals", pending.length, <CheckSquare key="p"/>], ["Active Batches", activeBatches.length, <Activity key="b"/>],
-  ] : role === "ADMIN" ? [
-    ["Active Batches", activeBatches.length, <Layers3 key="b"/>], ["Enrolled Students", store.enrollments.filter((item) => item.status === "ACTIVE").length, <Users key="s"/>], ["Teachers Assigned", store.users.filter((item) => item.primaryRole === "TEACHER" && item.accountStatus === "ACTIVE").length, <UserRoundCheck key="t"/>], ["Quiz Reset Requests", resetQueue, <RotateCcw key="q"/>], ["Pending Approvals", pending.length, <CheckSquare key="a"/>], ["Certificates", store.certificates.length, <Award key="c"/>],
-  ] : role === "ORGANIZATION_COORDINATOR" ? [
-    ["Our Students", orgStudents.length, <Users key="s"/>], ["Active Courses", store.courses.filter((item) => item.status === "PUBLISHED").length, <BookOpen key="c"/>], ["Attendance", `${store.attendanceRecords.filter((item) => item.organizationId === organization?.id && item.status === "PRESENT").length}`, <CalendarDays key="a"/>], ["Avg. Progress", "—", <BarChart3 key="p"/>], ["Certificates", store.certificates.filter((item) => item.organizationId === organization?.id).length, <Award key="f"/>], ["Pending Requests", pending.filter((item) => item.organizationId === organization?.id).length, <CheckSquare key="r"/>],
-  ] : role === "TEACHER" ? [
-    ["Assigned Batches", batches.length, <Layers3 key="b"/>], ["Total Students", store.enrollments.filter((item) => batches.some((batch) => batch.id === item.batchId)).length, <Users key="s"/>], ["Assignments", teacherAssignments.length, <ClipboardCheck key="a"/>], ["Quizzes", store.quizzes.filter((item) => batches.some((batch) => batch.courseId === item.courseId)).length, <CircleHelp key="q"/>], ["Live Attendance", activeQr.length, <QrCode key="r"/>], ["Course Completion", "—", <BarChart3 key="c"/>],
-  ] : [
-    ["Enrolled Courses", enrollments.length, <BookOpen key="c"/>], ["Overall Progress", `${progressPercent}%`, <Layers3 key="p"/>], ["Attendance", `${store.attendanceRecords.filter((item) => item.studentId === context.userId && ["PRESENT", "LATE"].includes(item.status)).length}`, <CalendarDays key="a"/>], ["Assignments", studentAssignments.length, <ClipboardCheck key="w"/>], ["Quiz Attempts", attempts.length, <CircleHelp key="q"/>], ["Certificates", store.certificates.filter((item) => item.studentId === context.userId).length, <Award key="f"/>],
-  ];
+  const orgChartData = store.organizations.map((org) => ({
+    label: org.shortCode || org.name.slice(0, 6),
+    value: store.users.filter((u) => u.organizationId === org.id).length,
+  }));
 
-  const kpis = roleKpis.map(([label, value, icon]) => <KpiCard key={String(label)} label={String(label)} value={value as string | number} icon={icon as React.ReactNode}/>);
+  const batchChartData = batches.slice(0, 6).map((b) => ({
+    label: b.code,
+    value: store.enrollments.filter((e) => e.batchId === b.id && e.status === "ACTIVE").length,
+  }));
 
-  return <AppShell roleLabel={`${roleLabel} Workspace`} roleCode={role} userName={context.fullName} userEmail={context.email} organizationName={organization?.name} isDemoMode navGroups={roleNav} breadcrumbs={[{ label: "Accountio" }, { label: roleTitle }]}>
-    <div className="space-y-5">
-      <DemoNotice/>
+  const studentAttendedCount = store.attendanceRecords.filter(
+    (item) => item.studentId === context.userId && ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(item.status)
+  ).length;
+  const studentTotalRecords = store.attendanceRecords.filter(
+    (item) => item.studentId === context.userId
+  ).length;
+  const studentAttendancePct = studentTotalRecords
+    ? Math.round((studentAttendedCount / studentTotalRecords) * 100)
+    : 0;
 
-      {role === "ORGANIZATION_COORDINATOR" && <div className="acc-org-banner"><div className="acc-org-seal"><Building2/></div><div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-wide text-[#EA5003]">Institution workspace</p><h1 className="mt-1 text-xl font-extrabold">{organization?.name ?? "Your Organization"}</h1><p className="mt-1 text-sm text-slate-600">Organization Coordinator · {organization?.shortCode ?? "Partner"}</p></div><div className="hidden items-center gap-3 rounded-xl bg-white/85 px-4 py-3 sm:flex"><ShieldCheck className="h-6 w-6 text-[#EA5003]"/><span><b className="block text-xs">Isolated access</b><small className="text-[11px] text-slate-500">Your approved organization scope</small></span></div></div>}
+  return (
+    <AppShell
+      roleLabel={`${roleLabel} Workspace`}
+      roleCode={role}
+      userName={context.fullName}
+      userEmail={context.email}
+      organizationName={organization?.name}
+      isDemoMode
+      navGroups={roleNav}
+      breadcrumbs={[{ label: roleLabel }, { label: "Overview" }]}
+    >
+      <div className="space-y-6">
+        {/* Role Page Header */}
+        <PageHeader
+          eyebrow={organization?.name ? `${organization.name} · ${roleLabel}` : `${roleLabel} · Accountio Agentic LMS`}
+          title={roleTitle}
+          description={
+            role === "SUPER_ADMIN"
+              ? "Platform governance, partner institutions, policy versions, and cross-organization operations."
+              : role === "ADMIN"
+              ? "Manage courses, batches, enrollments, operational approvals, and certificate readiness."
+              : role === "ORGANIZATION_COORDINATOR"
+              ? "Isolated institutional workspace for student applications, progress monitoring, and certificate distribution."
+              : role === "TEACHER"
+              ? "Run live QR attendance, manage coursework and grading, and guide student progress."
+              : "Continue your sequential learning roadmap, submit deliverables, and track attendance."
+          }
+          actions={
+            role === "SUPER_ADMIN" ? (
+              <Link
+                href="/dashboard/super-admin/organizations"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
+              >
+                <Building2 className="h-3.5 w-3.5" /> Add organization
+              </Link>
+            ) : role === "ADMIN" ? (
+              <Link
+                href="/dashboard/admin/action-center"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
+              >
+                <CheckSquare className="h-3.5 w-3.5" /> Review requests
+              </Link>
+            ) : role === "ORGANIZATION_COORDINATOR" ? (
+              <Link
+                href="/dashboard/admin/action-center"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
+              >
+                <CheckSquare className="h-3.5 w-3.5" /> Review applications
+              </Link>
+            ) : role === "TEACHER" ? (
+              <Link
+                href="/dashboard/teacher/attendance"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
+              >
+                <QrCode className="h-3.5 w-3.5" /> Start QR attendance
+              </Link>
+            ) : (
+              <Link
+                href="/dashboard/student/attendance"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
+              >
+                <QrCode className="h-3.5 w-3.5" /> Scan attendance QR
+              </Link>
+            )
+          }
+        />
 
-      {role === "STUDENT" ? <div className="acc-student-hero"><div><span className="acc-eyebrow"><Sparkles className="h-4 w-4"/>Your learning workspace</span><h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">{roleTitle}</h1><p className="mt-2 max-w-xl text-sm text-slate-600">Continue your learning journey, complete your goals, and unlock new skills.</p><div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-slate-600"><span className="rounded-full bg-white px-3 py-1.5">⚡ Goal-driven</span><span className="rounded-full bg-white px-3 py-1.5">✓ Personalized</span><span className="rounded-full bg-white px-3 py-1.5">◈ Sequential learning</span></div></div><div className="acc-student-hero-illustration"><GraduationCap/></div></div> : <div className={`acc-dashboard-heading ${role === "SUPER_ADMIN" || role === "TEACHER" ? "dark" : ""}`}><div><span className="acc-eyebrow"><Sparkles className="h-4 w-4"/>AI-Powered Learning Management System</span><h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">{roleTitle}</h1><p className="mt-1 max-w-2xl text-sm opacity-75">{role === "SUPER_ADMIN" ? "A centralized command center for organizations, learning, policies, access, and platform activity." : role === "ADMIN" ? "Manage academic operations, learner access, and approvals across Accountio." : role === "ORGANIZATION_COORDINATOR" ? "Manage your organization’s learners, progress, approvals, and academic operations." : "Manage your courses, classes, assessments, and student success."}</p></div><div className="hidden h-24 w-48 shrink-0 rounded-2xl bg-[url('/images/accountio-campus.png')] bg-cover bg-[center_70%] opacity-90 lg:block"/></div>}
+        {/* Featured Student / Teacher Action Hero */}
+        {role === "STUDENT" && (
+          <div className="relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[#1F1A17] text-white shadow-[var(--shadow-md)]">
+            <div className="grid items-center gap-6 p-5 sm:p-7 lg:grid-cols-[1.15fr_0.85fr]">
+              <div className="relative z-10 space-y-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FF8747]">
+                  <Sparkles className="h-3 w-3" /> Continue learning
+                </span>
+                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                  {currentLecture
+                    ? `Lecture ${String(currentLecture.lecture.lectureNumber).padStart(2, "0")} · ${currentLecture.lecture.title}`
+                    : course?.title ?? "Start your enrolled course"}
+                </h2>
+                <p className="text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {course?.title ?? "Enrolled course"} · {completed} of {progress.length} lectures completed ({progressPercent}%)
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2.5">
+                  <Link
+                    href="/dashboard/student/learning-path"
+                    className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#191817] transition hover:bg-orange-50"
+                  >
+                    <PlayCircle className="h-4 w-4 text-[#EA5003]" /> Resume lecture
+                  </Link>
+                  <Link
+                    href="/dashboard/student/assignments"
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+                  >
+                    View assignments
+                  </Link>
+                </div>
+              </div>
+              <div className="relative hidden h-40 overflow-hidden rounded-2xl lg:block">
+                <Image
+                  src="/images/hero-students.jpg"
+                  alt="Students studying AI and Python together"
+                  fill
+                  sizes="400px"
+                  className="object-cover opacity-85"
+                />
+                <div className="absolute inset-0 bg-gradient-to-l from-transparent to-[#1F1A17]/60" />
+              </div>
+            </div>
+          </div>
+        )}
 
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">{kpis}</div>
+        {role === "TEACHER" && (
+          <div className="relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[#1F1A17] text-white shadow-[var(--shadow-md)]">
+            <div className="grid items-center gap-6 p-5 sm:p-7 lg:grid-cols-[1.15fr_0.85fr]">
+              <div className="relative z-10 space-y-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FF8747]">
+                  <CalendarDays className="h-3 w-3" /> Next teaching session
+                </span>
+                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                  {teacherClasses[0]?.title ?? "Ready for your assigned classes"}
+                </h2>
+                <p className="text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {batches.length} assigned batch(es) · {activeQr.length} active QR session(s) · {teacherAssignments.length} published assignments
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2.5">
+                  <Link
+                    href="/dashboard/teacher/attendance"
+                    className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#191817] transition hover:bg-orange-50"
+                  >
+                    Open attendance <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <Link
+                    href="/dashboard/teacher/assignments"
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+                  >
+                    Review submissions
+                  </Link>
+                </div>
+              </div>
+              <div className="relative hidden h-40 overflow-hidden rounded-2xl lg:block">
+                <Image
+                  src="/images/hero-students.jpg"
+                  alt="Classroom collaboration"
+                  fill
+                  sizes="400px"
+                  className="object-cover opacity-80"
+                />
+                <div className="absolute inset-0 bg-gradient-to-l from-transparent to-[#1F1A17]/60" />
+              </div>
+            </div>
+          </div>
+        )}
 
-      {(role === "SUPER_ADMIN" || role === "ADMIN") && <div className="acc-quick-actions"><div><h2 className="text-sm font-extrabold">Quick Actions</h2><p className="mt-1 text-xs text-slate-500">Common operations for your role</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"><ActionLink href="/dashboard/admin#courses" icon={<BookOpen/>} label="Courses"/><ActionLink href="/dashboard/admin#batches" icon={<Layers3/>} label="Batches"/><ActionLink href="/dashboard/admin#enrollments" icon={<Users/>} label="Enrollments"/><ActionLink href="/dashboard/admin/action-center" icon={<CheckSquare/>} label="Approvals"/><ActionLink href="/dashboard/super-admin/policies" icon={<Settings2/>} label="Policies"/><ActionLink href="/dashboard/super-admin/permissions" icon={<ShieldCheck/>} label="Permissions"/><ActionLink href="/dashboard/admin#exports" icon={<Download/>} label="Reports"/><ActionLink href="/dashboard/super-admin#certificates" icon={<Award/>} label="Certificates"/></div></div>}
-
-      {role === "SUPER_ADMIN" && <>
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Card className="p-5 xl:col-span-4"><Heading icon={<CheckSquare/>} title="Approval Center" detail="Requests awaiting Accountio review" action={<Link className="text-xs font-bold text-[#EA5003]" href="/dashboard/admin/action-center">View all →</Link>}/><div className="divide-y divide-[var(--acc-border)]">{pending.slice(0,5).map((item)=><div key={item.id} className="flex items-center justify-between gap-2 py-2.5 text-xs"><span className="truncate font-semibold">{item.requestType.replaceAll("_"," ")}</span><StatusBadge tone="warning">Pending</StatusBadge></div>)}</div></Card>
-          <Card className="p-5 xl:col-span-4"><Heading icon={<Building2/>} title="Organization Management" detail="Partner organizations in the demo workspace"/><div className="space-y-3">{store.organizations.map((org,index)=><div key={org.id}><div className="mb-1 flex justify-between text-xs"><span className="font-semibold">{org.shortCode} · {org.name.split("(")[0]}</span><span>{store.users.filter((item)=>item.organizationId===org.id).length} users</span></div><div className="h-2 rounded-full bg-orange-50"><div className="h-full rounded-full bg-gradient-to-r from-orange-400 to-orange-600" style={{width:`${Math.max(22,85-index*18)}%`}}/></div></div>)}</div></Card>
-          <Card className="p-5 xl:col-span-4"><Heading icon={<ShieldCheck/>} title="Policy Engine" detail="Effective platform defaults"/><div className="space-y-2 text-xs">{[["Quiz pass threshold","70%"],["Maximum attempts","10"],["QR rotation","30 seconds"],["Tenant isolation","Enforced"]].map(([label,value])=><div className="flex items-center justify-between border-b border-slate-100 py-2" key={label}><span>{label}</span><b className="text-[#EA5003]">{value}</b></div>)}</div><Link href="/dashboard/super-admin/policies" className="mt-3 inline-flex text-xs font-bold text-[#EA5003]">Manage policies <ArrowRight className="ml-1 h-4 w-4"/></Link></Card>
+        {/* KPI Row */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {(role === "SUPER_ADMIN"
+            ? [
+                ["Institutions", store.organizations.length, <Building2 key="o" className="h-4 w-4" />],
+                ["Active students", store.users.filter((u) => u.primaryRole === "STUDENT").length, <GraduationCap key="s" className="h-4 w-4" />],
+                ["Teachers", store.users.filter((u) => u.primaryRole === "TEACHER").length, <Users key="t" className="h-4 w-4" />],
+                ["Active courses", store.courses.filter((c) => c.status === "PUBLISHED").length, <BookOpen key="c" className="h-4 w-4" />],
+                ["Pending requests", pending.length, <CheckSquare key="p" className="h-4 w-4" />],
+                ["Active batches", activeBatches.length, <Activity key="b" className="h-4 w-4" />],
+              ]
+            : role === "ADMIN"
+            ? [
+                ["Active batches", activeBatches.length, <Layers3 key="b" className="h-4 w-4" />],
+                ["Enrolled students", store.enrollments.filter((e) => e.status === "ACTIVE").length, <Users key="s" className="h-4 w-4" />],
+                ["Active teachers", store.users.filter((u) => u.primaryRole === "TEACHER" && u.accountStatus === "ACTIVE").length, <UserRoundCheck key="t" className="h-4 w-4" />],
+                ["Quiz resets", resetQueue, <RotateCcw key="q" className="h-4 w-4" />],
+                ["Pending requests", pending.length, <CheckSquare key="a" className="h-4 w-4" />],
+                ["Certificates", store.certificates.length, <Award key="c" className="h-4 w-4" />],
+              ]
+            : role === "ORGANIZATION_COORDINATOR"
+            ? [
+                ["Our students", orgStudents.length, <Users key="s" className="h-4 w-4" />],
+                ["Active courses", store.courses.filter((c) => c.status === "PUBLISHED").length, <BookOpen key="c" className="h-4 w-4" />],
+                ["Check-ins", store.attendanceRecords.filter((r) => r.organizationId === organization?.id && r.status === "PRESENT").length, <CalendarDays key="a" className="h-4 w-4" />],
+                ["Certificates", store.certificates.filter((c) => c.organizationId === organization?.id).length, <Award key="f" className="h-4 w-4" />],
+                ["Pending apps", pending.filter((p) => p.organizationId === organization?.id).length, <CheckSquare key="r" className="h-4 w-4" />],
+                ["Scope", organization?.shortCode ?? "Org", <ShieldCheck key="o" className="h-4 w-4" />],
+              ]
+            : role === "TEACHER"
+            ? [
+                ["Assigned batches", batches.length, <Layers3 key="b" className="h-4 w-4" />],
+                ["My students", store.enrollments.filter((e) => batches.some((b) => b.id === e.batchId)).length, <Users key="s" className="h-4 w-4" />],
+                ["Assignments", teacherAssignments.length, <ClipboardCheck key="a" className="h-4 w-4" />],
+                ["Quizzes", store.quizzes.filter((q) => batches.some((b) => b.courseId === q.courseId)).length, <CircleHelp key="q" className="h-4 w-4" />],
+                ["Live QR", activeQr.length, <QrCode key="r" className="h-4 w-4" />],
+                ["Classes", teacherClasses.length, <CalendarDays key="c" className="h-4 w-4" />],
+              ]
+            : [
+                ["Enrolled courses", enrollments.length, <BookOpen key="c" className="h-4 w-4" />],
+                ["Course progress", `${progressPercent}%`, <Layers3 key="p" className="h-4 w-4" />],
+                ["Attendance", `${studentAttendedCount}`, <CalendarDays key="a" className="h-4 w-4" />],
+                ["Assignments", studentAssignments.length, <ClipboardCheck key="w" className="h-4 w-4" />],
+                ["Quiz attempts", attempts.length, <CircleHelp key="q" className="h-4 w-4" />],
+                ["Certificates", store.certificates.filter((c) => c.studentId === context.userId).length, <Award key="f" className="h-4 w-4" />],
+              ]
+          ).map(([label, value, icon]) => (
+            <KpiCard
+              key={String(label)}
+              label={String(label)}
+              value={value as string | number}
+              icon={icon as React.ReactNode}
+            />
+          ))}
         </div>
-        <div className="grid gap-4 lg:grid-cols-4">{[[<ShieldCheck key="i"/>,"Dynamic Permissions","Role-based and organization-scoped access","/dashboard/super-admin/permissions"],[<QrCode key="i"/>,"QR Attendance","Secure rotating attendance sessions","/dashboard/super-admin/attendance"],[<Award key="i"/>,"Certificates","Eligibility and issuance overview","/dashboard/super-admin#certificates"],[<FlaskConical key="i"/>,"Research Workspace","AI Munshi · OfficeSight","/dashboard/super-admin/research"]].map(([icon,title,description,href])=><Link key={String(title)} href={String(href)} className="acc-dashboard-feature"><span>{icon}</span><b>{title}</b><small>{description}</small><span className="acc-feature-arrow"><ArrowRight/></span></Link>)}</div>
-        <Card className="p-5"><Heading icon={<Activity/>} title="Recent Platform Activity" detail="Latest actions recorded in this demo session"/>{store.auditLogs.length ? <div className="divide-y divide-[var(--acc-border)]">{store.auditLogs.slice(-6).reverse().map((log)=><div key={log.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"><b>{log.action.replaceAll("_"," ")}</b><span className="text-slate-500">{log.resourceType}</span><StatusBadge tone={log.outcome==="DENIED"?"error":"success"}>{log.outcome}</StatusBadge></div>)}</div> : <p className="text-xs text-slate-500">Platform actions will appear here as you use the demo workspace.</p>}</Card>
-      </>}
 
-      {role === "ADMIN" && <>
-        <div className="grid gap-4 xl:grid-cols-12"><Card id="batches" className="p-5 xl:col-span-6"><Heading icon={<Layers3/>} title="Batch Management" detail="Create cohorts and manage teacher and organization assignments"/><div className="divide-y divide-[var(--acc-border)]">{batches.slice(0,4).map((batch)=><div key={batch.id} className="flex items-center justify-between py-3 text-xs"><div><b>{batch.name}</b><p className="mt-1 text-slate-500">{batch.code} · {batch.organizationIds.length} organizations · {batch.teacherIds.length} teachers</p></div><StatusBadge tone={batch.status==="ACTIVE"?"success":"neutral"}>{batch.status}</StatusBadge></div>)}</div></Card><Card className="p-5 xl:col-span-6"><Heading icon={<CheckSquare/>} title="Request Queue" detail="Applications and operational requests" action={<Link className="text-xs font-bold text-[#EA5003]" href="/dashboard/admin/action-center">View requests →</Link>}/><div className="divide-y divide-[var(--acc-border)]">{pending.slice(0,5).map((item)=><div key={item.id} className="flex items-center justify-between gap-2 py-2.5 text-xs"><div className="min-w-0"><b className="block truncate">{item.title}</b><span className="text-slate-500">{item.requestCode} · {item.requestType.replaceAll("_"," ")}</span></div><StatusBadge tone="warning">Pending</StatusBadge></div>)}</div></Card></div>
-        <CourseManager isDemoMode/><BatchManager isDemoMode/><div id="enrollments"><EnrollmentManager/></div>
-      </>}
+        {/* SUPER ADMIN WORKSPACE */}
+        {role === "SUPER_ADMIN" && (
+          <>
+            <div className="grid gap-5 xl:grid-cols-12">
+              <Card className="p-5 xl:col-span-7">
+                <SectionHeader
+                  icon={<BarChart3 className="h-4 w-4" />}
+                  title="Users by Institution"
+                  description="Distribution of registered users across partner organizations in the demo workspace."
+                />
+                <div className="mt-4">
+                  <EnrollmentTrendChart data={orgChartData} valueLabel="Users" height={210} />
+                </div>
+              </Card>
 
-      {role === "ORGANIZATION_COORDINATOR" && <>
-        <div className="grid gap-4 lg:grid-cols-12"><Card id="students" className="p-5 lg:col-span-7"><Heading icon={<Users/>} title="Recent Students" detail="Learners associated with your organization" action={<Link href="/dashboard/organization#students" className="text-xs font-bold text-[#EA5003]">View all →</Link>}/>{orgStudents.length ? <div className="divide-y divide-[var(--acc-border)]">{orgStudents.slice(0,6).map((student)=><div key={student.id} className="flex items-center justify-between gap-2 py-2.5 text-xs"><div><b>{student.fullName}</b><p className="mt-1 text-slate-500">{student.email}</p></div><StatusBadge tone={student.accountStatus==="ACTIVE"?"success":"warning"}>{student.accountStatus}</StatusBadge></div>)}</div> : <p className="py-4 text-sm text-slate-500">No students linked to this organization yet.</p>}</Card><Card id="approvals" className="p-5 lg:col-span-5"><Heading icon={<CheckSquare/>} title="Pending Applications" detail="Applications routed to your institution"/><div className="divide-y divide-[var(--acc-border)]">{pending.filter((item)=>item.organizationId===organization?.id).slice(0,6).map((item)=><div key={item.id} className="flex items-center justify-between gap-2 py-3 text-xs"><span className="truncate font-semibold">{item.title}</span><StatusBadge tone="warning">Pending</StatusBadge></div>)}</div><Link href="/dashboard/organization#approvals" className="mt-3 inline-flex text-xs font-bold text-[#EA5003]">Open approvals <ArrowRight className="ml-1 h-4 w-4"/></Link></Card></div>
-        <div className="grid gap-4 lg:grid-cols-2"><Card id="progress" className="p-5"><Heading icon={<BarChart3/>} title="Academic Progress" detail="Course access and learning progression"/><div className="grid grid-cols-3 gap-3">{store.courses.filter((item)=>item.status==="PUBLISHED").slice(0,3).map((item,index)=><div key={item.id} className="rounded-xl bg-orange-50/70 p-3"><b className="text-xs">{item.title}</b><div className="mt-3 h-2 rounded-full bg-white"><div className="h-full rounded-full bg-[#F05A0A]" style={{width:`${72-index*13}%`}}/></div><small className="mt-1 block text-slate-500">Course</small></div>)}</div></Card><Card id="permissions" className="p-5"><Heading icon={<ShieldCheck/>} title="Institution Permissions" detail="Access attached to your coordinator role"/><div className="grid grid-cols-2 gap-2">{["Review student applications","View organization learners","Review progress","View certificate distribution"].map((text)=><div key={text} className="flex items-center gap-2 rounded-xl border border-slate-100 p-3 text-xs"><CheckCircle2 className="h-4 w-4 text-emerald-600"/>{text}</div>)}</div></Card></div>
-      </>}
+              <Card className="p-5 xl:col-span-5">
+                <SectionHeader
+                  icon={<CheckSquare className="h-4 w-4" />}
+                  title="Needs attention"
+                  description="Requests awaiting decision or governance review"
+                  action={
+                    <Link
+                      href="/dashboard/admin/action-center"
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      View all →
+                    </Link>
+                  }
+                />
+                <div className="mt-4 space-y-2.5">
+                  <AttentionRow
+                    href="/dashboard/admin/action-center"
+                    icon={<GraduationCap className="h-4 w-4" />}
+                    title="Pending approvals"
+                    meta={`${pending.length} requests awaiting review`}
+                    tone="brand"
+                  />
+                  <AttentionRow
+                    href="/dashboard/super-admin/policies"
+                    icon={<Settings2 className="h-4 w-4" />}
+                    title="Centralized Policy Engine"
+                    meta="Quiz pass threshold, attempts & QR rules"
+                    tone="info"
+                  />
+                  <AttentionRow
+                    href="/dashboard/super-admin/permissions"
+                    icon={<ShieldCheck className="h-4 w-4" />}
+                    title="Permission Simulator & Overrides"
+                    meta="Inspect effective access and scoped denials"
+                    tone="ai"
+                  />
+                </div>
+              </Card>
+            </div>
 
-      {role === "TEACHER" && <>
-        <div className="acc-quick-actions"><div><h2 className="text-sm font-extrabold">Teaching Actions</h2><p className="mt-1 text-xs text-slate-500">Quick access to your teaching workspace</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"><ActionLink href="/dashboard/teacher/attendance" icon={<QrCode/>} label="Start QR"/><ActionLink href="/dashboard/teacher#assignments" icon={<ClipboardCheck/>} label="Assignment"/><ActionLink href="/dashboard/teacher#quizzes" icon={<CircleHelp/>} label="Create Quiz"/><ActionLink href="/dashboard/teacher#courses" icon={<BookOpen/>} label="Lecture Content"/><ActionLink href="/dashboard/teacher#quizzes" icon={<Layers3/>} label="Question Bank"/><ActionLink href="/dashboard/teacher#assignments" icon={<FileText/>} label="Submissions"/><ActionLink href="/dashboard/teacher#assignments" icon={<CheckSquare/>} label="Grading Queue"/><ActionLink href="/dashboard/teacher#recommendations" icon={<Award/>} label="Certificates"/></div></div>
-        <div className="grid gap-4 xl:grid-cols-12"><Card className="p-5 xl:col-span-4"><Heading icon={<CalendarDays/>} title="Today’s Classes" detail="Your scheduled teaching sessions" action={<Link href="/dashboard/teacher/attendance" className="text-xs font-bold text-[#EA5003]">Open attendance →</Link>}/>{teacherClasses.length ? <div className="space-y-2">{teacherClasses.slice(0,4).map((item)=><div key={item.id} className="flex gap-3 rounded-xl bg-orange-50/70 p-3 text-xs"><span className="w-1 rounded-full bg-[#F05A0A]"/><span><b>{item.title}</b><small className="mt-1 block text-slate-500">{item.startsAt ? new Date(item.startsAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : item.sessionDate} · {item.classroomLocation}</small></span></div>)}</div> : <p className="py-4 text-sm text-slate-500">No classes scheduled yet.</p>}</Card><Card id="attendance" className="p-5 xl:col-span-4"><Heading icon={<QrCode/>} title="Live QR Attendance" detail="Secure check-in sessions"/><div className="flex min-h-36 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-orange-50 to-amber-100 text-center"><span className="grid h-16 w-16 place-items-center rounded-2xl border-4 border-white bg-white text-[#EA5003] shadow"><QrCode className="h-10 w-10"/></span><b className="mt-3 text-sm">{activeQr.length ? `${activeQr.length} active session(s)` : "No active QR sessions"}</b><small className="mt-1 text-slate-500">Start a class attendance session from the attendance workspace</small></div></Card><Card className="p-5 xl:col-span-4"><Heading icon={<BarChart3/>} title="Student Performance" detail="Students across your assigned batches"/><div className="space-y-4">{batches.slice(0,4).map((batch,index)=><div key={batch.id}><div className="mb-1 flex justify-between text-xs"><span className="font-semibold">{batch.code}</span><span>{Math.max(35,92-index*12)}%</span></div><div className="h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{width:`${Math.max(35,92-index*12)}%`}}/></div></div>)}</div></Card></div>
-        <div className="grid gap-4 lg:grid-cols-2"><Card id="assignments" className="p-5"><Heading icon={<ClipboardCheck/>} title="Assignments & Submissions" detail={`${teacherAssignments.length} assignments across assigned groups`}/><div className="divide-y divide-[var(--acc-border)]">{teacherAssignments.slice(0,5).map((item)=><div key={item.id} className="flex items-center justify-between gap-2 py-2.5 text-xs"><b>{item.title}</b><StatusBadge tone="info">{store.submissions.filter((submission)=>submission.assignmentId===item.id).length} submissions</StatusBadge></div>)}</div></Card><Card id="courses" className="p-5"><Heading icon={<BookOpen/>} title="Course Overview" detail="Courses assigned to your classes"/><div className="divide-y divide-[var(--acc-border)]">{store.courses.filter((item)=>batches.some((batch)=>batch.courseId===item.id)).map((item)=><div key={item.id} className="flex items-center justify-between py-3 text-xs"><span><b>{item.title}</b><small className="mt-1 block text-slate-500">{batches.filter((batch)=>batch.courseId===item.id).length} batches</small></span><StatusBadge tone="success">{item.status}</StatusBadge></div>)}</div></Card></div>
-        <Card id="ai" className="acc-ai-strip"><span><Sparkles/></span><div><h2 className="text-lg font-extrabold">AI Tutor — Your Teaching Copilot</h2><p className="mt-1 text-sm text-slate-600">Teaching support for course content, assignments, and student progress.</p></div><Link href="/dashboard/teacher#ai" className="rounded-full bg-[#EA5003] px-4 py-2 text-xs font-bold text-white">Open AI Tutor <ArrowRight className="ml-1 inline h-4 w-4"/></Link></Card>
-      </>}
+            <Card className="p-5">
+              <SectionHeader
+                icon={<Layers3 className="h-4 w-4" />}
+                title="Quick actions"
+                description="Jump directly to platform governance and academic workspaces"
+              />
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+                <QuickActionTile href="/dashboard/super-admin/organizations" icon={<Building2 className="h-4 w-4" />} label="Organizations" />
+                <QuickActionTile href="/dashboard/admin/action-center" icon={<CheckSquare className="h-4 w-4" />} label="Action Center" />
+                <QuickActionTile href="/dashboard/super-admin/permissions" icon={<ShieldCheck className="h-4 w-4" />} label="Permissions" />
+                <QuickActionTile href="/dashboard/super-admin/policies" icon={<Settings2 className="h-4 w-4" />} label="Policy Engine" />
+                <QuickActionTile href="/dashboard/admin#courses" icon={<BookOpen className="h-4 w-4" />} label="Courses" />
+                <QuickActionTile href="/dashboard/super-admin/research" icon={<FlaskConical className="h-4 w-4" />} label="Research" />
+                <QuickActionTile href="/dashboard/super-admin/certificates" icon={<Award className="h-4 w-4" />} label="Certificates" />
+                <QuickActionTile href="/dashboard/super-admin/reports" icon={<Download className="h-4 w-4" />} label="Reports" />
+              </div>
+            </Card>
 
-      {role === "STUDENT" && <>
-        <div className="grid gap-4 xl:grid-cols-12"><Card id="roadmap" className="p-5 xl:col-span-7"><Heading icon={<Layers3/>} title="Course Learning Path" detail={course?.title ?? "Your sequential learning roadmap"}/>{course ? <div className="space-y-2">{progress.slice(0,8).map((item)=><div key={item.lecture.id} className={`flex items-center gap-3 rounded-2xl border p-3 ${item.isCompleted?"border-emerald-200 bg-emerald-50/50":item.unlocked?"border-orange-200 bg-orange-50/50":"border-slate-200 bg-slate-50"}`}><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${item.isCompleted?"bg-emerald-500 text-white":item.unlocked?"bg-[#EA5003] text-white":"bg-slate-200 text-slate-500"}`}>{item.isCompleted?<CheckCircle2 className="h-4 w-4"/>:item.unlocked?<BookOpen className="h-4 w-4"/>:<LockKeyhole className="h-4 w-4"/>}</span><div className="min-w-0 flex-1"><b className="block truncate text-xs">Lecture {String(item.lecture.lectureNumber).padStart(2,"0")} · {item.lecture.title}</b>{!item.unlocked&&item.lockReasons.length>0&&<small className="mt-1 block text-slate-500">{item.lockReasons.join(" ")}</small>}</div><StatusBadge tone={item.isCompleted?"success":item.unlocked?"brand":"neutral"}>{item.isCompleted?"Completed":item.unlocked?"In Progress":"Locked"}</StatusBadge></div>)}</div> : <p className="py-5 text-sm text-slate-500">No published learning path is available.</p>}</Card><div className="space-y-4 xl:col-span-5"><Card className="acc-ai-student"><div className="flex items-center justify-between"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-orange-100 text-[#EA5003]"><Sparkles/></span><StatusBadge tone="success">Available</StatusBadge></div><h2 className="mt-3 text-lg font-extrabold">AI Tutor</h2><p className="mt-1 text-xs leading-5 text-slate-600">Get course-scoped explanations and study support. Connect an AI provider to enable live answers.</p><Link href="/dashboard/student#tutor" className="mt-3 inline-flex text-xs font-bold text-[#EA5003]">Open tutor <ArrowRight className="ml-1 h-4 w-4"/></Link></Card><Card className="p-5" id="quizzes"><Heading icon={<CircleHelp/>} title="Quiz Attempts" detail="Your assessment activity"/><div className="flex items-center justify-around rounded-xl bg-orange-50/70 p-4"><div className="text-center"><b className="text-2xl">{attempts.length}</b><small className="block text-slate-500">Attempts used</small></div><div className="h-10 w-px bg-orange-200"/><div className="text-center"><b className="text-2xl">70%</b><small className="block text-slate-500">Pass threshold</small></div></div><Link href="/dashboard/student#quizzes" className="mt-3 inline-flex text-xs font-bold text-[#EA5003]">Review quizzes <ArrowRight className="ml-1 h-4 w-4"/></Link></Card></div></div>
-        <div className="grid gap-4 lg:grid-cols-3"><Card className="p-5"><Heading icon={<BookOpen/>} title="My Enrolled Courses"/><div className="divide-y divide-[var(--acc-border)]">{enrollments.slice(0,4).map((enrollment)=><div key={enrollment.id} className="flex items-center justify-between py-2 text-xs"><b>{store.courses.find((item)=>item.id===enrollment.courseId)?.title??"Course"}</b><StatusBadge tone="success">{enrollment.status}</StatusBadge></div>)}</div></Card><Card id="attendance" className="p-5"><Heading icon={<CalendarDays/>} title="Attendance History" detail="Your recorded check-ins"/><div className="flex items-center gap-4"><span className="grid h-20 w-20 place-items-center rounded-full border-[10px] border-orange-400 bg-white text-sm font-extrabold">{store.attendanceRecords.filter((item)=>item.studentId===context.userId&&["PRESENT","LATE"].includes(item.status)).length}</span><div className="text-xs text-slate-600"><p>Attendance records</p><p className="mt-1">Check-ins: QR attendance</p></div></div></Card><Card id="certificates" className="p-5"><Heading icon={<Award/>} title="Certificate Status" detail="Earn credentials as you progress"/><p className="text-xs leading-5 text-slate-600">{progressPercent===100?"Your course progress is complete. Certificate review may be required.":`Complete your learning path to become eligible. Current course progress: ${progressPercent}%.`}</p><div className="mt-3 h-2 rounded-full bg-orange-100"><div className="h-full rounded-full bg-[#EA5003]" style={{width:`${progressPercent}%`}}/></div></Card></div>
-        <Card id="assignments" className="p-5"><Heading icon={<ClipboardCheck/>} title="Upcoming Assignments" detail="Work submitted through your active courses"/><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{studentAssignments.slice(0,6).map((item)=><div key={item.id} className="rounded-xl border border-slate-100 p-3 text-xs"><b>{item.title}</b><p className="mt-1 flex items-center gap-1 text-slate-500"><Clock3 className="h-3 w-3"/>Due {new Date(item.dueAt).toLocaleDateString()}</p></div>)}</div></Card>
-      </>}
+            <Card id="audit" className="p-5">
+              <SectionHeader
+                icon={<Activity className="h-4 w-4" />}
+                title="Recent platform activity"
+                description="Latest audited actions recorded in this local workspace"
+              />
+              {store.auditLogs.length ? (
+                <div className="mt-4 divide-y divide-[var(--border)]">
+                  {store.auditLogs
+                    .slice(-6)
+                    .reverse()
+                    .map((log) => (
+                      <div
+                        key={log.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono font-semibold text-[var(--text-primary)]">
+                            {log.action.replaceAll("_", " ")}
+                          </span>
+                          <span className="text-[var(--text-muted)]">· {log.resourceType}</span>
+                        </div>
+                        <StatusBadge tone={log.outcome === "DENIED" ? "error" : "success"}>
+                          {log.outcome}
+                        </StatusBadge>
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <p className="mt-4 text-xs text-[var(--text-muted)]">
+                  Platform actions will appear here as you use the demo workspace.
+                </p>
+              )}
+            </Card>
+          </>
+        )}
 
-      {(role === "ADMIN" || role === "SUPER_ADMIN") && <div className="grid gap-4 lg:grid-cols-3">{[[<QrCode key="i"/>,"Attendance Overview","Review session activity and check-ins"],[<Award key="i"/>,"Certificate Center","Track eligible learners and issued certificates"],[<FileText key="i"/>,"Reports & Exports","Generate scoped academic reports"]].map(([icon,title,detail])=><Card key={String(title)} className="p-5"><Heading icon={icon as React.ReactNode} title={String(title)}/><p className="text-xs leading-5 text-slate-500">{detail}</p><Link href={title==="Reports & Exports"?"/dashboard/admin#exports":"/dashboard/admin"} className="mt-3 inline-flex text-xs font-bold text-[#EA5003]">Open workspace <ArrowRight className="ml-1 h-4 w-4"/></Link></Card>)}</div>}
-    </div>
-  </AppShell>;
+        {/* ACCOUNTIO ADMIN WORKSPACE */}
+        {role === "ADMIN" && (
+          <>
+            <div className="grid gap-5 xl:grid-cols-12">
+              <Card className="p-5 xl:col-span-7">
+                <SectionHeader
+                  icon={<BarChart3 className="h-4 w-4" />}
+                  title="Active Enrollments by Batch"
+                  description="Live distribution of active student enrollments across cohorts"
+                />
+                <div className="mt-4">
+                  <WeeklyBarChart data={batchChartData} valueLabel="Enrolled" height={205} />
+                </div>
+              </Card>
+
+              <Card className="p-5 xl:col-span-5">
+                <SectionHeader
+                  icon={<CheckSquare className="h-4 w-4" />}
+                  title="Needs attention"
+                  action={
+                    <Link
+                      href="/dashboard/admin/action-center"
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      Action Center →
+                    </Link>
+                  }
+                />
+                <div className="mt-4 space-y-2.5">
+                  <AttentionRow
+                    href="/dashboard/admin/action-center"
+                    icon={<Users className="h-4 w-4" />}
+                    title="Applications & approvals"
+                    meta={`${pending.length} pending item(s)`}
+                    tone="brand"
+                  />
+                  <AttentionRow
+                    href="/dashboard/admin/attendance"
+                    icon={<QrCode className="h-4 w-4" />}
+                    title="Attendance monitoring"
+                    meta="Review check-ins and authorized corrections"
+                    tone="info"
+                  />
+                  <AttentionRow
+                    href="/dashboard/admin/certificates"
+                    icon={<Award className="h-4 w-4" />}
+                    title="Certificate preparation"
+                    meta={`${store.certificates.length} total certificate records`}
+                    tone="ai"
+                  />
+                </div>
+              </Card>
+            </div>
+
+            <Card className="p-5">
+              <SectionHeader icon={<Layers3 className="h-4 w-4" />} title="Quick actions" />
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+                <QuickActionTile href="/dashboard/admin#courses" icon={<BookOpen className="h-4 w-4" />} label="Courses" />
+                <QuickActionTile href="/dashboard/admin#batches" icon={<Layers3 className="h-4 w-4" />} label="Batches" />
+                <QuickActionTile href="/dashboard/admin#enrollments" icon={<Users className="h-4 w-4" />} label="Enrollments" />
+                <QuickActionTile href="/dashboard/admin/action-center" icon={<CheckSquare className="h-4 w-4" />} label="Approvals" />
+                <QuickActionTile href="/dashboard/admin/schedules" icon={<CalendarDays className="h-4 w-4" />} label="Timetable" />
+                <QuickActionTile href="/dashboard/admin/reports" icon={<Download className="h-4 w-4" />} label="Reports" />
+                <QuickActionTile href="/dashboard/admin/certificates" icon={<Award className="h-4 w-4" />} label="Certificates" />
+              </div>
+            </Card>
+
+            <div id="courses">
+              <CourseManager isDemoMode />
+            </div>
+            <div id="batches">
+              <BatchManager isDemoMode />
+            </div>
+            <div id="enrollments">
+              <EnrollmentManager />
+            </div>
+          </>
+        )}
+
+        {/* ORGANIZATION COORDINATOR WORKSPACE */}
+        {role === "ORGANIZATION_COORDINATOR" && (
+          <>
+            <div className="grid gap-5 lg:grid-cols-12">
+              <Card id="students" className="p-5 lg:col-span-7">
+                <SectionHeader
+                  icon={<Users className="h-4 w-4" />}
+                  title="Organization Students"
+                  description="Learners affiliated with your institution"
+                />
+                {orgStudents.length ? (
+                  <div className="mt-4 divide-y divide-[var(--border)]">
+                    {orgStudents.slice(0, 6).map((student) => (
+                      <div
+                        key={student.id}
+                        className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[var(--text-primary)]">
+                            {student.fullName}
+                          </p>
+                          <p className="truncate text-[var(--text-muted)]">{student.email}</p>
+                        </div>
+                        <StatusBadge tone={student.accountStatus === "ACTIVE" ? "success" : "warning"}>
+                          {student.accountStatus}
+                        </StatusBadge>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                    No students linked to this organization yet.
+                  </p>
+                )}
+              </Card>
+
+              <Card id="approvals" className="p-5 lg:col-span-5">
+                <SectionHeader
+                  icon={<CheckSquare className="h-4 w-4" />}
+                  title="Needs attention"
+                  description="Applications and institution tasks"
+                  action={
+                    <Link
+                      href="/dashboard/admin/action-center"
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      Open →
+                    </Link>
+                  }
+                />
+                <div className="mt-4 space-y-2.5">
+                  <AttentionRow
+                    href="/dashboard/admin/action-center"
+                    icon={<GraduationCap className="h-4 w-4" />}
+                    title="Student applications"
+                    meta={`${pending.filter((p) => p.organizationId === organization?.id).length} pending review`}
+                    tone="brand"
+                  />
+                  <AttentionRow
+                    href="/dashboard/organization/certificates"
+                    icon={<Award className="h-4 w-4" />}
+                    title="Certificate distribution"
+                    meta="Track soft-copy and hard-copy releases"
+                    tone="info"
+                  />
+                  <AttentionRow
+                    href="/dashboard/organization/reports"
+                    icon={<Download className="h-4 w-4" />}
+                    title="Institution reports"
+                    meta="Export attendance and progress records"
+                    tone="ai"
+                  />
+                </div>
+              </Card>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <Card id="progress" className="p-5">
+                <SectionHeader
+                  icon={<BookOpen className="h-4 w-4" />}
+                  title="Published Programs"
+                  description="Courses open to your institution's cohorts"
+                />
+                <div className="mt-4 space-y-3">
+                  {store.courses
+                    .filter((item) => item.status === "PUBLISHED")
+                    .slice(0, 4)
+                    .map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[var(--text-primary)]">{item.title}</p>
+                          <p className="text-[var(--text-muted)]">
+                            {item.durationWeeks} weeks · {item.totalSessions} sessions
+                          </p>
+                        </div>
+                        <StatusBadge tone="success">Published</StatusBadge>
+                      </div>
+                    ))}
+                </div>
+              </Card>
+
+              <Card id="permissions" className="p-5">
+                <SectionHeader
+                  icon={<ShieldCheck className="h-4 w-4" />}
+                  title="Institutional Scope & Authority"
+                  description="Enforced across all queries and exports"
+                />
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {[
+                    "Review own student applications",
+                    "View own organization learners",
+                    "Monitor cohort attendance",
+                    "Distribute allocated certificates",
+                  ].map((text) => (
+                    <div
+                      key={text}
+                      className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs text-[var(--text-primary)]"
+                    >
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--success)]" />
+                      <span>{text}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          </>
+        )}
+
+        {/* TEACHER WORKSPACE */}
+        {role === "TEACHER" && (
+          <>
+            <Card className="p-5">
+              <SectionHeader icon={<Layers3 className="h-4 w-4" />} title="Teaching quick actions" />
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+                <QuickActionTile href="/dashboard/teacher/attendance" icon={<QrCode className="h-4 w-4" />} label="Start QR" />
+                <QuickActionTile href="/dashboard/teacher/assignments" icon={<ClipboardCheck className="h-4 w-4" />} label="Assignments" />
+                <QuickActionTile href="/dashboard/teacher/quizzes" icon={<CircleHelp className="h-4 w-4" />} label="Quizzes" />
+                <QuickActionTile href="/dashboard/teacher/schedules" icon={<CalendarDays className="h-4 w-4" />} label="Timetable" />
+                <QuickActionTile href="/dashboard/teacher/resources" icon={<FileText className="h-4 w-4" />} label="Resources" />
+                <QuickActionTile href="/dashboard/teacher/research" icon={<FlaskConical className="h-4 w-4" />} label="Research" />
+                <QuickActionTile href="/dashboard/teacher/reports" icon={<Download className="h-4 w-4" />} label="Reports" />
+                <QuickActionTile href="/dashboard/teacher/certificates" icon={<Award className="h-4 w-4" />} label="Recommend" />
+              </div>
+            </Card>
+
+            <div className="grid gap-5 xl:grid-cols-12">
+              <Card className="p-5 xl:col-span-5">
+                <SectionHeader
+                  icon={<CalendarDays className="h-4 w-4" />}
+                  title="Today's & upcoming classes"
+                  action={
+                    <Link
+                      href="/dashboard/teacher/schedules"
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      Timetable →
+                    </Link>
+                  }
+                />
+                {teacherClasses.length ? (
+                  <div className="mt-4 space-y-2.5">
+                    {teacherClasses.slice(0, 4).map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex gap-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
+                      >
+                        <span className="w-1 shrink-0 rounded-full bg-[var(--primary)]" />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[var(--text-primary)]">{item.title}</p>
+                          <p className="mt-0.5 text-[var(--text-muted)] tabular-nums">
+                            {item.startsAt
+                              ? new Date(item.startsAt).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })
+                              : item.sessionDate}{" "}
+                            · {item.classroomLocation}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                    No classes scheduled yet.
+                  </p>
+                )}
+              </Card>
+
+              <Card id="assignments" className="p-5 xl:col-span-4">
+                <SectionHeader
+                  icon={<ClipboardCheck className="h-4 w-4" />}
+                  title="Needs attention"
+                  action={
+                    <Link
+                      href="/dashboard/teacher/assignments"
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      Gradebook →
+                    </Link>
+                  }
+                />
+                <div className="mt-4 space-y-2.5">
+                  <AttentionRow
+                    href="/dashboard/teacher/assignments"
+                    icon={<ClipboardCheck className="h-4 w-4" />}
+                    title="Assignment submissions"
+                    meta={`${teacherAssignments.length} active assignment(s)`}
+                    tone="brand"
+                  />
+                  <AttentionRow
+                    href="/dashboard/teacher/quizzes"
+                    icon={<CircleHelp className="h-4 w-4" />}
+                    title="Written quiz review"
+                    meta="Check subjective & coding answers"
+                    tone="info"
+                  />
+                  <AttentionRow
+                    href="/dashboard/teacher/research"
+                    icon={<FlaskConical className="h-4 w-4" />}
+                    title="Research reviews"
+                    meta="AI Munshi & OfficeSight tasks"
+                    tone="ai"
+                  />
+                </div>
+              </Card>
+
+              <Card id="courses" className="p-5 xl:col-span-3">
+                <SectionHeader icon={<BookOpen className="h-4 w-4" />} title="Assigned batches" />
+                <div className="mt-4 space-y-2.5">
+                  {batches.slice(0, 4).map((batch) => (
+                    <div
+                      key={batch.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[var(--text-primary)]">{batch.code}</p>
+                        <p className="truncate text-[11px] text-[var(--text-muted)]">{batch.name}</p>
+                      </div>
+                      <StatusBadge tone="success">{batch.status}</StatusBadge>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          </>
+        )}
+
+        {/* STUDENT WORKSPACE */}
+        {role === "STUDENT" && (
+          <>
+            <div className="grid gap-5 xl:grid-cols-12">
+              <Card id="roadmap" className="p-5 xl:col-span-7">
+                <SectionHeader
+                  icon={<Layers3 className="h-4 w-4" />}
+                  title="Course Learning Path"
+                  description={course?.title ?? "Your sequential learning roadmap"}
+                  action={
+                    <Link
+                      href="/dashboard/student/learning-path"
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      Open full roadmap →
+                    </Link>
+                  }
+                />
+                {course ? (
+                  <div className="mt-4 space-y-2.5">
+                    {progress.slice(0, 6).map((item) => (
+                      <Link
+                        key={item.lecture.id}
+                        href={
+                          item.unlocked
+                            ? `/dashboard/student/learning-path?courseId=${course.id}`
+                            : "/dashboard/student/learning-path"
+                        }
+                        className={`flex items-center gap-3 rounded-xl border p-3 transition ${
+                          item.isCompleted
+                            ? "border-[var(--success)]/25 bg-[var(--success-bg)]/50"
+                            : item.unlocked
+                            ? "border-[var(--primary)]/30 bg-[var(--primary-soft)]"
+                            : "border-[var(--border)] bg-[var(--background)] opacity-85"
+                        }`}
+                      >
+                        <span
+                          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${
+                            item.isCompleted
+                              ? "bg-[var(--success)] text-white"
+                              : item.unlocked
+                              ? "bg-[var(--primary)] text-white"
+                              : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {item.isCompleted ? (
+                            <CheckCircle2 className="h-4 w-4" />
+                          ) : item.unlocked ? (
+                            <PlayCircle className="h-4 w-4" />
+                          ) : (
+                            <LockKeyhole className="h-4 w-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                            Lecture {String(item.lecture.lectureNumber).padStart(2, "0")} ·{" "}
+                            {item.lecture.title}
+                          </p>
+                          {!item.unlocked && item.lockReasons.length > 0 && (
+                            <p className="mt-0.5 truncate text-[11px] text-[var(--warning)]">
+                              {item.lockReasons.join(" ")}
+                            </p>
+                          )}
+                        </div>
+                        <StatusBadge
+                          tone={item.isCompleted ? "success" : item.unlocked ? "brand" : "neutral"}
+                        >
+                          {item.isCompleted ? "Completed" : item.unlocked ? "In Progress" : "Locked"}
+                        </StatusBadge>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                    No published learning path is available yet.
+                  </p>
+                )}
+              </Card>
+
+              <div className="space-y-5 xl:col-span-5">
+                <Card className="p-5">
+                  <SectionHeader
+                    icon={<Clock3 className="h-4 w-4" />}
+                    title="Up next"
+                    description="Actionable coursework and checks"
+                  />
+                  <div className="mt-4 space-y-2.5">
+                    {studentAssignments.slice(0, 3).map((item) => (
+                      <AttentionRow
+                        key={item.id}
+                        href="/dashboard/student/assignments"
+                        icon={<ClipboardCheck className="h-4 w-4" />}
+                        title={item.title}
+                        meta={`Due ${new Date(item.dueAt).toLocaleDateString()}`}
+                        tone="brand"
+                      />
+                    ))}
+                    <AttentionRow
+                      href="/dashboard/student/quizzes"
+                      icon={<CircleHelp className="h-4 w-4" />}
+                      title="Quizzes & practice checks"
+                      meta={`${attempts.length} attempt(s) recorded`}
+                      tone="info"
+                    />
+                    <AttentionRow
+                      href="/dashboard/student/research"
+                      icon={<FlaskConical className="h-4 w-4" />}
+                      title="Research projects"
+                      meta="AI Munshi & OfficeSight tasks"
+                      tone="ai"
+                    />
+                  </div>
+                </Card>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Card id="attendance" className="p-5">
+                    <div className="flex items-center gap-4">
+                      <ProgressRing value={studentAttendancePct} label="Attend" />
+                      <div>
+                        <p className="text-xs font-bold text-[var(--text-primary)]">Attendance</p>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+                          {studentAttendedCount} check-ins
+                        </p>
+                        <Link
+                          href="/dashboard/student/attendance"
+                          className="mt-1.5 inline-block text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                        >
+                          Open scanner →
+                        </Link>
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card id="certificates" className="p-5">
+                    <p className="text-xs font-bold text-[var(--text-primary)]">
+                      Certificate progress
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      {progressPercent === 100
+                        ? "Course lectures complete."
+                        : "Follow your roadmap to become eligible."}
+                    </p>
+                    <div className="mt-3">
+                      <ProgressBar value={progressPercent} label="Completion" />
+                    </div>
+                  </Card>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </AppShell>
+  );
 }

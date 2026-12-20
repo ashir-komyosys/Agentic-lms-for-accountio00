@@ -13,21 +13,17 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    if (typeof window === "undefined") return "light";
+    const stored = window.localStorage.getItem("accountio-lms-theme");
+    return stored === "light" || stored === "dark" || stored === "system" ? stored : "light";
+  });
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem("accountio-lms-theme") as ThemeMode | null;
-    if (stored === "light" || stored === "dark" || stored === "system") {
-      setThemeState(stored);
-    }
-  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      const nextResolved =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme;
+      const nextResolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
       setResolvedTheme(nextResolved);
       document.documentElement.classList.toggle("dark", nextResolved === "dark");
     };

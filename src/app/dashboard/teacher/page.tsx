@@ -1,8 +1,15 @@
 import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
+import Link from "next/link";
 import { Award, BookOpen, Calendar, FileCheck2, QrCode, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { TEACHER_NAV } from "@/components/layout/RoleNav";
-import { Card, KpiCard, StatusBadge } from "@/components/ui/primitives";
+import {
+  Card,
+  KpiCard,
+  PageHeader,
+  SectionHeader,
+  StatusBadge,
+} from "@/components/ui/primitives";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -47,16 +54,31 @@ export default async function TeacherDashboardPage() {
       breadcrumbs={[{ label: "Teacher" }, { label: "Dashboard" }]}
     >
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Teacher Delivery Workspace</h1>
-          <p className="text-xs text-[var(--acc-text-secondary)]">
-            Scoped to your assigned courses and mixed-organization batches. Quiz reset &amp; progression override remain disabled unless explicitly granted by Super Admin.
-          </p>
-        </div>
+        <PageHeader
+          eyebrow="Teacher Workspace"
+          title={`Welcome, ${context.fullName}`}
+          description="Scoped to your assigned courses and mixed-organization batches. Quiz reset and progression overrides follow platform policy."
+          actions={
+            <Link
+              href="/dashboard/teacher/attendance"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
+            >
+              <QrCode className="h-4 w-4" /> Attendance sessions
+            </Link>
+          }
+        />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard label="Assigned Batches" value={assignments.error ? "Unavailable" : (assignments.data ?? []).length} icon={<Users className="h-4 w-4" />} />
-          <KpiCard label="Upcoming Classes" value={scheduled.error ? "Unavailable" : scheduled.count ?? "Unavailable"} icon={<Calendar className="h-4 w-4" />} />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <KpiCard
+            label="Assigned Batches"
+            value={assignments.error ? "Unavailable" : (assignments.data ?? []).length}
+            icon={<Users className="h-4 w-4" />}
+          />
+          <KpiCard
+            label="Upcoming Classes"
+            value={scheduled.error ? "Unavailable" : scheduled.count ?? "Unavailable"}
+            icon={<Calendar className="h-4 w-4" />}
+          />
           <KpiCard
             label="Active QR Sessions"
             value={activeSessions.error ? "Unavailable" : activeSessions.count ?? "Unavailable"}
@@ -66,28 +88,28 @@ export default async function TeacherDashboardPage() {
           <KpiCard label="Grading & Rubrics" value="Not connected" icon={<FileCheck2 className="h-4 w-4" />} />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid gap-5 lg:grid-cols-12">
           <Card id="courses" className="p-5 lg:col-span-6">
-            <div className="flex items-center gap-2 mb-3">
-              <BookOpen className="h-4 w-4 text-[#EA5003]" />
-              <h2 className="text-sm font-bold">Assigned Courses & Batches</h2>
-            </div>
+            <SectionHeader icon={<BookOpen className="h-4 w-4" />} title="Assigned Courses & Batches" />
             {assignments.error ? (
-              <p className="py-6 text-xs text-red-700">Assignments are temporarily unavailable.</p>
+              <p className="py-6 text-xs text-[var(--danger)]">Assignments are temporarily unavailable.</p>
             ) : (assignments.data ?? []).length === 0 ? (
-              <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
+              <p className="py-6 text-xs text-[var(--text-muted)]">
                 No batches assigned yet. Accountio Admin assigns batches after teacher approval.
               </p>
             ) : (
-              <div className="space-y-2.5 text-xs">
+              <div className="mt-4 space-y-2.5 text-xs">
                 {(assignments.data ?? []).map((a) => {
                   const batch = Array.isArray(a.batches) ? a.batches[0] : a.batches;
                   const course = Array.isArray(a.courses) ? a.courses[0] : a.courses;
                   return (
-                    <div key={a.batch_id} className="flex items-center justify-between rounded-lg border border-[var(--acc-border)] p-3">
+                    <div
+                      key={a.batch_id}
+                      className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3"
+                    >
                       <div>
-                        <p className="font-semibold">{course?.title ?? "Course"}</p>
-                        <p className="text-[var(--acc-text-secondary)]">
+                        <p className="font-semibold text-[var(--text-primary)]">{course?.title ?? "Course"}</p>
+                        <p className="text-[var(--text-muted)]">
                           {batch?.name ?? a.batch_id} ({batch?.code})
                         </p>
                       </div>
@@ -100,26 +122,29 @@ export default async function TeacherDashboardPage() {
           </Card>
 
           <Card id="attendance" className="p-5 lg:col-span-6">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <QrCode className="h-4 w-4 text-[#EA5003]" />
-                <h2 className="text-sm font-bold">Live Dynamic QR Attendance</h2>
-              </div>
-              <StatusBadge tone="info">Configured per session</StatusBadge>
-            </div>
+            <SectionHeader
+              icon={<QrCode className="h-4 w-4" />}
+              title="Live Dynamic QR Attendance"
+              action={<StatusBadge tone="info">Configured per session</StatusBadge>}
+            />
             {activeSessions.error ? (
-              <p className="py-6 text-xs text-red-700">Attendance sessions are temporarily unavailable.</p>
+              <p className="py-6 text-xs text-[var(--danger)]">
+                Attendance sessions are temporarily unavailable.
+              </p>
             ) : (activeSessions.data ?? []).length === 0 ? (
-              <p className="py-6 text-xs text-[var(--acc-text-secondary)]">
+              <p className="py-6 text-xs text-[var(--text-muted)]">
                 No active QR attendance sessions right now. Start a session from a scheduled class to enter LCD display mode.
               </p>
             ) : (
-              <div className="space-y-2.5 text-xs">
+              <div className="mt-4 space-y-2.5 text-xs">
                 {(activeSessions.data ?? []).map((s) => (
-                  <div key={s.id} className="flex items-center justify-between rounded-lg border border-[var(--acc-border)] p-3">
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3"
+                  >
                     <div>
-                      <p className="font-mono font-bold">{s.session_code}</p>
-                      <p className="text-[var(--acc-text-secondary)]">
+                      <p className="font-mono font-bold text-[var(--text-primary)]">{s.session_code}</p>
+                      <p className="text-[var(--text-muted)] tabular-nums">
                         Rotates every {s.rotation_seconds}s · Window {s.window_minutes}m
                       </p>
                     </div>
@@ -128,8 +153,8 @@ export default async function TeacherDashboardPage() {
                 ))}
               </div>
             )}
-            <div className="mt-4 flex items-center gap-2 text-xs text-[var(--acc-text-secondary)]">
-              <Award className="h-4 w-4 text-[#EA5003]" />
+            <div className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+              <Award className="h-4 w-4 text-[var(--primary)]" />
               Teachers can recommend eligible students for certification &amp; research review.
             </div>
           </Card>

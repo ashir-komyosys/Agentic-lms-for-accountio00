@@ -1,10 +1,17 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Sliders, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Sliders, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { SUPER_ADMIN_NAV } from "@/components/layout/RoleNav";
-import { Card, StatusBadge } from "@/components/ui/primitives";
+import {
+  AlertBanner,
+  Card,
+  PageHeader,
+  SectionHeader,
+  SkeletonBlock,
+  StatusBadge,
+} from "@/components/ui/primitives";
 
 interface PolicyItem {
   id?: string;
@@ -50,7 +57,7 @@ export default function PolicyEnginePage() {
           setSelectedKey(data.policies[0].key);
         }
       })
-      .catch(() => {})
+      .catch(() => setError("Could not load policies."))
       .finally(() => setLoading(false));
   };
 
@@ -103,24 +110,28 @@ export default function PolicyEnginePage() {
       ]}
     >
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Centralized Policy Engine</h1>
-          <p className="text-xs text-[var(--acc-text-secondary)]">
-            Configure academic rules, quiz thresholds, attendance intervals, and certification criteria with version history. Security invariants cannot be disabled.
-          </p>
-        </div>
+        <PageHeader
+          eyebrow="Governance & Academic Rules"
+          title="Centralized Policy Engine"
+          description="Configure quiz thresholds, attempt limits, QR intervals, upload limits, and certification rules with version history. Security invariants remain protected."
+        />
 
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid gap-5 lg:grid-cols-12">
           <Card className="p-5 lg:col-span-7">
-            <div className="flex items-center gap-2 mb-4">
-              <Sliders className="h-4 w-4 text-[#EA5003]" />
-              <h2 className="text-sm font-bold">Registered Policies</h2>
-            </div>
+            <SectionHeader
+              icon={<Sliders className="h-4 w-4" />}
+              title="Registered Policies"
+              description="Click Edit on any configurable rule to stage a new scoped version."
+            />
 
             {loading ? (
-              <p className="text-xs text-[var(--acc-text-secondary)]">Loading policies...</p>
+              <div className="mt-4 space-y-2.5">
+                <SkeletonBlock className="h-12 w-full" />
+                <SkeletonBlock className="h-12 w-full" />
+                <SkeletonBlock className="h-12 w-full" />
+              </div>
             ) : (
-              <div className="divide-y divide-[var(--acc-border)]">
+              <div className="mt-4 divide-y divide-[var(--border)]">
                 {policies.map((p) => {
                   const isInvariant = p.is_security_invariant ?? p.isSecurityInvariant;
                   const defVal = p.default_value ?? p.defaultValue;
@@ -128,20 +139,22 @@ export default function PolicyEnginePage() {
                   return (
                     <div
                       key={p.key}
-                      className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold">{p.name}</span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-[var(--text-primary)]">
+                            {p.name}
+                          </span>
                           {isInvariant && (
                             <StatusBadge tone="error">
                               <ShieldCheck className="h-3 w-3" /> Invariant
                             </StatusBadge>
                           )}
                         </div>
-                        <p className="font-mono text-[11px] text-[var(--acc-text-secondary)]">{p.key}</p>
+                        <p className="font-mono text-[11px] text-[var(--text-muted)]">{p.key}</p>
                       </div>
-                      <div className="flex items-center gap-2 text-xs">
+                      <div className="flex items-center gap-2.5 text-xs shrink-0">
                         <StatusBadge tone="brand">
                           Effective: {JSON.stringify(latestVer ? latestVer.value : defVal)}
                         </StatusBadge>
@@ -152,7 +165,7 @@ export default function PolicyEnginePage() {
                               setSelectedKey(p.key);
                               setNewValue(String(latestVer ? latestVer.value : defVal));
                             }}
-                            className="font-semibold text-[#EA5003] hover:underline"
+                            className="font-semibold text-[var(--primary-accessible)] hover:underline"
                           >
                             Edit
                           </button>
@@ -166,18 +179,19 @@ export default function PolicyEnginePage() {
           </Card>
 
           <Card className="p-5 lg:col-span-5 h-fit">
-            <h2 className="text-sm font-bold">Publish New Policy Version</h2>
-            <p className="mt-1 text-xs text-[var(--acc-text-secondary)]">
-              Changes take effect for new evaluations while preserving finalized historical academic records.
-            </p>
+            <SectionHeader
+              icon={<ShieldCheck className="h-4 w-4" />}
+              title="Publish New Policy Version"
+              description="Changes apply to new evaluations while preserving finalized historical academic records."
+            />
 
-            <form onSubmit={handlePublish} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">Policy Key</label>
+            <form onSubmit={handlePublish} className="mt-4 space-y-3.5">
+              <label className="acc-form-field">
+                Policy Key
                 <select
                   value={selectedKey}
                   onChange={(e) => setSelectedKey(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--acc-border)] bg-[var(--acc-bg)] px-3 py-2 text-xs font-mono"
+                  className="font-mono text-xs"
                 >
                   {policies
                     .filter((p) => !(p.is_security_invariant ?? p.isSecurityInvariant))
@@ -187,35 +201,33 @@ export default function PolicyEnginePage() {
                       </option>
                     ))}
                 </select>
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">Scope</label>
+              <label className="acc-form-field">
+                Scope
                 <select
                   value={scope}
                   onChange={(e) => setScope(e.target.value as typeof scope)}
-                  className="w-full rounded-lg border border-[var(--acc-border)] bg-[var(--acc-bg)] px-3 py-2 text-xs"
                 >
                   <option value="GLOBAL">Global Platform</option>
                   <option value="ORGANIZATION">Organization</option>
                   <option value="COURSE">Course</option>
                   <option value="BATCH">Batch</option>
                 </select>
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">New Value</label>
+              <label className="acc-form-field">
+                New Value
                 <input
                   required
                   value={newValue}
                   onChange={(e) => setNewValue(e.target.value)}
                   placeholder="e.g. 70, 10, true, false"
-                  className="w-full rounded-lg border border-[var(--acc-border)] bg-[var(--acc-bg)] px-3 py-2 text-xs"
                 />
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">Change Reason</label>
+              <label className="acc-form-field">
+                Change Reason
                 <textarea
                   required
                   minLength={5}
@@ -223,24 +235,19 @@ export default function PolicyEnginePage() {
                   value={changeReason}
                   onChange={(e) => setChangeReason(e.target.value)}
                   placeholder="Explain why this policy version is being published..."
-                  className="w-full rounded-lg border border-[var(--acc-border)] bg-[var(--acc-bg)] px-3 py-2 text-xs"
                 />
-              </div>
+              </label>
 
               {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                <AlertBanner tone="error" role="alert">
                   {error}
-                </div>
+                </AlertBanner>
               )}
-              {feedback && (
-                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-700">
-                  <CheckCircle2 className="h-4 w-4" /> {feedback}
-                </div>
-              )}
+              {feedback && <AlertBanner tone="success">{feedback}</AlertBanner>}
 
               <button
                 type="submit"
-                className="w-full rounded-lg bg-[#EA5003] py-2 text-xs font-semibold text-white hover:bg-[#D94700]"
+                className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--primary)] text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
               >
                 Publish Policy Version
               </button>

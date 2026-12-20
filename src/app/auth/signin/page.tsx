@@ -2,43 +2,75 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Building2, Check, Copy, Crown, GraduationCap, Landmark, LockKeyhole, Mail, RotateCcw, ShieldCheck, Sparkles, UserRound, Users, UserRoundCheck } from "lucide-react";
-import { AccountioLogo } from "@/components/brand/AccountioLogo";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Crown,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Landmark,
+  LockKeyhole,
+  Mail,
+  RotateCcw,
+  ShieldCheck,
+  UserRoundCheck,
+} from "lucide-react";
+import { AuthSplitShell } from "@/components/auth/AuthSplitShell";
 import { createSupabaseBrowserClient, isSupabaseBrowserConfigured } from "@/lib/supabase/client";
 import type { AppRoleCode } from "@/types/domain";
 
 const roleOptions: Array<{ code: AppRoleCode; label: string; icon: React.ReactNode }> = [
-  { code: "SUPER_ADMIN", label: "Super Admin", icon: <Crown /> },
-  { code: "ADMIN", label: "Admin", icon: <ShieldCheck /> },
-  { code: "ORGANIZATION_COORDINATOR", label: "Organization", icon: <Landmark /> },
-  { code: "TEACHER", label: "Teacher", icon: <UserRoundCheck /> },
-  { code: "STUDENT", label: "Student", icon: <GraduationCap /> },
+  { code: "STUDENT", label: "Student", icon: <GraduationCap className="h-4 w-4" /> },
+  { code: "TEACHER", label: "Teacher", icon: <UserRoundCheck className="h-4 w-4" /> },
+  { code: "ORGANIZATION_COORDINATOR", label: "Organization", icon: <Landmark className="h-4 w-4" /> },
+  { code: "ADMIN", label: "Admin", icon: <ShieldCheck className="h-4 w-4" /> },
+  { code: "SUPER_ADMIN", label: "Super Admin", icon: <Crown className="h-4 w-4" /> },
 ];
 
 export default function SignInPage() {
   const [role, setRole] = useState<AppRoleCode>("TEACHER");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [demoPassword, setDemoPassword] = useState("");
   const [recovery, setRecovery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoEnabled, setDemoEnabled] = useState(false);
-  const [demoAccounts, setDemoAccounts] = useState<Array<{ id: string; fullName: string; email: string; role: string; password: string; note?: string; organizationName?: string }>>([]);
+  const [demoAccounts, setDemoAccounts] = useState<
+    Array<{
+      id: string;
+      fullName: string;
+      email: string;
+      role: string;
+      password: string;
+      note?: string;
+      organizationName?: string;
+    }>
+  >([]);
   const [demoActionMessage, setDemoActionMessage] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/demo/session")
-      .then(async (response) => response.ok ? response.json() : null)
+      .then(async (response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (data?.enabled && data.mockModeActive && Array.isArray(data.accounts)) {
           setDemoAccounts(data.accounts);
           setDemoEnabled(true);
           const sharedPassword = String(data.demoPassword ?? "");
           setDemoPassword(sharedPassword);
-          const firstTeacher = data.accounts.find((account: { role: string }) => account.role === "TEACHER");
-          if (firstTeacher) { setEmail((current) => current || firstTeacher.email); setPassword((current) => current || firstTeacher.password); }
-          else setPassword(sharedPassword);
+          const firstTeacher = data.accounts.find(
+            (account: { role: string }) => account.role === "TEACHER"
+          );
+          if (firstTeacher) {
+            setEmail((current) => current || firstTeacher.email);
+            setPassword((current) => current || firstTeacher.password);
+          } else {
+            setPassword(sharedPassword);
+          }
         }
       })
       .catch(() => setDemoEnabled(false));
@@ -61,37 +93,61 @@ export default function SignInPage() {
         const response = await fetch("/api/v1/demo/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim().toLowerCase(), password, role }),
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            password,
+            role,
+          }),
         });
         const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message ?? "Email, password, or selected role is incorrect.");
+        if (!response.ok || !data.success) {
+          throw new Error(data.message ?? "Email, password, or selected role is incorrect.");
+        }
         window.location.assign(data.redirectTo);
         return;
       }
 
       if (!isSupabaseBrowserConfigured()) {
-        throw new Error("Supabase configuration is incomplete. Add both NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.local, or set ACCOUNTIO_BACKEND_MODE=demo to use local development accounts.");
+        throw new Error(
+          "Supabase configuration is incomplete. Add both NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.local, or set ACCOUNTIO_BACKEND_MODE=demo to use local development accounts."
+        );
       }
+
       const supabase = createSupabaseBrowserClient();
-      const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
       if (authError) throw new Error(authError.message);
+
       let sessionResponse = await fetch("/api/v1/auth/session", { cache: "no-store" });
       for (let attempt = 0; attempt < 2 && !sessionResponse.ok; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
         sessionResponse = await fetch("/api/v1/auth/session", { cache: "no-store" });
       }
       const sessionData = await sessionResponse.json();
-      if (!sessionResponse.ok || !sessionData.user) throw new Error("Your account signed in, but the server could not verify the session. Please try again in a moment.");
+      if (!sessionResponse.ok || !sessionData.user) {
+        throw new Error(
+          "Your account signed in, but the server could not verify the session. Please try again in a moment."
+        );
+      }
       if (sessionData.user.primaryRole !== role) {
         await supabase.auth.signOut({ scope: "local" });
-        throw new Error(`This account uses the ${String(sessionData.user.primaryRole).replaceAll("_", " ")} role. Select that role and sign in again.`);
+        throw new Error(
+          `This account uses the ${String(sessionData.user.primaryRole).replaceAll("_", " ")} role. Select that role and sign in again.`
+        );
       }
       if (sessionData.user.accountStatus !== "ACTIVE") {
         window.location.assign("/auth/status");
         return;
       }
       const destination: Record<AppRoleCode, string> = {
-        SUPER_ADMIN: "/dashboard/super-admin", ADMIN: "/dashboard/admin", ORGANIZATION_COORDINATOR: "/dashboard/organization", TEACHER: "/dashboard/teacher", STUDENT: "/dashboard/student", CUSTOM: "/auth/status",
+        SUPER_ADMIN: "/dashboard/super-admin",
+        ADMIN: "/dashboard/admin",
+        ORGANIZATION_COORDINATOR: "/dashboard/organization",
+        TEACHER: "/dashboard/teacher",
+        STUDENT: "/dashboard/student",
+        CUSTOM: "/auth/status",
       };
       window.location.assign(destination[sessionData.user.primaryRole as AppRoleCode] ?? "/auth/status");
     } catch (cause) {
@@ -119,7 +175,11 @@ export default function SignInPage() {
         body: JSON.stringify({ action: "reset_store" }),
       });
       const data = await response.json();
-      setDemoActionMessage(response.ok ? "Demo data restored to its original sample state." : data.message ?? "Could not reset demo data.");
+      setDemoActionMessage(
+        response.ok
+          ? "Demo data restored to its original sample state."
+          : data.message ?? "Could not reset demo data."
+      );
     } catch {
       setDemoActionMessage("Could not reset demo data.");
     }
@@ -128,85 +188,293 @@ export default function SignInPage() {
   const previewAccounts = demoAccounts.filter((account) => account.role === role);
 
   return (
-    <main className="acc-auth-page min-h-dvh text-[#171B24]">
-      <header className="acc-auth-header">
-        <Link href="/" aria-label="Accountio home"><AccountioLogo subtitle="accountio.ai" /></Link>
-        <Link href="/" className="hidden text-sm font-semibold text-slate-600 hover:text-[#EA5003] sm:block">Back to home</Link>
-      </header>
+    <AuthSplitShell
+      headline="Your next lesson starts here."
+      description="Find your classes, assignments, attendance check-ins, and project feedback in one place."
+    >
+      <div>
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--primary-accessible)]">
+          Sign In to Accountio Agentic LMS
+        </h2>
+        <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+          Welcome back
+        </h1>
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+          Choose your role and sign in to your workspace.
+        </p>
 
-      <div className="mx-auto grid max-w-[1450px] gap-8 px-5 pb-10 pt-5 lg:grid-cols-[0.92fr_1.08fr] lg:gap-12 lg:px-10 lg:pt-7">
-        <section className="relative flex min-h-[740px] flex-col overflow-hidden rounded-[30px] px-1 py-5 sm:px-3 lg:px-2">
-          <div className="relative z-10 max-w-xl">
-            <span className="acc-eyebrow"><Sparkles className="h-4 w-4" /> AI-Powered Learning Management System</span>
-            <h1 className="mt-5 text-5xl font-extrabold leading-[0.98] tracking-[-0.055em] sm:text-6xl">Accountio<br />Agentic <span className="text-[#F05A0A]">LMS</span></h1>
-            <p className="mt-3 text-lg font-bold text-slate-500">accountio.ai</p>
-            <p className="mt-3 max-w-lg text-base leading-7 text-slate-700">A complete, agentic LMS to run learning, assessment, operations, and collaboration across your academic ecosystem.</p>
-            <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
-              {[[<Sparkles key="i" />, "AI-Powered"], [<ShieldCheck key="i" />, "Secure"], [<BookOpen key="i" />, "Scalable"]].map(([icon, label]) => <span key={String(label)} className="acc-feature-pill">{icon}{label}</span>)}
+        <form id="sign-in-form" onSubmit={handleSignIn} className="mt-6 space-y-4">
+          <fieldset>
+            <legend className="mb-2.5 text-xs font-semibold text-[var(--text-primary)]">
+              Sign in as
+            </legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {roleOptions.map((option) => {
+                const selected = role === option.code;
+                return (
+                  <button
+                    key={option.code}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setRole(option.code);
+                      const account = demoAccounts.find((item) => item.role === option.code);
+                      if (account) {
+                        setEmail(account.email);
+                        setPassword(account.password);
+                      }
+                    }}
+                    className={`relative flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all duration-150 ${
+                      selected
+                        ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-accessible)] shadow-[0_0_0_1px_var(--primary)]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span className={selected ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}>
+                      {option.icon}
+                    </span>
+                    <span className="truncate">{option.label}</span>
+                    {selected && (
+                      <span className="ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-white">
+                        <Check className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </fieldset>
 
-          <div className="acc-mini-laptop relative z-10 mt-6 hidden max-w-[560px] lg:block" aria-label="Accountio LMS dashboard preview">
-            <div className="acc-laptop-screen">
-              <aside><b>✚ Accountio</b><span className="active">▦ Dashboard</span><span>▤ Courses</span><span>▣ Assignments</span><span>▧ Quizzes</span><span>◉ Attendance</span><span>▥ Analytics</span><span>♙ Certificates</span></aside>
-              <div className="acc-laptop-content"><div className="flex items-center justify-between"><div><b>Welcome back, Dr. Rizal 👋</b><small>Teaching at Accountio University</small></div><span className="acc-avatar">DR</span></div><div className="acc-mini-stats"><b>142<small>Total students</small></b><b>3<small>Active courses</small></b><b>92%<small>Avg. progress</small></b><b>98%<small>Attendance</small></b></div><div className="acc-mini-chart"><div><b>Learning Progress</b><div className="acc-chart-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><small>W1　 W2　 W3　 W4　 W5　 W6</small></div><div className="acc-mini-quick"><b>Quick Actions</b><span>＋ Add Attendance</span><span>＋ Create Assignment</span><span>＋ Create Quiz</span><span>＋ Issue Certificate</span></div></div></div>
-            </div>
-            <div className="acc-laptop-base" />
-          </div>
-
-          <div className="relative z-10 mt-7 lg:mt-auto">
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Teach. Learn. Manage. Certify.</h2>
-            <span className="my-3 block h-1 w-16 rounded-full bg-[#F05A0A]" />
-            <p className="max-w-xl text-sm leading-6 text-slate-700">A role-based LMS for organizations, teachers, and students — with approval workflows for secure, trusted access.</p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              {[[<Users key="i"/>,"QR Attendance","Fast, secure, contactless attendance with real-time records."],[<BookOpen key="i"/>,"Assignments & Quizzes","Create, distribute, and automatically grade assessments."],[<Sparkles key="i"/>,"Progress Analytics","Track learning progress with clear insights."],[<GraduationCap key="i"/>,"Certificates","Issue verified certificates for courses and programs."]].map(([icon,title,body])=><div className="acc-capability" key={String(title)}><span>{icon}</span><div><b>{title}</b><p>{body}</p></div></div>)}
-            </div>
-          </div>
-          <div className="acc-campus-art" aria-hidden="true" />
-        </section>
-
-        <section className="acc-login-panel">
-          <div className="acc-auth-tabs"><span className="active"><UserRound className="h-4 w-4"/>Sign In</span><Link href="/auth/register"><UserRoundCheck className="h-4 w-4"/>Create Account</Link></div>
-          <h2 className="mt-7 text-2xl font-extrabold tracking-tight">Sign In to Accountio Agentic LMS</h2>
-          <p className="mt-1 text-sm text-slate-600">Access your account based on your role.</p>
-
-          <form id="sign-in-form" onSubmit={handleSignIn}>
-            <fieldset className="mt-5">
-              <legend className="mb-3 text-base font-bold">Choose Your Role</legend>
-              <div className="grid grid-cols-5 gap-2">
-                {roleOptions.map((option) => <button key={option.code} type="button" onClick={() => { setRole(option.code); const account = demoAccounts.find((item) => item.role === option.code); if (account) { setEmail(account.email); setPassword(account.password); } }} className={`acc-role-choice ${role === option.code ? "selected" : ""}`} aria-pressed={role === option.code}><span>{option.icon}</span><b>{option.label}</b>{role === option.code && <i><Check className="h-3 w-3"/></i>}</button>)}
+          {demoEnabled && previewAccounts.length > 0 && (
+            <div className="space-y-2.5 rounded-2xl border border-[var(--primary)]/25 bg-[var(--primary-soft)] p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[var(--primary-accessible)]">
+                  Development Demo Account
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void resetDemoData()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <RotateCcw className="h-3 w-3" /> Reset demo data
+                </button>
               </div>
-            </fieldset>
+              <select
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                value={email}
+                onChange={(event) => {
+                  const selected = previewAccounts.find(
+                    (account) => account.email === event.target.value
+                  );
+                  setEmail(event.target.value);
+                  if (selected) setPassword(selected.password);
+                }}
+                aria-label="Choose a demo account"
+              >
+                {previewAccounts.map((account) => (
+                  <option key={account.id} value={account.email}>
+                    {account.fullName} · {account.email}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                {previewAccounts.find((account) => account.email === email)?.note ??
+                  previewAccounts.find((account) => account.email === email)?.organizationName}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 font-semibold text-[var(--text-primary)] hover:border-[var(--primary)]"
+                  onClick={() => void copyDemoValue(email, "Email")}
+                >
+                  <Copy className="h-3 w-3" /> Copy email
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 font-semibold text-[var(--text-primary)] hover:border-[var(--primary)]"
+                  onClick={() => void copyDemoValue(password, "Password")}
+                >
+                  <Copy className="h-3 w-3" /> Copy password
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-3 py-1.5 font-semibold text-white hover:bg-[var(--primary-hover)]"
+                  onClick={() =>
+                    (document.getElementById("sign-in-form") as HTMLFormElement | null)?.requestSubmit()
+                  }
+                >
+                  Quick sign in <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+              {demoActionMessage && (
+                <p role="status" className="font-semibold text-[var(--success)]">
+                  {demoActionMessage}
+                </p>
+              )}
+            </div>
+          )}
 
-            {demoEnabled && previewAccounts.length > 0 && <div className="mt-3 space-y-2 rounded-xl border border-orange-100 bg-orange-50/50 p-3 text-xs text-slate-600"><div className="flex flex-wrap items-center gap-2"><span>Development demo account:</span><select className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5" value={email} onChange={(event) => { const selected = previewAccounts.find((account) => account.email === event.target.value); setEmail(event.target.value); if (selected) setPassword(selected.password); }} aria-label="Choose a demo account">{previewAccounts.map((account) => <option key={account.id} value={account.email}>{account.fullName} · {account.email}</option>)}</select></div><p className="font-medium text-slate-700">{previewAccounts.find((account) => account.email === email)?.note ?? previewAccounts.find((account) => account.email === email)?.organizationName}</p><div className="flex flex-wrap gap-2"><button type="button" className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 font-semibold text-[#B9470C]" onClick={() => void copyDemoValue(email, "Email")}><Copy className="h-3 w-3"/>Copy email</button><button type="button" className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 font-semibold text-[#B9470C]" onClick={() => void copyDemoValue(password, "Password")}><Copy className="h-3 w-3"/>Copy password</button><button type="button" className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 font-semibold text-[#B9470C]" onClick={() => (document.getElementById("sign-in-form") as HTMLFormElement | null)?.requestSubmit()}>Quick sign in <ArrowRight className="h-3 w-3"/></button><button type="button" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-600" onClick={() => void resetDemoData()}><RotateCcw className="h-3 w-3"/>Reset demo data</button></div>{demoActionMessage && <p role="status" className="font-semibold text-emerald-700">{demoActionMessage}</p>}</div>}
+          <div>
+            <label
+              htmlFor="email"
+              className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Email
+            </label>
+            <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition focus-within:border-[var(--primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
+              <Mail className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              <input
+                id="email"
+                autoComplete="username"
+                type="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                className="w-full min-w-0 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+            </div>
+          </div>
 
-            <label className="acc-auth-label mt-5" htmlFor="email">Email</label>
-            <div className="acc-auth-input"><Mail/><input id="email" autoComplete="username" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your email address"/></div>
-            <div className="mt-3 flex items-center justify-between"><label className="acc-auth-label" htmlFor="password">Password</label><span className="text-xs font-semibold text-[#EA5003]">{demoEnabled ? "Development demo" : "Verified account"}</span></div>
-            <div className="acc-auth-input"><LockKeyhole/><input id="password" autoComplete={demoEnabled ? "off" : "current-password"} readOnly={demoEnabled} type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password"/></div>
-            {demoEnabled && <p className="mt-2 text-xs text-slate-500">Development demo password for this account: <code className="font-semibold text-slate-700">{password || demoPassword}</code></p>}
-            {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</p>}
-            {!demoEnabled && <div className="mt-2 text-right text-sm">
-            <button type="button" disabled={loading} className="font-semibold text-orange-700" onClick={async () => {
-              if (!email.trim()) { setError("Enter your email address first."); return; }
-              setLoading(true); setError(null);
-              try {
-                const { error } = await createSupabaseBrowserClient().auth.resetPasswordForEmail(email.trim(), {
-                  redirectTo: new URL("/auth/set-password", window.location.origin).toString(),
-                });
-                setRecovery(error ? "Could not request a reset. Try again later." : "If the account exists, check your email for the reset link.");
-              } catch { setError("Password recovery is unavailable."); } finally { setLoading(false); }
-            }}>Forgot password?</button>
-            {recovery && <p role="status">{recovery}</p>}
-          </div>}
-          <button className="acc-auth-submit mt-5" disabled={loading}>{loading ? "Signing in…" : <>Sign In <ArrowRight className="h-5 w-5"/></>}</button>
-          </form>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label
+                htmlFor="password"
+                className="text-xs font-semibold text-[var(--text-primary)]"
+              >
+                Password
+              </label>
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                {demoEnabled ? "Development demo" : "Verified account"}
+              </span>
+            </div>
+            <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition focus-within:border-[var(--primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
+              <LockKeyhole className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              <input
+                id="password"
+                autoComplete={demoEnabled ? "off" : "current-password"}
+                readOnly={demoEnabled}
+                type={showPassword ? "text" : "password"}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter your password"
+                className="w-full min-w-0 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="rounded-md p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {demoEnabled && (
+              <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                Demo password:{" "}
+                <code className="font-mono font-semibold text-[var(--text-primary)]">
+                  {password || demoPassword}
+                </code>
+              </p>
+            )}
+          </div>
 
-          <div className="acc-approval-note mt-5"><ShieldCheck/><div><b>Account Approval Required</b><p>New accounts and role requests may need verification and review before access is granted.</p></div></div>
-          <div className="acc-auth-info mt-4"><h3><span>ⓘ</span> How Accountio Authentication Works</h3><div><span><Users/></span><p><b>Login for All Roles</b><small>Sign in as Super Admin, Admin, Organization, Teacher, or Student using your assigned account.</small></p></div><div><span><UserRoundCheck/></span><p><b>Signup for Teacher and Student</b><small>Teachers and students can request access. Organization accounts follow institutional onboarding.</small></p></div><div><span><Building2/></span><p><b>Organization Accounts</b><small>Organization access is provisioned through an approved institutional onboarding process.</small></p></div><div><span><Crown/></span><p><b>Admin Accounts</b><small>Super Admin and Admin accounts are internal roles available through sign in only.</small></p></div></div>
-        </section>
+          <div className="flex items-center justify-between text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.target.checked)}
+                className="h-4 w-4 rounded accent-[var(--primary)]"
+              />
+              Remember me
+            </label>
+
+            {!demoEnabled && (
+              <button
+                type="button"
+                disabled={loading}
+                className="font-semibold text-[var(--primary-accessible)] hover:underline"
+                onClick={async () => {
+                  if (!email.trim()) {
+                    setError("Enter your email address first.");
+                    return;
+                  }
+                  setLoading(true);
+                  setError(null);
+                  try {
+                    const { error: resetError } =
+                      await createSupabaseBrowserClient().auth.resetPasswordForEmail(email.trim(), {
+                        redirectTo: new URL("/auth/set-password", window.location.origin).toString(),
+                      });
+                    setRecovery(
+                      resetError
+                        ? "Could not request a reset. Try again later."
+                        : "If the account exists, check your email for the reset link."
+                    );
+                  } catch {
+                    setError("Password recovery is unavailable.");
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+              >
+                Forgot password?
+              </button>
+            )}
+          </div>
+
+          {recovery && (
+            <p
+              role="status"
+              className="rounded-xl border border-[var(--success)]/25 bg-[var(--success-bg)] px-3.5 py-2.5 text-xs text-[var(--success)]"
+            >
+              {recovery}
+            </p>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl border border-[var(--danger)]/25 bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
+            >
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] text-sm font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)] active:scale-[0.99] disabled:opacity-60"
+          >
+            {loading ? (
+              "Signing in…"
+            ) : (
+              <>
+                Sign in <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </button>
+        </form>
+
+        <p className="mt-5 text-center text-xs text-[var(--text-secondary)]">
+          New to Accountio?{" "}
+          <Link
+            href="/auth/register"
+            className="font-semibold text-[var(--primary-accessible)] hover:underline"
+          >
+            Create account
+          </Link>
+        </p>
+
+        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-3.5 text-xs text-[var(--text-secondary)]">
+          <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          <p className="leading-relaxed">
+            Coordinators and administrators join by invitation. Open the secure link in your email to set up your account.
+          </p>
+        </div>
       </div>
-      <div className="mx-auto mb-6 grid max-w-[1350px] grid-cols-2 gap-2 px-5 sm:grid-cols-4"><div className="acc-proof"><Users/><b>5</b><span>Role workspaces</span></div><div className="acc-proof"><Landmark/><b>Multi-org</b><span>Institution isolation</span></div><div className="acc-proof"><BookOpen/><b>Sequential</b><span>Learning paths</span></div><div className="acc-proof"><ShieldCheck/><b>Policy-led</b><span>Access control</span></div></div>
-    </main>
+    </AuthSplitShell>
   );
 }

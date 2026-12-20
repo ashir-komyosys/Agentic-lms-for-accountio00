@@ -5,17 +5,30 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
+  BookOpen,
+  Building2,
+  CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
+  Home,
+  LayoutGrid,
   LogOut,
   Menu,
   Moon,
+  QrCode,
   Search,
+  Settings,
+  Sliders,
+  Sparkles,
   Sun,
+  Users,
   X,
 } from "lucide-react";
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
 import { useTheme } from "@/components/providers/ThemeProvider";
+import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { AppRoleCode } from "@/types/domain";
 
@@ -45,10 +58,18 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-type ShellNotification = { id: string; title: string; body: string; category: string; createdAt: string; isRead: boolean; actionUrl: string | null };
+type ShellNotification = {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+  createdAt: string;
+  isRead: boolean;
+  actionUrl: string | null;
+};
 
 export function AppShell(props: AppShellProps) {
-  return <WorkspaceShell key={props.userEmail + ":" + props.roleCode} {...props}/>;
+  return <WorkspaceShell key={props.userEmail + ":" + props.roleCode} {...props} />;
 }
 
 function WorkspaceShell({
@@ -68,7 +89,9 @@ function WorkspaceShell({
   const { resolvedTheme, setTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [effectivePermissions, setEffectivePermissions] = useState<Set<string> | null>(null);
   const [permissionCheckComplete, setPermissionCheckComplete] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -77,7 +100,15 @@ function WorkspaceShell({
   const [notificationsError, setNotificationsError] = useState("");
   const [notificationsReady, setNotificationsReady] = useState(false);
   const [notificationsUpdating, setNotificationsUpdating] = useState(false);
-  const notificationsHref = `/dashboard/${roleCode === "ORGANIZATION_COORDINATOR" ? "organization" : roleCode.toLowerCase().replace("_", "-")}/notifications`;
+  const [signoutError, setSignoutError] = useState("");
+
+  const roleSlug =
+    roleCode === "ORGANIZATION_COORDINATOR"
+      ? "organization"
+      : roleCode.toLowerCase().replace("_", "-");
+  const notificationsHref = `/dashboard/${roleSlug}/notifications`;
+  const settingsHref = `/dashboard/${roleSlug}/settings`;
+
   const refreshNotifications = useCallback(async () => {
     try {
       const response = await fetch("/api/v1/notifications", { cache: "no-store" });
@@ -86,10 +117,16 @@ function WorkspaceShell({
       setNotifications(data.notifications as ShellNotification[]);
       setUnreadNotifications(data.unreadCount as number);
       setNotificationsError("");
-    } catch { setNotificationsError("Notifications could not be loaded."); }
-    finally { setNotificationsReady(true); }
+    } catch {
+      setNotificationsError("Notifications could not be loaded.");
+    } finally {
+      setNotificationsReady(true);
+    }
   }, []);
-  const updateNotificationReadState = async (payload: { action: "read_all" } | { action: "read"; id: string }) => {
+
+  const updateNotificationReadState = async (
+    payload: { action: "read_all" } | { action: "read"; id: string }
+  ) => {
     setNotificationsUpdating(true);
     setNotificationsError("");
     try {
@@ -107,23 +144,52 @@ function WorkspaceShell({
       setNotificationsUpdating(false);
     }
   };
-  useEffect(() => { void refreshNotifications(); }, [refreshNotifications]);
+
+  useEffect(() => {
+    void refreshNotifications();
+  }, [refreshNotifications]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetch("/api/v1/settings", { cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
+      .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!active || !data?.settings) return;
-        if (["light", "dark", "system"].includes(data.settings.theme)) setTheme(data.settings.theme);
+        if (["light", "dark", "system"].includes(data.settings.theme)) {
+          setTheme(data.settings.theme);
+        }
         setCollapsed(Boolean(data.settings.sidebarCollapsed));
-        document.documentElement.classList.toggle("reduce-motion", Boolean(data.settings.reducedMotion));
+        document.documentElement.classList.toggle(
+          "reduce-motion",
+          Boolean(data.settings.reducedMotion)
+        );
       })
       .catch(() => undefined);
+
     const applyUpdatedSettings = (event: Event) => {
-      const settings = (event as CustomEvent<{ theme?: "light" | "dark" | "system"; sidebarCollapsed?: boolean; reducedMotion?: boolean }>).detail;
+      const settings = (
+        event as CustomEvent<{
+          theme?: "light" | "dark" | "system";
+          sidebarCollapsed?: boolean;
+          reducedMotion?: boolean;
+        }>
+      ).detail;
       if (settings?.theme) setTheme(settings.theme);
       if (settings?.sidebarCollapsed !== undefined) setCollapsed(settings.sidebarCollapsed);
-      if (settings?.reducedMotion !== undefined) document.documentElement.classList.toggle("reduce-motion", settings.reducedMotion);
+      if (settings?.reducedMotion !== undefined) {
+        document.documentElement.classList.toggle("reduce-motion", settings.reducedMotion);
+      }
     };
     window.addEventListener("accountio:user-settings-updated", applyUpdatedSettings);
     return () => {
@@ -131,196 +197,76 @@ function WorkspaceShell({
       window.removeEventListener("accountio:user-settings-updated", applyUpdatedSettings);
     };
   }, [setTheme]);
+
   useEffect(() => {
     let active = true;
     fetch("/api/v1/auth/session", { cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
+      .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!active) return;
-        setEffectivePermissions(new Set(Array.isArray(data?.effectivePermissions) ? data.effectivePermissions : []));
+        setEffectivePermissions(
+          new Set(Array.isArray(data?.effectivePermissions) ? data.effectivePermissions : [])
+        );
       })
-      .catch(() => { if (active) setEffectivePermissions(new Set()); })
-      .finally(() => { if (active) setPermissionCheckComplete(true); });
-    return () => { active = false; };
+      .catch(() => {
+        if (active) setEffectivePermissions(new Set());
+      })
+      .finally(() => {
+        if (active) setPermissionCheckComplete(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
-  const visibleNavGroups = useMemo(() => navGroups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => !item.permissionKey || !permissionCheckComplete || effectivePermissions?.has(item.permissionKey) === true),
-    }))
-    .filter((group) => group.items.length > 0), [navGroups, effectivePermissions, permissionCheckComplete]);
+
+  const visibleNavGroups = useMemo(
+    () =>
+      navGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) =>
+              !item.permissionKey ||
+              !permissionCheckComplete ||
+              effectivePermissions?.has(item.permissionKey) === true
+          ),
+        }))
+        .filter((group) => group.items.length > 0),
+    [navGroups, effectivePermissions, permissionCheckComplete]
+  );
+
+  const visibleItems = useMemo(
+    () => visibleNavGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.title }))),
+    [visibleNavGroups]
+  );
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return visibleItems.slice(0, 8);
+    return visibleItems.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.group.toLowerCase().includes(q) ||
+        item.href.toLowerCase().includes(q)
+    );
+  }, [searchQuery, visibleItems]);
+
   useEffect(() => {
     if (!permissionCheckComplete) return;
-    const activeItem = navGroups.flatMap((group) => group.items).find((item) => !item.href.includes("#") && item.href === pathname && item.permissionKey);
+    const activeItem = navGroups
+      .flatMap((group) => group.items)
+      .find((item) => !item.href.includes("#") && item.href === pathname && item.permissionKey);
     if (!activeItem || effectivePermissions?.has(activeItem.permissionKey!) === true) return;
     const workspaceHome: Record<AppRoleCode, string> = {
-      SUPER_ADMIN: "/dashboard/super-admin", ADMIN: "/dashboard/admin",
-      ORGANIZATION_COORDINATOR: "/dashboard/organization", TEACHER: "/dashboard/teacher",
-      STUDENT: "/dashboard/student", CUSTOM: "/auth/signin",
+      SUPER_ADMIN: "/dashboard/super-admin",
+      ADMIN: "/dashboard/admin",
+      ORGANIZATION_COORDINATOR: "/dashboard/organization",
+      TEACHER: "/dashboard/teacher",
+      STUDENT: "/dashboard/student",
+      CUSTOM: "/auth/signin",
     };
     router.replace(workspaceHome[roleCode]);
   }, [permissionCheckComplete, effectivePermissions, navGroups, pathname, roleCode, router]);
-  // Keep all role workspaces on the same light Accountio shell, as in the
-  // current approved dashboard references. Role differences belong in the
-  // navigation and page content, not in a different color system.
-  const darkSidebar = false;
-  const sidebarText = darkSidebar ? "text-zinc-100" : "text-slate-800";
-  const sidebarBorder = darkSidebar ? "border-zinc-800" : "border-slate-200";
-  const sidebarMuted = darkSidebar ? "text-zinc-400" : "text-slate-500";
-  const sidebarHover = darkSidebar ? "hover:bg-zinc-800 hover:text-white" : "hover:bg-orange-50 hover:text-[#EA5003]";
-
-  const renderSidebarContent = (isMobile: boolean) => (
-    <div className={`flex h-full flex-col ${darkSidebar ? "bg-[#171717]" : "bg-white"} ${sidebarText}`}>
-      {/* Fixed Brand Header */}
-      <div className={`flex h-16 shrink-0 items-center justify-between border-b px-4 ${sidebarBorder}`}>
-        <Link href="/" className="focus:outline-none">
-          <AccountioLogo
-            variant={darkSidebar ? "dark-bg" : "light-bg"}
-            compact={!isMobile && collapsed}
-            subtitle={!isMobile && collapsed ? "" : "Agentic LMS"}
-          />
-        </Link>
-        {isMobile ? (
-          <button
-            type="button"
-            onClick={() => setMobileOpen(false)}
-            className={`rounded-lg p-1.5 ${sidebarMuted} ${sidebarHover}`}
-            aria-label="Close navigation drawer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            className={`rounded-lg p-1.5 ${sidebarMuted} ${sidebarHover}`}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </button>
-        )}
-      </div>
-
-      {/* Role / Workspace Context Pill */}
-      {(!collapsed || isMobile) && (
-        <div className={`shrink-0 border-b px-4 py-3 ${sidebarBorder}`}>
-          <div className={`rounded-lg px-3 py-2 text-xs font-semibold ${darkSidebar ? "bg-[#EA5003] text-white" : "bg-orange-50 text-[#B9470C]"}`}>
-            <div className="truncate">{roleLabel}</div>
-            {organizationName && (
-              <div className={`mt-0.5 truncate text-[11px] font-normal ${darkSidebar ? "text-orange-100" : "text-orange-700"}`}>
-                {organizationName}
-              </div>
-            )}
-          </div>
-          {availableWorkspaces.length > 1 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {availableWorkspaces.map((ws) => (
-                <Link
-                  key={ws.href}
-                  href={ws.href}
-                  className={cn(
-                    "rounded px-2 py-0.5 text-[11px] transition-colors",
-                    pathname.startsWith(ws.href)
-                      ? darkSidebar ? "bg-zinc-700 text-white" : "bg-orange-100 text-[#B9470C]"
-                      : darkSidebar ? "bg-zinc-800/80 text-zinc-400 hover:text-white" : "bg-slate-100 text-slate-500 hover:text-slate-900"
-                  )}
-                >
-                  {ws.label}
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Independently Scrollable Navigation */}
-      <nav
-        aria-label="Primary Workspace Navigation"
-        className="acc-scroll flex-1 overflow-y-auto px-3 py-4 space-y-5"
-      >
-        {visibleNavGroups.map((group) => (
-          <div key={group.title}>
-            {(!collapsed || isMobile) && (
-              <p className={`mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider ${sidebarMuted}`}>
-                {group.title}
-              </p>
-            )}
-            <ul className="space-y-1">
-              {group.items.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href.split("/").length > 3 && pathname.startsWith(item.href));
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={() => isMobile && setMobileOpen(false)}
-                      title={collapsed && !isMobile ? item.label : undefined}
-                      className={cn(
-                        "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-                        isActive
-                          ? "bg-[#EA5003] text-white"
-                          : `${darkSidebar ? "text-zinc-300" : "text-slate-600"} ${sidebarHover}`
-                      )}
-                    >
-                      <span className="shrink-0">{item.icon}</span>
-                      {(!collapsed || isMobile) && (
-                        <>
-                          <span className="flex-1 truncate">{item.label}</span>
-                          {item.badge !== undefined && (
-                            <span
-                              className={cn(
-                                "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                                isActive
-                                  ? "bg-white/20 text-white"
-                                  : darkSidebar ? "bg-zinc-800 text-zinc-300" : "bg-slate-100 text-slate-600"
-                              )}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
-      {/* Fixed Bottom Profile & Sign Out */}
-      <div className={`shrink-0 border-t p-3 ${sidebarBorder}`}>
-        <div className={`flex items-center gap-2.5 rounded-lg p-2 ${darkSidebar ? "bg-zinc-900/90" : "bg-slate-50"}`}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EA5003] text-xs font-bold text-white">
-            {userName.slice(0, 2).toUpperCase()}
-          </div>
-          {(!collapsed || isMobile) && (
-            <div className="min-w-0 flex-1">
-              <p className={`truncate text-xs font-semibold ${darkSidebar ? "text-white" : "text-slate-900"}`}>{userName}</p>
-              <p className={`truncate text-[11px] ${sidebarMuted}`}>{userEmail}</p>
-            </div>
-          )}
-          {(!collapsed || isMobile) && (
-            <button
-              type="button"
-              onClick={async () => {
-                const response = await fetch("/api/v1/auth/signout", { method: "POST" }).catch(() => null);
-                if (response?.ok) window.location.replace("/auth/signin");
-                else window.alert("Could not sign out. Please try again.");
-              }}
-              title="Sign out"
-              className={`rounded-md p-1.5 ${sidebarMuted} ${sidebarHover}`}
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
 
   const toggleSidebar = () => {
     const next = !collapsed;
@@ -332,13 +278,248 @@ function WorkspaceShell({
     }).catch(() => undefined);
   };
 
+  const handleSignOut = async () => {
+    setSignoutError("");
+    const response = await fetch("/api/v1/auth/signout", { method: "POST" }).catch(() => null);
+    if (response?.ok) {
+      window.location.replace("/auth/signin");
+    } else {
+      setSignoutError("Could not sign out. Please try again.");
+    }
+  };
+
+  const mobileTabs = useMemo(() => {
+    const allowedHrefs = new Set(visibleItems.map((item) => item.href));
+    const candidates: Record<AppRoleCode, Array<{ label: string; href: string; icon: React.ReactNode }>> = {
+      SUPER_ADMIN: [
+        { label: "Home", href: "/dashboard/super-admin", icon: <Home className="h-4 w-4" /> },
+        { label: "Organizations", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-4 w-4" /> },
+        { label: "Policies", href: "/dashboard/super-admin/policies", icon: <Sliders className="h-4 w-4" /> },
+      ],
+      ADMIN: [
+        { label: "Home", href: "/dashboard/admin", icon: <Home className="h-4 w-4" /> },
+        { label: "Approvals", href: "/dashboard/admin/action-center", icon: <CheckSquare className="h-4 w-4" /> },
+        { label: "Courses", href: "/dashboard/admin#courses", icon: <BookOpen className="h-4 w-4" /> },
+      ],
+      ORGANIZATION_COORDINATOR: [
+        { label: "Home", href: "/dashboard/organization", icon: <Home className="h-4 w-4" /> },
+        { label: "Students", href: "/dashboard/organization#students", icon: <Users className="h-4 w-4" /> },
+        { label: "Attendance", href: "/dashboard/organization/attendance", icon: <QrCode className="h-4 w-4" /> },
+      ],
+      TEACHER: [
+        { label: "Home", href: "/dashboard/teacher", icon: <Home className="h-4 w-4" /> },
+        { label: "Attendance", href: "/dashboard/teacher/attendance", icon: <QrCode className="h-4 w-4" /> },
+        { label: "Grading", href: "/dashboard/teacher/assignments", icon: <ClipboardList className="h-4 w-4" /> },
+      ],
+      STUDENT: [
+        { label: "Home", href: "/dashboard/student", icon: <Home className="h-4 w-4" /> },
+        { label: "Roadmap", href: "/dashboard/student/learning-path", icon: <BookOpen className="h-4 w-4" /> },
+        { label: "Attendance", href: "/dashboard/student/attendance", icon: <QrCode className="h-4 w-4" /> },
+        { label: "Work", href: "/dashboard/student/assignments", icon: <ClipboardList className="h-4 w-4" /> },
+      ],
+      CUSTOM: [{ label: "Home", href: "/dashboard", icon: <Home className="h-4 w-4" /> }],
+    };
+
+    return candidates[roleCode].filter((tab) =>
+      allowedHrefs.has(tab.href) || tab.label === "Home"
+    );
+  }, [roleCode, visibleItems]);
+
+  const renderSidebarContent = (isMobile: boolean) => (
+    <div className="flex h-full flex-col bg-[var(--surface)] text-[var(--text-primary)]">
+      {/* Brand Header */}
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
+        <Link href="/" className="focus:outline-none">
+          <AccountioLogo
+            variant="auto"
+            compact={!isMobile && collapsed}
+            subtitle={!isMobile && collapsed ? "" : "Agentic LMS"}
+          />
+        </Link>
+        {isMobile ? (
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
+            aria-label="Close navigation drawer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          </button>
+        )}
+      </div>
+
+      {/* Role / Workspace Context */}
+      {(!collapsed || isMobile) && (
+        <div className="shrink-0 border-b border-[var(--border)] px-3.5 py-3">
+          <div className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary-soft)] px-3 py-2 text-xs">
+            <div className="truncate font-bold text-[var(--primary-accessible)]">{roleLabel}</div>
+            {organizationName && (
+              <div className="mt-0.5 truncate text-[11px] font-medium text-[var(--text-secondary)]">
+                {organizationName}
+              </div>
+            )}
+          </div>
+          {availableWorkspaces.length > 1 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {availableWorkspaces.map((ws) => (
+                <Link
+                  key={ws.href}
+                  href={ws.href}
+                  className={cn(
+                    "rounded-lg px-2 py-0.5 text-[11px] font-medium transition-colors",
+                    pathname.startsWith(ws.href)
+                      ? "bg-[var(--primary-subtle)] text-[var(--primary-accessible)]"
+                      : "bg-[var(--surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  )}
+                >
+                  {ws.label}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Scrollable Navigation */}
+      <nav
+        aria-label="Primary Workspace Navigation"
+        className="acc-scroll flex-1 space-y-4 overflow-y-auto px-3 py-4"
+      >
+        {visibleNavGroups.map((group) => {
+          const isGroupCollapsed = Boolean(collapsedGroups[group.title]) && !collapsed && !isMobile;
+          return (
+            <div key={group.title}>
+              {(!collapsed || isMobile) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedGroups((current) => ({
+                      ...current,
+                      [group.title]: !current[group.title],
+                    }))
+                  }
+                  className="mb-1.5 flex w-full items-center justify-between px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <span>{group.title}</span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3 w-3 transition-transform duration-150",
+                      isGroupCollapsed && "-rotate-90"
+                    )}
+                  />
+                </button>
+              )}
+              {!isGroupCollapsed && (
+                <ul className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const isActive =
+                      pathname === item.href ||
+                      (item.href.split("/").length > 3 && pathname.startsWith(item.href));
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => isMobile && setMobileOpen(false)}
+                          title={collapsed && !isMobile ? item.label : undefined}
+                          className={cn(
+                            "group flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150",
+                            isActive
+                              ? "bg-[var(--primary-subtle)] font-semibold text-[var(--primary-accessible)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "shrink-0 transition-colors",
+                              isActive
+                                ? "text-[var(--primary)]"
+                                : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+                            )}
+                          >
+                            {item.icon}
+                          </span>
+                          {(!collapsed || isMobile) && (
+                            <>
+                              <span className="flex-1 truncate">{item.label}</span>
+                              {item.badge !== undefined && (
+                                <span
+                                  className={cn(
+                                    "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                                    isActive
+                                      ? "bg-[var(--primary)] text-white"
+                                      : "bg-[var(--surface-muted)] text-[var(--text-secondary)]"
+                                  )}
+                                >
+                                  {item.badge}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Profile & Sign Out */}
+      <div className="shrink-0 border-t border-[var(--border)] p-3">
+        {signoutError && (
+          <p role="alert" className="mb-2 rounded-lg bg-[var(--danger-bg)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
+            {signoutError}
+          </p>
+        )}
+        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] p-2">
+          <Link
+            href={settingsHref}
+            title="Profile & Settings"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-xs font-bold text-white"
+          >
+            {userName.slice(0, 2).toUpperCase()}
+          </Link>
+          {(!collapsed || isMobile) && (
+            <Link href={settingsHref} className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{userName}</p>
+              <p className="truncate text-[11px] text-[var(--text-muted)]">{userEmail}</p>
+            </Link>
+          )}
+          {(!collapsed || isMobile) && (
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              title="Sign out"
+              aria-label="Sign out"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--danger)]"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex min-h-dvh w-full bg-[var(--acc-bg)] text-[var(--acc-text-primary)]">
-      {/* Desktop Sticky 100dvh Sidebar */}
+    <div className="flex min-h-dvh w-full bg-[var(--background)] text-[var(--text-primary)]">
+      {/* Desktop Sticky Sidebar */}
       <aside
         className={cn(
-          `hidden lg:block sticky top-0 h-dvh shrink-0 transition-[width] duration-200 border-r ${sidebarBorder}`,
-          collapsed ? "w-[72px]" : "w-64"
+          "hidden lg:block sticky top-0 h-dvh shrink-0 border-r border-[var(--border)] transition-[width] duration-200 ease-[var(--ease-accountio)]",
+          collapsed ? "w-[74px]" : "w-[260px]"
         )}
       >
         {renderSidebarContent(false)}
@@ -348,42 +529,42 @@ function WorkspaceShell({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-dvh w-72 max-w-[85vw]">
+          <aside className="relative z-10 h-dvh w-72 max-w-[85vw] shadow-[var(--shadow-float)] acc-animate-slide-left">
             {renderSidebarContent(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--acc-border)] bg-[var(--acc-surface)]/95 px-4 backdrop-blur-xs lg:px-6">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur-md lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg p-2 text-[var(--acc-text-secondary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] lg:hidden"
               aria-label="Open navigation menu"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm truncate">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs sm:text-sm">
               {breadcrumbs.map((crumb, idx) => (
                 <React.Fragment key={crumb.label}>
-                  {idx > 0 && <span className="text-[var(--acc-text-secondary)]">/</span>}
+                  {idx > 0 && <span className="text-[var(--text-muted)]">/</span>}
                   {crumb.href ? (
                     <Link
                       href={crumb.href}
-                      className="text-[var(--acc-text-secondary)] hover:text-[#EA5003] truncate"
+                      className="truncate text-[var(--text-secondary)] transition-colors hover:text-[var(--primary-accessible)]"
                     >
                       {crumb.label}
                     </Link>
                   ) : (
-                    <span className="font-semibold text-[var(--acc-text-primary)] truncate">
+                    <span className="truncate font-semibold text-[var(--text-primary)]">
                       {crumb.label}
                     </span>
                   )}
@@ -393,25 +574,44 @@ function WorkspaceShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden md:flex items-center gap-2 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-bg)] px-3 py-1.5">
-              <Search className="h-4 w-4 text-[var(--acc-text-secondary)]" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search courses, users, policies..."
-                className="w-48 bg-transparent text-xs text-[var(--acc-text-primary)] placeholder:text-[var(--acc-text-secondary)] focus:outline-none"
-                aria-label="Workspace search"
-              />
-              <kbd className="rounded border border-[var(--acc-border)] px-1.5 py-0.5 text-[10px] text-[var(--acc-text-secondary)]">
+            {/* Global Command Search Trigger */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="hidden h-9 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] md:inline-flex"
+              aria-label="Open workspace search"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Search tools & pages…</span>
+              <kbd className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                 ⌘K
               </kbd>
-            </div>
+            </button>
 
             <button
               type="button"
+              onClick={() => setSearchOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] md:hidden"
+              aria-label="Search workspace"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
+            {/* Ask AI Quick Trigger */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("accountio:open-ai-assistant"))}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--primary)]/25 bg-[var(--primary-soft)] px-3 text-xs font-semibold text-[var(--primary-accessible)] transition hover:bg-[var(--primary-subtle)]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Ask AI</span>
+            </button>
+
+            {/* Theme Toggle */}
+            <button
+              type="button"
               onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              className="rounded-lg border border-[var(--acc-border)] p-2 text-[var(--acc-text-secondary)] hover:text-[var(--acc-text-primary)]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
               aria-label="Toggle color theme"
               title="Toggle light/dark theme"
             >
@@ -422,40 +622,151 @@ function WorkspaceShell({
               )}
             </button>
 
+            {/* Notifications Menu */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => { const opening = !notificationsOpen; setNotificationsOpen(opening); if (opening) void refreshNotifications(); }}
+                onClick={() => {
+                  const opening = !notificationsOpen;
+                  setNotificationsOpen(opening);
+                  if (opening) void refreshNotifications();
+                }}
                 disabled={!notificationsReady}
-                className="relative rounded-lg border border-[var(--acc-border)] p-2 text-[var(--acc-text-secondary)] hover:text-[var(--acc-text-primary)]"
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
                 aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`}
                 aria-expanded={notificationsOpen}
                 aria-busy={!notificationsReady}
                 aria-controls="notification-menu"
               >
                 <Bell className="h-4 w-4" />
-                {unreadNotifications > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[#EA5003] px-1 text-center text-[9px] font-bold leading-4 text-white">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}
+                {unreadNotifications > 0 && (
+                  <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[var(--primary)] px-1 text-center text-[9px] font-bold leading-4 text-white tabular-nums">
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
               </button>
-              {notificationsOpen && <div id="notification-menu" className="absolute right-0 top-11 z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl">
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div><b className="text-sm">Notifications</b><p className="text-[11px] text-slate-500">{unreadNotifications} unread</p></div><button type="button" disabled={!unreadNotifications || notificationsUpdating} onClick={async () => { if (!await updateNotificationReadState({ action: "read_all" })) return; setNotifications((items) => items.map((item) => ({ ...item, isRead: true }))); setUnreadNotifications(0); }} className="text-xs font-semibold text-[#B9470C] disabled:opacity-40">Mark all read</button></div>
-                {notificationsError && <p role="status" className="px-4 py-3 text-xs text-rose-700">{notificationsError}</p>}
-                <div className="max-h-80 overflow-y-auto">{notifications.slice(0, 6).map((item) => <button type="button" disabled={notificationsUpdating} key={item.id} onClick={async () => { if (!item.isRead) { if (!await updateNotificationReadState({ action: "read", id: item.id })) return; setNotifications((items) => items.map((current) => current.id === item.id ? { ...current, isRead: true } : current)); setUnreadNotifications((count) => Math.max(0, count - 1)); } setNotificationsOpen(false); window.location.assign(item.actionUrl && /^\/[^/\\]/.test(item.actionUrl) ? item.actionUrl : notificationsHref); }} className={`block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-orange-50 disabled:cursor-wait ${item.isRead ? "bg-white" : "bg-orange-50/40"}`}><span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.isRead ? "bg-slate-200" : "bg-[#EA5003]"}`}/><span className="min-w-0"><b className="block truncate text-xs">{item.title}</b><span className="mt-0.5 block line-clamp-2 text-[11px] text-slate-500">{item.body}</span></span></span></button>)}{!notifications.length && !notificationsError && <p className="px-4 py-8 text-center text-xs text-slate-500">You’re all caught up.</p>}</div>
-                <Link href={notificationsHref} onClick={() => setNotificationsOpen(false)} className="block px-4 py-3 text-center text-xs font-bold text-[#B9470C] hover:bg-orange-50">View notification center</Link>
-              </div>}
+
+              {notificationsOpen && (
+                <div
+                  id="notification-menu"
+                  className="absolute right-0 top-11 z-50 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)] acc-animate-scale-in"
+                >
+                  <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+                    <div>
+                      <b className="text-sm">Notifications</b>
+                      <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                        {unreadNotifications} unread
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!unreadNotifications || notificationsUpdating}
+                      onClick={async () => {
+                        if (!(await updateNotificationReadState({ action: "read_all" }))) return;
+                        setNotifications((items) =>
+                          items.map((item) => ({ ...item, isRead: true }))
+                        );
+                        setUnreadNotifications(0);
+                      }}
+                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline disabled:opacity-40"
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+
+                  {notificationsError && (
+                    <p role="status" className="px-4 py-3 text-xs text-[var(--danger)]">
+                      {notificationsError}
+                    </p>
+                  )}
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border)]">
+                    {notifications.slice(0, 6).map((item) => (
+                      <button
+                        type="button"
+                        disabled={notificationsUpdating}
+                        key={item.id}
+                        onClick={async () => {
+                          if (!item.isRead) {
+                            if (!(await updateNotificationReadState({ action: "read", id: item.id }))) {
+                              return;
+                            }
+                            setNotifications((items) =>
+                              items.map((current) =>
+                                current.id === item.id ? { ...current, isRead: true } : current
+                              )
+                            );
+                            setUnreadNotifications((count) => Math.max(0, count - 1));
+                          }
+                          setNotificationsOpen(false);
+                          window.location.assign(
+                            item.actionUrl && /^\/[^/\\]/.test(item.actionUrl)
+                              ? item.actionUrl
+                              : notificationsHref
+                          );
+                        }}
+                        className={cn(
+                          "block w-full px-4 py-3 text-left transition hover:bg-[var(--primary-soft)] disabled:cursor-wait",
+                          item.isRead ? "bg-[var(--surface)]" : "bg-[var(--primary-soft)]/50"
+                        )}
+                      >
+                        <span className="flex items-start gap-2.5">
+                          <span
+                            className={cn(
+                              "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                              item.isRead ? "bg-[var(--border-strong)]" : "bg-[var(--primary)]"
+                            )}
+                          />
+                          <span className="min-w-0">
+                            <b className="block truncate text-xs text-[var(--text-primary)]">
+                              {item.title}
+                            </b>
+                            <span className="mt-0.5 block line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                              {item.body}
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                    {!notifications.length && !notificationsError && (
+                      <p className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                        You&apos;re all caught up.
+                      </p>
+                    )}
+                  </div>
+
+                  <Link
+                    href={notificationsHref}
+                    onClick={() => setNotificationsOpen(false)}
+                    className="block border-t border-[var(--border)] px-4 py-3 text-center text-xs font-bold text-[var(--primary-accessible)] hover:bg-[var(--primary-soft)]"
+                  >
+                    View notification center
+                  </Link>
+                </div>
+              )}
             </div>
+
+            <Link
+              href={settingsHref}
+              aria-label="Account settings"
+              title="Profile & Settings"
+              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] sm:inline-flex"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
           </div>
         </header>
 
         {/* Development Demo Mode Banner (never rendered in production) */}
         {isDemoMode && (
-          <div className="border-b border-amber-300/70 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200 lg:px-6">
+          <div className="border-b border-[var(--warning)]/25 bg-[var(--warning-bg)] px-4 py-2 text-xs text-[var(--warning)] lg:px-6">
             <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
               <span className="font-semibold">
                 DEVELOPMENT DEMO MODE — Data is saved locally for this development instance; no live Supabase connection
               </span>
               <Link
                 href="/auth/signin"
-                className="font-bold text-[#EA5003] underline underline-offset-2"
+                className="font-bold text-[var(--primary-accessible)] underline underline-offset-2"
               >
                 Switch Demo Role
               </Link>
@@ -463,11 +774,92 @@ function WorkspaceShell({
           </div>
         )}
 
-        {/* Main Workspace */}
-        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+        {/* Main Workspace Content */}
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 lg:p-6 lg:pb-8">
           {children}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1.5 backdrop-blur-md lg:hidden"
+        style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
+      >
+        {mobileTabs.map((tab) => {
+          const active =
+            tab.href.split("/").length > 3
+              ? pathname.startsWith(tab.href)
+              : pathname === tab.href;
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className={cn(
+                "flex min-w-[60px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold transition",
+                active ? "text-[var(--primary)]" : "text-[var(--text-muted)]"
+              )}
+            >
+              {tab.icon}
+              <span className="truncate">{tab.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="flex min-w-[60px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold text-[var(--text-muted)]"
+        >
+          <LayoutGrid className="h-4 w-4" />
+          <span>All tools</span>
+        </button>
+      </nav>
+
+      {/* Global Search / Command Palette */}
+      <Dialog
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        title="Search Workspace"
+        description="Jump quickly to authorized pages and tools in your current workspace."
+      >
+        <div className="space-y-3">
+          <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5 focus-within:border-[var(--primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
+            <Search className="h-4 w-4 text-[var(--text-muted)]" />
+            <input
+              autoFocus
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Type a page, tool, or workflow…"
+              aria-label="Search authorized workspace pages"
+              className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+          </div>
+          <div className="max-h-72 space-y-1 overflow-y-auto">
+            {searchMatches.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setSearchOpen(false)}
+                className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs transition hover:bg-[var(--primary-soft)]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-[var(--primary)]">{item.icon}</span>
+                  <span className="truncate font-semibold text-[var(--text-primary)]">
+                    {item.label}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{item.group}</span>
+              </Link>
+            ))}
+            {!searchMatches.length && (
+              <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+                No matching pages in your authorized workspace.
+              </p>
+            )}
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -2,11 +2,20 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
+import { AuthSplitShell } from "@/components/auth/AuthSplitShell";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { AccountioLogo } from "@/components/brand/AccountioLogo";
 
 function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || new URL(value, window.location.origin).origin !== window.location.origin) return "/dashboard";
+  if (
+    !value ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    new URL(value, window.location.origin).origin !== window.location.origin
+  ) {
+    return "/dashboard";
+  }
   return value;
 }
 
@@ -15,6 +24,7 @@ export default function SetPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [nextPath, setNextPath] = useState("/dashboard");
@@ -28,15 +38,20 @@ export default function SetPasswordPage() {
         const fragment = new URLSearchParams(window.location.hash.slice(1));
         const { data: current } = await supabase.auth.getSession();
         if (!current.session && fragment.get("access_token") && fragment.get("refresh_token")) {
-          const { error } = await supabase.auth.setSession({
-            access_token: fragment.get("access_token")!, refresh_token: fragment.get("refresh_token")!,
+          const { error: sessionErr } = await supabase.auth.setSession({
+            access_token: fragment.get("access_token")!,
+            refresh_token: fragment.get("refresh_token")!,
           });
-          if (error) throw error;
+          if (sessionErr) throw sessionErr;
         }
-        if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-        const { data, error } = await supabase.auth.getUser();
-        if (error || !data.user) {
-          setError("This account setup link is no longer active. Sign in or request a new invitation.");
+        if (window.location.hash) {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+        const { data, error: userErr } = await supabase.auth.getUser();
+        if (userErr || !data.user) {
+          setError(
+            "This account setup link is no longer active. Sign in or request a new invitation."
+          );
           return;
         }
         setReady(true);
@@ -63,7 +78,9 @@ export default function SetPasswordPage() {
     try {
       const supabase = createSupabaseBrowserClient();
       const { error: updateError } = await supabase.auth.updateUser({ password });
-      if (updateError) throw new Error("Supabase could not save this password. Try again or request a new link.");
+      if (updateError) {
+        throw new Error("Supabase could not save this password. Try again or request a new link.");
+      }
       setMessage("Your password is ready. Opening your workspace…");
       window.location.assign(nextPath);
     } catch (reason) {
@@ -73,29 +90,101 @@ export default function SetPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--acc-page-bg)] px-4 py-10">
-      <section className="w-full max-w-lg rounded-3xl border border-[var(--acc-border)] bg-white p-7 shadow-xl sm:p-10">
-        <div className="mb-8 flex justify-center"><AccountioLogo /></div>
-        <p className="text-center text-xs font-bold uppercase tracking-[0.16em] text-[#EA5003]">Secure account setup</p>
-        <h1 className="mt-2 text-center text-2xl font-extrabold text-slate-950">Create your password</h1>
-        <p className="mt-2 text-center text-sm text-slate-600">Choose a password for your Accountio Agentic LMS account.</p>
+    <AuthSplitShell
+      eyebrow="Secure Account Setup"
+      headline="Protect your workspace access."
+      description="Create a strong password for your verified Accountio Agentic LMS account."
+    >
+      <div>
+        <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)]">
+          <ShieldCheck className="h-5 w-5" />
+        </div>
+        <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+          Create your password
+        </h1>
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+          Choose a password of at least 12 characters for your Accountio Agentic LMS account.
+        </p>
 
-        {error && <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
-        {message && <p role="status" className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+        {error && (
+          <p
+            role="alert"
+            className="mt-5 rounded-xl border border-[var(--danger)]/25 bg-[var(--danger-bg)] px-4 py-3 text-xs font-medium text-[var(--danger)]"
+          >
+            {error}
+          </p>
+        )}
+        {message && (
+          <p
+            role="status"
+            className="mt-5 rounded-xl border border-[var(--success)]/25 bg-[var(--success-bg)] px-4 py-3 text-xs font-medium text-[var(--success)]"
+          >
+            {message}
+          </p>
+        )}
 
         {ready ? (
           <form onSubmit={(event) => void savePassword(event)} className="mt-6 space-y-4">
-            <label className="acc-form-field">New password<input required type="password" minLength={12} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-            <label className="acc-form-field">Confirm password<input required type="password" minLength={12} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-            <p className="text-xs text-slate-500">Use 12 or more characters. Your password is stored only by Supabase Auth.</p>
-            <button disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-[#ff9800] to-[#ed3900] px-5 py-3 font-bold text-white shadow-sm disabled:opacity-50">{busy ? "Saving password…" : "Save password and continue"}</button>
+            <label className="acc-form-field">
+              New password
+              <div className="flex min-h-[44px] items-center gap-2 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] px-3.5 focus-within:border-[var(--primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
+                <LockKeyhole className="h-4 w-4 text-[var(--text-muted)]" />
+                <input
+                  required
+                  type={showPassword ? "text" : "password"}
+                  minLength={12}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Minimum 12 characters"
+                  className="!min-h-0 !border-0 !bg-transparent !p-0 !shadow-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </label>
+
+            <label className="acc-form-field">
+              Confirm password
+              <input
+                required
+                type={showPassword ? "text" : "password"}
+                minLength={12}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Re-enter your password"
+              />
+            </label>
+
+            <button
+              disabled={busy}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--primary)] text-sm font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              {busy ? "Saving password…" : "Save password and continue"}
+            </button>
           </form>
         ) : !error ? (
-          <p role="status" className="mt-6 text-center text-sm text-slate-500">Checking your secure invitation…</p>
+          <div className="mt-6 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-5 text-center text-sm text-[var(--text-secondary)]">
+            Checking your secure invitation…
+          </div>
         ) : (
-          <p className="mt-6 text-center text-sm"><Link href="/auth/signin" className="font-semibold text-[#EA5003] hover:underline">Return to sign in</Link></p>
+          <p className="mt-6 text-sm">
+            <Link
+              href="/auth/signin"
+              className="font-semibold text-[var(--primary-accessible)] hover:underline"
+            >
+              Return to sign in →
+            </Link>
+          </p>
         )}
-      </section>
-    </main>
+      </div>
+    </AuthSplitShell>
   );
 }
