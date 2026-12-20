@@ -34,6 +34,8 @@ export default function ActionCenter({
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [questions, setQuestions] = useState<Record<string, string>>({});
+  const [live, setLive] = useState(false);
   const [revision, refresh] = useState(0);
 
   useEffect(() => {
@@ -49,7 +51,10 @@ export default function ActionCenter({
       .then(async (r) => {
         if (!r.ok) throw new Error();
         const data = await r.json();
-        if (!signal.aborted) setRequests(data.requests);
+        if (!signal.aborted) {
+          setLive(data.mode !== "demo_mock");
+          setRequests(data.requests);
+        }
       })
       .catch(() => {
         if (!signal.aborted) setError("Could not load approvals.");
@@ -60,10 +65,10 @@ export default function ActionCenter({
     return () => controller.abort();
   }, [statusFilter, revision]);
 
-  const handleDecision = async (req: ApprovalItem, decision: "APPROVED" | "REJECTED") => {
+  const handleDecision = async (req: ApprovalItem, decision: "APPROVED" | "REJECTED" | "INFO_REQUESTED") => {
     setMessage(null);
     setError(null);
-    const reason =
+    const reason = decision === "INFO_REQUESTED" ? questions[req.id]?.trim() :
       decision === "APPROVED"
         ? "Approved after verification in Action Center."
         : "Rejected during Action Center review.";
@@ -144,6 +149,17 @@ export default function ActionCenter({
                     <StatusBadge tone="neutral">{req.request_type.replaceAll("_", " ")}</StatusBadge>
                   </div>
                   <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{req.title}</p>
+                  {live && req.request_type !== "QUIZ_RESET" && req.status === "PENDING" && (
+                    <form className="mt-2 flex flex-wrap gap-2 text-xs" onSubmit={e => {
+                      e.preventDefault();
+                      void handleDecision(req, "INFO_REQUESTED");
+                    }}>
+                      <input aria-label={"Question for " + req.request_code} className="rounded-lg border p-2"
+                        placeholder="What needs clarification?" required minLength={3} maxLength={2000}
+                        value={questions[req.id] ?? ""} onChange={e => setQuestions({ ...questions, [req.id]: e.target.value })} />
+                      <button disabled={(questions[req.id]?.trim().length ?? 0) < 3}>Request information</button>
+                    </form>
+                  )}
                   {req.reason && (
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{req.reason}</p>
                   )}

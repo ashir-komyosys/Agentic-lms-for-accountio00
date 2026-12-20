@@ -11,5 +11,5 @@ export async function RoleReportsPage({ role }: { role: ReportsRole }) {
   if ("unconfigured" in guard) return guard.unconfigured;
   const { context } = guard;
   const roleName = role === "SUPER_ADMIN" ? "Super Admin" : role === "ADMIN" ? "Admin" : role === "ORGANIZATION_COORDINATOR" ? "Organization Coordinator" : role === "TEACHER" ? "Teacher" : "Student";
-  return <AppShell roleLabel={`${roleName} Reports`} roleCode={role} userName={context.fullName} userEmail={context.email} organizationName={context.assignedRoles.find((item) => item.roleCode === role)?.organizationName} navGroups={navByRole[role]} isDemoMode={context.mode === "demo_mock"} breadcrumbs={[{ label: roleName }, { label: "Reports" }]}><ReportsWorkspace role={role}/></AppShell>;
+  return <AppShell roleLabel={`${roleName} Reports`} roleCode={role} userName={context.fullName} userEmail={context.email} organizationName={context.assignedRoles.find((item) => item.roleCode === role)?.organizationName} navGroups={navByRole[role]} isDemoMode={context.mode === "demo_mock"} breadcrumbs={[{ label: roleName }, { label: "Reports" }]}><ReportsWorkspace role={role} demo={context.mode === "demo_mock"}/></AppShell>;
 }

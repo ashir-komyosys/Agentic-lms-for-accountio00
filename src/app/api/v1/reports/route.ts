@@ -1,3 +1,4 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -77,7 +78,7 @@ async function getContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
+  if (context.mode !== "demo_mock") return { context, response: null };
   const profile = getDemoStore().users.find((user) => user.id === context.userId);
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
   const allowed = context.primaryRole === "STUDENT" || authorizeAction(context, "reports.export", { organizationId: profile?.organizationId ?? null }).allowed;
@@ -90,6 +91,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const parsed = exportSchema.safeParse({ reportType: params.get("reportType") ?? "progress", format: params.get("format") ?? "CSV", courseId: params.get("courseId") ?? undefined, batchId: params.get("batchId") ?? undefined, studentId: params.get("studentId") ?? undefined, dateFrom: params.get("dateFrom") ?? undefined, dateTo: params.get("dateTo") ?? undefined });
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
+  if (context.mode !== "demo_mock") return academicRequest(context, "academic_reports", { ...parsed.data, action: "preview" });
   const rows = getRows(context, parsed.data);
   const store = getDemoStore();
   const exportHistory = store.exportJobs.filter((job) => job.requestedBy === context.userId).slice(0, 10);
@@ -106,6 +108,19 @@ export async function POST(request: Request) {
   const parsed = exportSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const { context, response } = await getContext(); if (!context) return response!;
+  if (context.mode !== "demo_mock") {
+    const { format, reportType } = parsed.data;
+    if (format !== "CSV" && format !== "XLSX") return NextResponse.json({ error: "UNSUPPORTED_FORMAT" }, { status: 422 });
+    const result = await academicRequest(context, "academic_reports", { ...parsed.data, action: "export" });
+    if (!result.ok) return result;
+    const { rows }: { rows: Row[] } = await result.json();
+    const data = format === "CSV" ? Buffer.from(reportCsv(rows), "utf8") : await reportXlsx(rows);
+    return new NextResponse(new Uint8Array(data).buffer, { headers: {
+      "Content-Type": format === "CSV" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="Accountio_${reportType}.${format.toLowerCase()}"`,
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Accountio-Record-Count": String(rows.length),
+    } });
+  }
   const rows = getRows(context, parsed.data);
   const title = `${parsed.data.reportType.replaceAll("-", " ")} · DEMO`;
   const base = `Accountio_${parsed.data.reportType}_${new Date().toISOString().slice(0, 10)}`;

@@ -162,7 +162,7 @@ export default function AttendancePresentation({ sessionId }: { sessionId: strin
           </div>
 
           <p className="mt-5 text-xs leading-relaxed text-zinc-400 tabular-nums">
-            QR refreshes automatically every {session?.rotationSeconds ?? 30} seconds. Students can also enter the displayed session code in their Attendance workspace if camera scanning is unavailable.
+            QR refreshes automatically every {session?.rotationSeconds ?? 30} seconds. Open My Attendance and scan the current code.
           </p>
         </div>
 

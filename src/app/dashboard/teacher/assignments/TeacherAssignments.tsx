@@ -22,6 +22,7 @@ type Item = {
   dueAt: string;
   isMandatory: boolean;
   instructionsMarkdown: string;
+  canManage?: boolean;
   status?: "DRAFT" | "PUBLISHED";
   allowLateSubmissions?: boolean;
   allowResubmission?: boolean;
@@ -29,6 +30,7 @@ type Item = {
     name: string;
     sizeLabel: string;
     sizeBytes?: number;
+    downloadUrl?: string;
     contentDataUrl?: string;
   }>;
   rubricCriteria?: Array<{ id: string; criterion: string; maxScore: number }>;
@@ -49,13 +51,14 @@ type Submission = {
   assignmentId: string;
   studentId: string;
   status: string;
+  gradeDraft?: { score: number; feedback: string; rubric: Array<{ criterion: string; score: number }> };
   currentVersion: number;
   score: number | null;
   maxMarks: number;
   feedback: string | null;
   versions: Array<{
     submittedAt: string;
-    files: Array<{ fieldKey: string; fileName: string; sizeBytes: number }>;
+    files: Array<{ fieldKey: string; fileName: string; downloadUrl?: string; sizeBytes: number }>;
   }>;
 };
 type UploadFile = {
@@ -75,6 +78,7 @@ function encodeFile(file: File): Promise<string> {
 }
 
 export default function TeacherAssignmentsPage() {
+  const [live, setLive] = useState(false);
   const [assignments, setAssignments] = useState<Item[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -111,6 +115,7 @@ export default function TeacherAssignmentsPage() {
       const response = await fetch("/api/v1/assignments", { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not load assignments.");
+      setLive(data.source === "supabase");
       setAssignments(data.assignments);
       setSubmissions(data.submissions);
       setCourses(data.courses);
@@ -244,6 +249,7 @@ export default function TeacherAssignmentsPage() {
 
   const review = async (event: FormEvent) => {
     event.preventDefault();
+    const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
     const submission = submissions.find((item) => item.id === selectedSubmission);
     const assignment = assignments.find((item) => item.id === submission?.assignmentId);
     const rubric = (assignment?.rubricCriteria ?? []).map((criterion) => ({
@@ -258,7 +264,8 @@ export default function TeacherAssignmentsPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "grade",
+        action: draft ? "save_grade" : "grade",
+        version: submission?.currentVersion,
         submissionId: selectedSubmission,
         score: gradeScore,
         feedback,
@@ -268,7 +275,7 @@ export default function TeacherAssignmentsPage() {
     const data = await response.json();
     setMessage(
       response.ok
-        ? "Grade published. The student can now see the feedback."
+        ? draft ? "Grade saved privately." : "Grade published. The student can now see the feedback."
         : data.message ?? data.error ?? "Grade could not be published."
     );
     if (response.ok) {
@@ -289,6 +296,7 @@ export default function TeacherAssignmentsPage() {
         body: JSON.stringify({
           action: "request_revision",
           submissionId: revisionSubmissionId,
+          version: submissions.find((item) => item.id === revisionSubmissionId)?.currentVersion,
           feedback: reason,
         }),
       });
@@ -418,7 +426,7 @@ export default function TeacherAssignmentsPage() {
                   className="text-xs"
                 />
                 <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                  Up to 8 reference files, 10 MB each. Stored in the local demo workspace.
+                  Up to 8 reference files, 10 MB each. Existing attachments stay on the draft when you add files.
                 </span>
                 {referenceFiles.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -582,7 +590,15 @@ export default function TeacherAssignmentsPage() {
                         </StatusBadge>
                       ))}
                     </div>
-                    {item.status === "DRAFT" && (
+                    {item.referenceFiles?.map((file, i) => file.downloadUrl && <a key={i} className="mr-2 text-xs underline" href={file.downloadUrl}>{file.name}</a>)}
+                    {live && item.canManage && <button type="button" className="m-2 text-xs font-semibold" onClick={async () => {
+                      if (!window.confirm("Archive this assignment? Students will lose access.")) return;
+                      const result = await fetch("/api/v1/assignments", { method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "archive", assignmentId: item.id }) });
+                      if (result.ok) await reload();
+                      else setMessage("Could not archive this assignment.");
+                    }}>Archive</button>}
+                    {item.status === "DRAFT" && item.canManage !== false && (
                       <button
                         type="button"
                         onClick={() => {
@@ -662,12 +678,15 @@ export default function TeacherAssignmentsPage() {
                       <b className="text-sm">Student submission</b>
                       <p className="text-xs text-[var(--text-muted)] tabular-nums">
                         Version {item.currentVersion} · {item.status} ·{" "}
-                        {item.versions.at(-1)?.files.map((file) => file.fileName).join(", ")}
+                        {item.versions.at(-1)?.files.map((file) => file.downloadUrl
+                          ? <a className="mr-2 underline" href={file.downloadUrl} key={file.fieldKey}>{file.fileName}</a>
+                          : file.fileName + " ")}
                       </p>
                     </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
+                        disabled={live && (!["SUBMITTED", "LATE_SUBMITTED"].includes(item.status) || !assignments.find((entry) => entry.id === item.assignmentId)?.allowResubmission)}
                         onClick={() => setRevisionSubmissionId(item.id)}
                         className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold"
                       >
@@ -675,7 +694,17 @@ export default function TeacherAssignmentsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSelectedSubmission(item.id)}
+                        disabled={live && !["SUBMITTED", "LATE_SUBMITTED"].includes(item.status)}
+                        onClick={() => {
+                          setSelectedSubmission(item.id);
+                          setScore(item.gradeDraft?.score.toString() ?? "");
+                          setFeedback(item.gradeDraft?.feedback ?? "");
+                          const rubric = assignments.find((entry) => entry.id === item.assignmentId)?.rubricCriteria ?? [];
+                          setRubricScores(Object.fromEntries(rubric.flatMap((row) => {
+                            const value = item.gradeDraft?.rubric.find((mark) => mark.criterion === row.criterion);
+                            return value ? [[item.id + ":" + row.id, value.score]] : [];
+                          })));
+                        }}
                         className="rounded-xl bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white"
                       >
                         Grade
@@ -731,6 +760,7 @@ export default function TeacherAssignmentsPage() {
                       <button className="h-[42px] self-end rounded-xl bg-[var(--success)] px-4 text-xs font-semibold text-white">
                         Publish grade
                       </button>
+                      {live && <button type="submit" value="draft" className="rounded-xl border p-2 text-xs font-semibold">Save draft grade</button>}
                     </form>
                   )}
                 </article>

@@ -1,3 +1,9 @@
+## Local authorization changes, 2026-12-20
+
+018–023 use the session-derived actor through server-only academic RPCs. The private accountio_academic schema is inaccessible to browser roles. Raw academic permissions are reduced, including replacement of permissive course, lesson and enrollment policies. A service role can bypass RLS, so every operation needs its own scope check. The synthetic harness checks direct table denials, role lifecycle, mixed-campus filtering, rollback when audit persistence fails and duplicate requests.
+
+Storage has restrictive object policies for lecture-materials, assignments and submissions. The service first authorizes the requested record and then loads the checked path. No permanent public link is returned. Review the impact on any existing direct consumers before approval. Local storage tables are substitutes for managed Storage. Confirm actual object policies, limits, scanning, upload cleanup and JWT behavior separately. See [controls and limits](PRODUCTION_GAP_ANALYSIS.md).
+
 ## Owner invitation state — 2026-12-18
 
 The invited Auth user, application profile and system Super Admin role are linked. Before accepting the invitation, `email_confirmed_at` is null, profile `email_verified` is false and `active_lms_role` returns false. Live action-level checks await acceptance. No additional role assignments or invites were made.

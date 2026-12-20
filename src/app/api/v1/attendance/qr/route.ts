@@ -80,10 +80,12 @@ export async function GET(request: Request) {
     if (assignment.error) return NextResponse.json({ error: "ASSIGNMENT_UNAVAILABLE" }, { status: 503 });
     teacherAssigned = Boolean(assignment.data);
   }
-  const allowed = isAdmin
-    ? authorizeAction(context, context.primaryRole === "ADMIN" ? "attendance.correct" : "attendance.start").allowed
-    : teacherAssigned && authorizeAction(context, "attendance.start", { teacherBatchAssigned: true }).allowed;
-  if (!allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  if (!isAdmin && !teacherAssigned) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  const grant = await admin.rpc("academic_attendance", {
+    actor: context.userId, payload: { action: "issue_qr", sessionId: session.id },
+  });
+  if (grant.error?.code === "42501") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  if (grant.error || grant.data?.allowed !== true) return NextResponse.json({ error: "SESSION_UNAVAILABLE" }, { status: 503 });
 
   if (session.status !== "ACTIVE" || new Date(session.expires_at).getTime() <= Date.now()) {
     return NextResponse.json({ error: "SESSION_EXPIRED", message: "Attendance session is closed or expired." }, { status: 409 });
@@ -216,6 +218,7 @@ export async function POST(request: Request) {
     .single();
 
   if (insertErr) {
+    if (insertErr.code === "42501") return NextResponse.json({ error: "CHECKIN_UNAVAILABLE" }, { status: 403 });
     // Unique constraint (session_id, student_id) prevents duplicate check-in
     if (insertErr.code === "23505") {
       return NextResponse.json(
@@ -226,8 +229,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "CHECKIN_FAILED" }, { status: 503 });
   }
 
-  await recordAuditEvent({ actorUserId: context.userId, actorRole: context.primaryRole,
+  const audited = await recordAuditEvent({ actorUserId: context.userId, actorRole: context.primaryRole,
     action: "ATTENDANCE_QR_CHECKIN", resourceType: "attendance_records", resourceId: record.id,
     details: { sessionId } });
+  if (audited === false) return NextResponse.json({
+    error: "AUDIT_UNCONFIRMED", message: "The record was saved but its audit could not be confirmed. Refresh before retrying.",
+  }, { status: 503 });
   return NextResponse.json({ record }, { status: 201 });
 }

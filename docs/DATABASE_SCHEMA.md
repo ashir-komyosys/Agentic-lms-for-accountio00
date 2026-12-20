@@ -1,3 +1,9 @@
+## Schema delta, local only, 2026-12-20
+
+Latest confirmed hosted history ends at 017. The six new migrations and per-file recovery notes are listed in [the approval packet](BACKEND_COMPLETION_PLAN.md). [Course ownership](COURSE_OWNERSHIP.md) defines platform masters, institutional copies and mixed deliveries.
+
+018 adds course owner and source keys, module archival, quiz batch reference, scoped academic functions and audit triggers. 019 adds schedule change requests and attendance operations. 020 adds learning_resources and versioned learning_resource_files. 021 adds coursework_uploads, private grade drafts keyed by grader and submission, checksums and revision feedback. 022 connects quiz versions, options, attempts, answers, reset decisions and grants with a checked availability window. 023 reads filtered enrollment relationships, computes current progress and records report export authorizations. These are local migrations only. Preserve existing null relationships until reconciled. Generated Supabase types still need validation against a complete isolated service stack.
+
 ## Live migration status — 2026-12-18
 
 Remote history confirms migrations 001–017 applied on project `vyunvwgtnoluwcygfwua`. Read-only SQL found `staff_invitations`, organizations, audit logs, approvals, support tickets, announcements and user preferences. Existing data was not reset or overwritten. The prior preparation notes below predate the migration application.

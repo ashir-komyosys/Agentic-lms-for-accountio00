@@ -152,7 +152,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error: "REGISTRATION_FAILED",
-        message: signUpError?.message ?? "Unable to create user account.",
+        message: "Unable to create user account.",
       },
       { status: 400 }
     );

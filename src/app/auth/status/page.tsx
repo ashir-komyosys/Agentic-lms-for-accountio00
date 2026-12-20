@@ -1,3 +1,4 @@
+import ApplicationReply from "./ApplicationReply";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, MailCheck, ShieldAlert } from "lucide-react";
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
@@ -121,6 +122,9 @@ export default async function AccountStatusPage() {
                 </div>
               </div>
 
+              {context.mode === "supabase" && context.emailVerified && context.accountStatus === "INFO_REQUESTED" && (
+                <ApplicationReply />
+              )}
               {isActive && (
                 <div className="mt-5">
                   <Link

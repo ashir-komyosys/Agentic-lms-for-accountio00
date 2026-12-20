@@ -58,6 +58,7 @@ type Resource = {
   previewUrl: string | null;
 };
 type Payload = {
+  mode?: string;
   resources: Resource[];
   targets: Target[];
   canManage: boolean;
@@ -76,6 +77,24 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
     maxUploadMb: 20,
   });
   const [loading, setLoading] = useState(true);
+  const [sent, setSent] = useState<number | null>(null);
+
+  function transfer(form: FormData) {
+    return new Promise<Response>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/v1/resources");
+      xhr.timeout = 120000;
+      setSent(0);
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable) setSent(Math.round(100 * e.loaded / e.total));
+      };
+      xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+      xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new Error("Upload interrupted. Refresh to check its status before retrying."));
+      xhr.onloadend = () => setSent(null);
+      xhr.send(form);
+    });
+  }
+
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [query, setQuery] = useState("");
@@ -100,6 +119,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
       setPayload(data);
       setMessage("");
     } catch (error) {
+      setPayload({ resources: [], targets: [], canManage: false, maxUploadMb: 0 });
       setMessage(error instanceof Error ? error.message : "Could not load learning resources.");
     } finally {
       setLoading(false);
@@ -236,7 +256,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
     form.set("description", resource.description);
     form.set("file", replacement);
     try {
-      const response = await fetch("/api/v1/resources", { method: "POST", body: form });
+      const response = await transfer(form);
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Resource replacement failed.");
       setMessage(`Stored ${replacement.name} as version ${data.resource.currentVersion}.`);
@@ -281,7 +301,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
         form.set("description", description);
         form.set("publicationStatus", publishNow ? "PUBLISHED" : "DRAFT");
         form.set("file", file!);
-        response = await fetch("/api/v1/resources", { method: "POST", body: form });
+        response = await transfer(form);
       } else {
         const action = sourceType === "URL" ? "create_link" : "create_note";
         response = await fetch("/api/v1/resources", {
@@ -304,7 +324,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Resource could not be saved.");
       const created =
         sourceType === "FILE"
-          ? `${data.resource.versions.at(-1)?.fileName ?? file?.name} uploaded to local demo storage.`
+          ? `${data.resource.versions.at(-1)?.fileName ?? file?.name} uploaded to ${data.mode === "supabase" ? "private storage" : "local demo storage"}.`
           : sourceType === "URL"
           ? "External learning link saved."
           : "Text note saved.";
@@ -324,12 +344,16 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Learning Library · Private Local Storage"
+        eyebrow={payload.mode === "demo_mock" ? "Learning Library · Private Local Storage" : "Learning Library"}
         title={role === "STUDENT" ? "Learning Resources" : "Resource Library"}
         description="Publish files, trusted external links, and text notes across courses, modules, weeks, lectures, and assignments."
-        badge={<StatusBadge tone="warning">DEMO STORAGE</StatusBadge>}
+        badge={payload.mode && <StatusBadge tone={payload.mode === "supabase" ? "success" : "warning"}>{payload.mode === "supabase" ? "PRIVATE STORAGE" : "DEMO STORAGE"}</StatusBadge>}
       />
 
+      {sent !== null && <div role="status" className="flex items-center gap-3 text-xs">
+        <progress aria-label="Upload progress" value={sent} max={100} />
+        {sent === 100 ? "Checking the file and saving its details…" : `Uploading ${sent}%`}
+      </div>}
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
 
       {payload.canManage && (
@@ -337,7 +361,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
           <SectionHeader
             icon={<Upload className="h-4 w-4" />}
             title="Add a learning resource"
-            description="Files stay in private local demo storage. Python scripts and notebooks are stored safely and never executed."
+            description="Access follows course and lesson permissions. The LMS never runs uploaded scripts or notebooks."
           />
           <form
             onSubmit={(event) => void upload(event)}

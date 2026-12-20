@@ -1,3 +1,7 @@
+## Local integration gate, 2026-12-20
+
+Release blocked. The application now depends on six unapplied migrations. Do not pair this revision with the hosted 017 schema. Read the [migration packet](BACKEND_COMPLETION_PLAN.md), [measured gaps](PRODUCTION_GAP_ANALYSIS.md) and [verification record](IMPLEMENTATION_STATUS.md). The earlier entries below describe earlier revisions. Current limits include incomplete provider-backed authentication acceptance, real Storage, export jobs, certificates, institutional isolation testing on hosted services, monitoring, MFA and recovery rehearsal.
+
 ## Current verification boundary — 2026-12-20
 
 Release remains **blocked**. The UI/UX modernization checkpoint completed across all 96 frontend routes (7 public/auth, `/dashboard` redirect, and 88 role/sub-route pages) without altering fail-closed Supabase/production boundaries. Following the final code edit, `pnpm typecheck`, `pnpm lint`, `pnpm test` (25 files, 136/136 tests), `pnpm build` (141 route entries), and `ACCOUNTIO_PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` (11/11 demo-mode Edge journeys) all pass; responsive screenshot checks across `360px`–`1440px` show `0px` horizontal overflow and zero uncaught page errors (see [UI Test Results](UI_TEST_RESULTS.md)). All live Supabase backend gaps, private Storage, live email/AI integrations, five-role remote acceptance, MFA, formal WCAG `@axe-core` audit, monitoring, backup/restore, and deployment gates recorded below remain open and unverified.

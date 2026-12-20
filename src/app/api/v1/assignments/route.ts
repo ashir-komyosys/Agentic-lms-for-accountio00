@@ -1,3 +1,7 @@
+import { academicRequest } from "@/lib/supabase/academic";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { extensions, contentMatchesExtension } from "@/lib/academic-files";
+import type { ServerAuthContext } from "@/lib/auth/session";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -21,14 +25,80 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("publish"), assignmentId: z.string().uuid() }),
   z.object({ action: z.literal("save_draft"), assignmentId: z.string().uuid(), notes: z.string().max(4000).default(""), files: z.array(storedFileSchema).max(12).default([]) }),
   z.object({ action: z.literal("submit"), assignmentId: z.string().uuid(), notes: z.string().max(4000).default(""), files: z.array(storedFileSchema).min(1).max(12) }),
-  z.object({ action: z.literal("grade"), submissionId: z.string().min(1), score: z.number().nonnegative(), feedback: z.string().trim().min(1).max(5000), rubric: z.array(z.object({ criterion: z.string().min(1).max(120), score: z.number().nonnegative(), maxScore: z.number().positive() })).max(20) }),
-  z.object({ action: z.literal("request_revision"), submissionId: z.string().min(1), feedback: z.string().trim().min(1).max(5000) }),
+  z.object({ action: z.literal("grade"), submissionId: z.string().min(1), version: z.number().int().positive().optional(), score: z.number().nonnegative(), feedback: z.string().trim().min(1).max(5000), rubric: z.array(z.object({ criterion: z.string().min(1).max(120), score: z.number().nonnegative(), maxScore: z.number().positive() })).max(20) }),
+  z.object({ action: z.literal("save_grade"), submissionId: z.string().min(1), version: z.number().int().positive().optional(), score: z.number().nonnegative(), feedback: z.string().trim().min(1).max(5000), rubric: z.array(z.object({ criterion: z.string().min(1).max(120), score: z.number().nonnegative(), maxScore: z.number().positive() })).max(20) }),
+  z.object({ action: z.literal("archive"), assignmentId: z.string().uuid() }),
+  z.object({ action: z.literal("request_revision"), submissionId: z.string().min(1), version: z.number().int().positive().optional(), feedback: z.string().trim().min(1).max(5000) }),
 ]);
 
-export async function GET() {
+async function coursework(context: ServerAuthContext, input: z.infer<typeof actionSchema>) {
+  if ("submissionId" in input && (!z.string().uuid().safeParse(input.submissionId).success || !input.version))
+    return NextResponse.json({ error: "VERSION_REQUIRED" }, { status: 400 });
+  const payload: Record<string, unknown> = { ...input };
+  delete payload.referenceFiles;
+  delete payload.files;
+  const files = "referenceFiles" in input ? input.referenceFiles : "files" in input ? input.files : [];
+  if (files.length) {
+    const buffers: Buffer[] = [];
+    const metadata = [];
+    for (const file of files) {
+      const name = file.fileName;
+      const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+      const match = /^data:[^,]*;base64,([a-zA-Z0-9+/]+=*)$/.exec(file.contentDataUrl);
+      const bytes = match ? Buffer.from(match[1], "base64") : Buffer.alloc(0);
+      if (!name.includes(".") || /[\\/]/.test(name) || !Object.hasOwn(extensions, ext) || !bytes.length ||
+          bytes.length !== file.sizeBytes || !contentMatchesExtension(ext, bytes))
+        return NextResponse.json({ error: "INVALID_FILE", message: "Check the file name, type and size." }, { status: 422 });
+      buffers.push(bytes);
+      metadata.push({ fieldKey: file.fieldKey, fileName: name, sizeBytes: bytes.length, mime: extensions[ext].mime,
+        checksum: crypto.createHash("sha256").update(bytes).digest("hex") });
+    }
+    const prepared = await academicRequest(context, "academic_assignments", {
+      action: "prepare", batchId: payload.batchId, assignmentId: payload.assignmentId, files: metadata,
+    });
+    if (!prepared.ok) return prepared;
+    const { uploads } = await prepared.json();
+    const storage = createSupabaseAdminClient().storage;
+    const finalized = [];
+    for (const [index, file] of metadata.entries()) {
+      const slot = uploads?.[index];
+      if (!slot?.id || !slot.objectName || slot.bucket !== ("referenceFiles" in input ? "assignments" : "submissions"))
+        return NextResponse.json({ error: "INVALID_RESERVATION" }, { status: 503 });
+      const { error } = await storage.from(slot.bucket).upload(slot.objectName, buffers[index], { contentType: file.mime, upsert: false });
+      if (error) return NextResponse.json({ error: "UPLOAD_FAILED", message: "Your work was not submitted. Retry the upload." }, { status: 503 });
+      finalized.push({ ...file, uploadId: slot.id });
+    }
+    payload.files = finalized;
+  }
+  return academicRequest(context, "academic_assignments", payload, input.action === "create" ? 201 : 200);
+}
+
+async function downloadWork(context: ServerAuthContext, params: URLSearchParams) {
+  const key = params.has("file") ? "file" : "reference";
+  const id = params.get(key);
+  if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: "INVALID_FILE" }, { status: 400 });
+  const grant = await academicRequest(context, "academic_assignments", { action: "download", [key]: id });
+  if (!grant.ok) return grant;
+  const { bucket, objectName, fileName, checksum } = await grant.json();
+  if (!checksum || bucket !== (key === "file" ? "submissions" : "assignments"))
+    return NextResponse.json({ error: "FILE_UNAVAILABLE" }, { status: 404 });
+  const { data, error } = await createSupabaseAdminClient().storage.from(bucket).download(objectName);
+  if (!data || error) return NextResponse.json({ error: "FILE_UNAVAILABLE" }, { status: 503 });
+  const bytes = await data.arrayBuffer();
+  if (crypto.createHash("sha256").update(Buffer.from(bytes)).digest("hex") !== checksum)
+    return NextResponse.json({ error: "INVALID_CONTENT" }, { status: 502 });
+  return new NextResponse(bytes, { headers: { "Cache-Control": "private, no-store", "Content-Type": "application/octet-stream",
+    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`, "X-Content-Type-Options": "nosniff" } });
+}
+
+export async function GET(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: errorCode ?? "UNAUTHENTICATED" }, { status: errorCode === "NOT_CONFIGURED" ? 503 : 401 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 });
+  if (context.mode !== "demo_mock") {
+    const params = new URL(request.url).searchParams;
+    if (params.has("file") || params.has("reference")) return downloadWork(context, params);
+    return academicRequest(context, "academic_assignments", { action: "list" });
+  }
   const store = getDemoStore();
   const visibleBatches = store.batches.filter((batch) => {
     if (context.primaryRole === "SUPER_ADMIN" || context.primaryRole === "ADMIN") return true;
@@ -55,10 +125,12 @@ export async function GET() {
 export async function POST(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: errorCode ?? "UNAUTHENTICATED" }, { status: errorCode === "NOT_CONFIGURED" ? 503 : 401 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 });
+  if (context.mode !== "demo_mock" && Number(request.headers.get("content-length")) > 36 * 1024 * 1024)
+    return NextResponse.json({ error: "FILE_TOO_LARGE" }, { status: 413 });
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const data = parsed.data;
+  if (context.mode !== "demo_mock") return coursework(context, data);
   const store = getDemoStore();
   const now = new Date().toISOString();
 

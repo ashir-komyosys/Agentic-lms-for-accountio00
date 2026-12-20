@@ -1,3 +1,9 @@
+## Local upgrade sequence, 2026-12-20
+
+The hosted baseline remains 017. Use [the ordered migration packet](BACKEND_COMPLETION_PLAN.md) before any approved hosted change. Existing server-only Supabase credentials and verified TLS are required. No additional secret or public database credential was introduced. Do not use the academic routes against the older schema or enable demo mode as a workaround.
+
+On this Windows test host, `node scripts/check-postgres.cjs` uses the prepared local pg and embedded PostgreSQL 17 packages in `.data/pgcheck`. It initializes a new loopback cluster with synthetic Auth and Storage tables, runs every migration in order, checks permissions and academic behavior, restarts the disposable cluster and stops it. It does not use the linked project. Docker was unavailable. Still validate actual Auth, API and Storage in a dedicated isolated Supabase stack, with separate local configuration and captured mail, before staging.
+
 ## Current integration boundary — 2026-12-19
 
 The dedicated `accountio-lms-staging` project (`vyunvwgtnoluwcygfwua`) has migrations 001–017 applied. The real owner login and one approved organization creation have been verified. A verified-TLS read-only check confirms the owner account, selected grants, audit protection and directory confidentiality. This is a limited connected slice: most academic and file workflows remain unavailable in Supabase mode. See [Workflow Implementation Matrix](WORKFLOW_IMPLEMENTATION_MATRIX.md) and [Production Readiness](PRODUCTION_READINESS.md) before adding users or hosting the application. Keep `SUPABASE_DB_CA_CERT` set to the trusted CA file for direct PostgreSQL checks; never disable certificate verification. Generate `QR_SIGNING_SECRET` privately with at least 32 random bytes; keep it only in ignored local or managed server environment variables.

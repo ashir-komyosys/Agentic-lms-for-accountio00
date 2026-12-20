@@ -6,6 +6,9 @@ import { AlertBanner, Card, StatusBadge } from "@/components/ui/primitives";
 interface Module {
   id: string;
   moduleNumber: number;
+  archived: boolean;
+  start: number;
+  end: number;
   title: string;
 }
 interface Lecture {
@@ -13,11 +16,13 @@ interface Lecture {
   moduleId: string;
   lectureNumber: number;
   weekNumber: number;
+  content: string;
+  prerequisite: string;
   title: string;
   status: string;
 }
 
-export function CurriculumEditor({ courseId }: { courseId: string }) {
+export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { courseId: string; canAuthor: boolean; canPublish: boolean; live: boolean }) {
   const [modules, setModules] = useState<Module[]>([]);
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [moduleNumber, setModuleNumber] = useState(1);
@@ -30,6 +35,9 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
   const [moduleId, setModuleId] = useState("");
   const [weekNumber, setWeekNumber] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [editingModule, setEditingModule] = useState("");
+  const [editingLecture, setEditingLecture] = useState("");
+  const [prior, setPrior] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,12 +46,16 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
     if (!response.ok) throw new Error(data.message ?? "Unable to load curriculum.");
     const nextModules = (data.modules ?? []).map((item: Record<string, unknown>) => ({
       id: String(item.id),
+      archived: !!item.archived_at,
+      start: Number(item.week_start ?? 1), end: Number(item.week_end ?? item.week_start ?? 1),
       moduleNumber: Number(item.moduleNumber ?? item.module_number),
       title: String(item.title),
     }));
     const nextLectures = (data.lectures ?? []).map((item: Record<string, unknown>) => ({
       id: String(item.id),
       moduleId: String(item.moduleId ?? item.module_id),
+      content: String(item.content_markdown ?? ""),
+      prerequisite: String(item.prerequisite_lecture_id ?? ""),
       lectureNumber: Number(item.lectureNumber ?? item.lecture_number),
       weekNumber: Number(item.weekNumber ?? item.week_number),
       title: String(item.title),
@@ -53,7 +65,9 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
     setLectures(nextLectures);
     setModuleNumber(Math.max(1, ...nextModules.map((item: Module) => item.moduleNumber + 1)));
     setLectureNumber(Math.max(1, ...nextLectures.map((item: Lecture) => item.lectureNumber + 1)));
-    setModuleId(nextModules[0]?.id ?? "");
+    setModuleId(nextModules.find((m: Module) => !m.archived)?.id ?? "");
+    setEditingModule(""); setEditingLecture(""); setPrior("");
+    setModuleTitle(""); setLectureTitle(""); setLectureContent("");
   }, [courseId]);
 
   useEffect(() => {
@@ -62,8 +76,8 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
     );
   }, [load]);
 
-  const submit = async (event: FormEvent, action: string, payload: Record<string, unknown>) => {
-    event.preventDefault();
+  const submit = async (event: FormEvent | null, action: string, payload: Record<string, unknown>) => {
+    event?.preventDefault();
     setBusy(true);
     setError(null);
     try {
@@ -77,29 +91,6 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Curriculum update failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const publishLecture = async (lectureId: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await fetch("/api/v1/curriculum", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_lecture_status",
-          lectureId,
-          status: "PUBLISHED",
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message ?? "Unable to publish lecture.");
-      await load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to publish lecture.");
     } finally {
       setBusy(false);
     }
@@ -119,9 +110,19 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
         </AlertBanner>
       )}
 
+      {canAuthor && <>
+      {live && modules.map(m => <div className="flex flex-wrap items-center gap-3 text-xs" key={m.id}>
+        <strong>{m.moduleNumber}. {m.title}</strong>
+        {!m.archived && <button disabled={busy} onClick={() => {
+          setEditingModule(m.id); setModuleTitle(m.title); setModuleNumber(m.moduleNumber); setWeekStart(m.start); setWeekEnd(m.end);
+        }}>Edit module</button>}
+        <button disabled={busy} onClick={() => submit(null, m.archived ? "restore_module" : "archive_module", {moduleId:m.id})}>
+          {m.archived ? "Restore module" : "Archive module"}
+        </button>
+      </div>)}
       <form
         onSubmit={(event) =>
-          submit(event, "create_module", { moduleNumber, title: moduleTitle, weekStart, weekEnd })
+          submit(event, editingModule ? "edit_module" : "create_module", { moduleId: editingModule || undefined, moduleNumber, title: moduleTitle, weekStart, weekEnd })
         }
         className="grid gap-2.5 sm:grid-cols-4"
       >
@@ -150,7 +151,7 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
             disabled={busy}
             className="h-[42px] w-full rounded-xl bg-[var(--primary)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-60"
           >
-            Add Module
+            {editingModule ? "Save module" : "Add Module"}
           </button>
         </div>
         <label className="acc-form-field">
@@ -175,13 +176,15 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
 
       <form
         onSubmit={(event) =>
-          submit(event, "create_lecture", {
+          submit(event, editingLecture ? "edit_lecture" : "create_lecture", {
+            lectureId: editingLecture || undefined,
+            prerequisiteLectureId: prior || null,
             moduleId,
             lectureNumber,
             weekNumber,
             title: lectureTitle,
             contentMarkdown: lectureContent,
-            durationMinutes: 180,
+            durationMinutes: editingLecture ? undefined : 180,
           })
         }
         className="grid gap-2.5 border-t border-[var(--border)] pt-4 sm:grid-cols-5"
@@ -189,7 +192,7 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
         <label className="acc-form-field sm:col-span-2">
           Module
           <select required value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
-            {modules.map((item) => (
+            {modules.filter(m => !m.archived).map((item) => (
               <option key={item.id} value={item.id}>
                 {item.moduleNumber}. {item.title}
               </option>
@@ -219,7 +222,7 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
             disabled={busy || !modules.length}
             className="h-[42px] w-full rounded-xl bg-[var(--primary)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-60"
           >
-            Add Lecture
+            {editingLecture ? "Save lecture" : "Add Lecture"}
           </button>
         </div>
         <label className="acc-form-field sm:col-span-2">
@@ -243,7 +246,16 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
             rows={4}
           />
         </label>
+        {live && <label className="acc-form-field sm:col-span-3">Prerequisite
+          <select value={prior} onChange={e=>setPrior(e.target.value)}>
+            <option value="">Use course policy</option>
+            {lectures.filter(l=>l.id!==editingLecture && l.lectureNumber<lectureNumber).map(l=>
+              <option key={l.id} value={l.id}>{l.title}</option>)}
+          </select>
+        </label>}
       </form>
+      {(editingModule || editingLecture) && <button disabled={busy} className="text-xs" onClick={() => load().catch(()=>setError("Unable to reload."))}>Cancel editing</button>}
+      </>}
 
       <div className="divide-y divide-[var(--border)] border-t border-[var(--border)] pt-2">
         {lectures.map((lecture) => (
@@ -255,14 +267,17 @@ export function CurriculumEditor({ courseId }: { courseId: string }) {
               <StatusBadge tone={lecture.status === "PUBLISHED" ? "success" : "neutral"}>
                 {lecture.status}
               </StatusBadge>
-              {lecture.status !== "PUBLISHED" && (
+              {live && canAuthor && (lecture.status !== "PUBLISHED" || canPublish) && <button className="text-xs" disabled={busy}
+                onClick={() => {setEditingLecture(lecture.id);setModuleId(lecture.moduleId);setLectureNumber(lecture.lectureNumber);
+                  setLectureTitle(lecture.title);setLectureContent(lecture.content);setWeekNumber(lecture.weekNumber);setPrior(lecture.prerequisite);}}>Edit lecture</button>}
+              {canPublish && (live || lecture.status !== "PUBLISHED") && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => publishLecture(lecture.id)}
+                  onClick={() => submit(null, "update_lecture_status", {lectureId: lecture.id, status: lecture.status === "PUBLISHED" ? "ARCHIVED" : "PUBLISHED"})}
                   className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
                 >
-                  Publish
+                  {lecture.status === "PUBLISHED" ? "Archive" : "Publish"}
                 </button>
               )}
             </div>

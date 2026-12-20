@@ -16,12 +16,21 @@ export async function recordAuditEvent(params: {
 }) {
   const readiness = checkIntegrationReadiness();
   if (!readiness.supabaseAdminConfigured) {
-    return;
+    return false;
   }
 
   try {
     const admin = createSupabaseAdminClient();
-    await admin.from("audit_logs").insert({
+    // 018 records these events inside the write. Keep 017 compatible until the migration is approved.
+    if (params.resourceId && params.actorUserId && (params.outcome ?? "SUCCESS") === "SUCCESS"
+        && ["ATTENDANCE_QR_CHECKIN", "POLICY_VERSION_PUBLISHED"].includes(params.action)) {
+      const receipt = await admin.from("audit_logs").select("id").eq("action", params.action)
+        .eq("resource_id", params.resourceId).eq("resource_type", params.resourceType)
+        .eq("actor_user_id", params.actorUserId).eq("outcome", "SUCCESS").limit(1).maybeSingle();
+      if (receipt.error) throw receipt.error;
+      if (receipt.data) return true;
+    }
+    const { error } = await admin.from("audit_logs").insert({
       actor_user_id: params.actorUserId ?? null,
       actor_role: params.actorRole ?? null,
       organization_id: params.organizationId ?? null,
@@ -33,7 +42,10 @@ export async function recordAuditEvent(params: {
       user_agent: params.userAgent ?? null,
       details: params.details ?? {},
     });
-  } catch (err) {
-    console.error("[AuditLog] Failed to persist audit log", err);
+    if (error) throw error;
+    return true;
+  } catch {
+    console.error("[AuditLog] Could not confirm audit event", params.action);
+    return false;
   }
 }

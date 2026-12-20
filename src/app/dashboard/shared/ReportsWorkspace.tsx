@@ -40,8 +40,9 @@ const labels: Record<ReportType, string> = {
 };
 
 export function ReportsWorkspace({
-  role,
+  role, demo = false,
 }: {
+  demo?: boolean;
   role: "TEACHER" | "STUDENT" | "ORGANIZATION_COORDINATOR" | "ADMIN" | "SUPER_ADMIN";
 }) {
   const allowedTypes: ReportType[] =
@@ -51,7 +52,7 @@ export function ReportsWorkspace({
   const [reportType, setReportType] = useState<ReportType>(
     role === "STUDENT" ? "progress" : "attendance"
   );
-  const [format, setFormat] = useState<Format>("PDF");
+  const [format, setFormat] = useState<Format>(demo ? "PDF" : "CSV");
   const [courseId, setCourseId] = useState("");
   const [batchId, setBatchId] = useState("");
   const [studentId, setStudentId] = useState("");
@@ -97,6 +98,10 @@ export function ReportsWorkspace({
       setHistory(data.exportHistory);
       setMessage("");
     } catch (cause) {
+      setRows([]);
+      setTotal(0);
+      setOptions({ courses: [], batches: [], students: [] });
+      setHistory([]);
       setMessage(cause instanceof Error ? cause.message : "Could not preview this report.");
     } finally {
       setLoading(false);
@@ -131,12 +136,12 @@ export function ReportsWorkspace({
       link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
+      await preview();
       setMessage(
         `Created ${filename} with ${
           response.headers.get("X-Accountio-Record-Count") ?? "0"
-        } demo records.`
+        } ${demo ? "demo " : ""}records.`
       );
-      await preview();
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Report export failed.");
     } finally {
@@ -157,10 +162,10 @@ export function ReportsWorkspace({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Reports & Exports · Simulated"
+        eyebrow={demo ? "Reports & Exports · Simulated" : "Reports & Exports"}
         title="Report Center"
-        description="Preview authorized records and export downloadable PDF, XLSX, CSV, or ZIP packages."
-        badge={<StatusBadge tone="warning">DEMO RECORDS</StatusBadge>}
+        description={demo ? "Preview demonstration records and export PDF, XLSX, CSV, or ZIP packages." : "Preview active enrollments and export up to 5,000 rows as CSV or XLSX. Progress dates filter by enrollment."}
+        badge={demo ? <StatusBadge tone="warning">DEMO RECORDS</StatusBadge> : undefined}
       />
 
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
@@ -185,7 +190,7 @@ export function ReportsWorkspace({
             <label className="acc-form-field">
               Format
               <select value={format} onChange={(event) => setFormat(event.target.value as Format)}>
-                {(["PDF", "XLSX", "CSV", "ZIP"] as Format[]).map((item) => (
+                {(demo ? ["PDF", "XLSX", "CSV", "ZIP"] : ["CSV", "XLSX"]).map((item) => (
                   <option key={item}>{item}</option>
                 ))}
               </select>
@@ -323,7 +328,7 @@ export function ReportsWorkspace({
       </Card>
 
       <Card className="p-5">
-        <SectionHeader icon={<FileText className="h-4 w-4" />} title="My export history" />
+        <SectionHeader icon={<FileText className="h-4 w-4" />} title={demo ? "My export history" : "My authorized exports"} />
         <div className="mt-4 divide-y divide-[var(--border)]">
           {history.map((job) => (
             <div
@@ -333,8 +338,7 @@ export function ReportsWorkspace({
               <span>
                 <b className="text-[var(--text-primary)]">{job.fileName}</b>
                 <small className="ml-2 text-[var(--text-muted)] tabular-nums">
-                  {new Date(job.createdAt).toLocaleString()} · expires{" "}
-                  {new Date(job.expiresAt).toLocaleTimeString()}
+                  {new Date(job.createdAt).toLocaleString()}{job.expiresAt && " · expires " + new Date(job.expiresAt).toLocaleTimeString()}
                 </small>
               </span>
               <StatusBadge tone="success">{job.status}</StatusBadge>

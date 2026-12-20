@@ -20,34 +20,21 @@ export default async function StudentDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [enrollments, lectureProgress, completedLectures, quizAttempts] = await Promise.all([
-    admin
-      .from("enrollments")
-      .select("batch_id, course_id, courses(title), batches(name)")
-      .eq("student_id", context.userId)
-      .eq("status", "ACTIVE"),
-    admin
-      .from("lecture_progress")
-      .select("lecture_id, is_unlocked, is_completed, lock_reasons, lectures(lecture_number, title)")
-      .eq("student_id", context.userId)
-      .order("lectures(lecture_number)", { ascending: true })
-      .limit(12),
-    admin
-      .from("lecture_progress")
-      .select("*", { count: "exact", head: true })
-      .eq("student_id", context.userId)
-      .eq("is_completed", true),
-    admin
-      .from("quiz_attempts")
-      .select(
-        "id, quiz_id, attempt_number, score_percentage, passed, quizzes(title, max_attempts)",
-        { count: "exact" }
-      )
-      .eq("student_id", context.userId)
-      .order("started_at", { ascending: false })
-      .limit(10),
+  const [roadmap, quizAttempts] = await Promise.all([
+    admin.rpc("academic_roadmap", { actor: context.userId, payload: { action: "list" } }),
+    admin.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("student_id", context.userId),
   ]);
-
+  type Lesson = { id: string; unlocked: boolean; completed: boolean; lockReasons: string[]; lectureNumber: number; title: string };
+  type Path = { enrollmentId: string; modules: { lectures: Lesson[] }[] };
+  const enrollments = { error: roadmap.error, data: (roadmap.data?.courses ?? []) as Path[] };
+  const lectureProgress = {
+    error: roadmap.error,
+    data: enrollments.data.flatMap(c => c.modules.flatMap(m => m.lectures.map(l => ({
+      lecture_id: c.enrollmentId + l.id, is_unlocked: l.unlocked, is_completed: l.completed,
+      lock_reasons: l.lockReasons, lectures: { lecture_number: l.lectureNumber, title: l.title },
+    })))),
+  };
+  const completedLectures = { error: roadmap.error, count: lectureProgress.data.filter(l => l.is_completed).length };
   const currentUnlocked = (lectureProgress.data ?? []).find((lp) => lp.is_unlocked && !lp.is_completed);
   const currentLectureObj = currentUnlocked
     ? Array.isArray(currentUnlocked.lectures)

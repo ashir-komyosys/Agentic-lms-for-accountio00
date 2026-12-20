@@ -85,7 +85,7 @@ function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClo
         ).BarcodeDetector;
         if (!Detector) {
           throw new Error(
-            "QR camera scanning is unavailable in this browser. Enter the attendance code below instead."
+            "QR camera scanning is unavailable in this browser. Try a device with QR scanning support."
           );
         }
         stream = await navigator.mediaDevices.getUserMedia({
@@ -105,7 +105,7 @@ function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClo
             }
           } catch {
             setError(
-              "Could not read the QR. Hold the camera steady or use the attendance code."
+              "Could not read the QR. Hold the camera steady and try again."
             );
           }
           timer = window.setTimeout(() => void scan(), 350);
@@ -159,7 +159,7 @@ function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClo
           </AlertBanner>
         )}
         <p className="mt-2.5 text-[11px] text-[var(--text-muted)]">
-          Camera scanning is a local demo interaction and does not verify physical presence.
+          Only scan a code from your current classroom session.
         </p>
       </Card>
     </div>
@@ -174,6 +174,7 @@ export function AttendanceWorkspace({
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [records, setRecords] = useState<RecordItem[]>([]);
+  const [demo, setDemo] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [canCorrect, setCanCorrect] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -190,6 +191,7 @@ export function AttendanceWorkspace({
       if (!response.ok) {
         throw new Error(data.message ?? data.error ?? "Attendance workspace is unavailable.");
       }
+      setDemo(data.mode === "demo_mock");
       setClasses(data.classes);
       setSessions(data.sessions);
       setRecords(data.records);
@@ -286,7 +288,7 @@ export function AttendanceWorkspace({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Attendance · Simulated"
+        eyebrow={demo ? "Attendance · Simulated" : "Attendance"}
         title={
           isStudent
             ? "My Attendance"
@@ -294,7 +296,7 @@ export function AttendanceWorkspace({
             ? "Live Class Attendance"
             : "Attendance Monitoring"
         }
-        description="Demo records illustrate the attendance workflow; QR check-in does not verify physical presence."
+        description={demo ? "Demo records illustrate the attendance workflow." : "Scan the rotating classroom QR code during an active attendance session."}
         actions={
           <button
             type="button"
@@ -396,7 +398,7 @@ export function AttendanceWorkspace({
                       >
                         Scan QR
                       </button>
-                      <label className="flex min-w-48 flex-1 gap-2">
+                      {demo && <label className="flex min-w-48 flex-1 gap-2">
                         <input
                           value={code}
                           onChange={(event) => setCode(event.target.value)}
@@ -411,7 +413,7 @@ export function AttendanceWorkspace({
                         >
                           Check in
                         </button>
-                      </label>
+                      </label>}
                     </div>
                   </div>
                 ))}
@@ -469,7 +471,7 @@ export function AttendanceWorkspace({
               <SectionHeader
                 title="Start a class session"
                 description="Session length and QR rotation are resolved from the policy engine."
-                action={<StatusBadge tone="warning">DEMO ATTENDANCE</StatusBadge>}
+                action={demo && <StatusBadge tone="warning">DEMO ATTENDANCE</StatusBadge>}
               />
               <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
                 <select
@@ -482,7 +484,7 @@ export function AttendanceWorkspace({
                     Select an assigned class
                   </option>
                   {classes
-                    .filter((item) => item.status !== "CANCELLED" && item.status !== "COMPLETED")
+                    .filter((item) => item.status === "SCHEDULED" || (demo && item.status === "IN_PROGRESS"))
                     .map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.courseName} · {item.batchName} · {item.lectureTitle}

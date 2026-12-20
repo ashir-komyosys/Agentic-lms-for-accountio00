@@ -30,11 +30,15 @@ type Lecture = {
   status: string;
   unlocked: boolean;
   completed: boolean;
+  activityCompleted?: boolean;
+  requirements?: string[];
   lockReasons: string[];
   mandatoryAssignmentCount: number;
   mandatoryQuizCount: number;
 };
 type Course = {
+  enrollmentId?: string;
+  nextLectureId?: string;
   id: string;
   title: string;
   description: string;
@@ -64,9 +68,10 @@ export function LearningPathWorkspace() {
       }
       const nextCourses = data.courses as Course[];
       setCourses(nextCourses);
-      setSelectedCourseId((current) =>
-        nextCourses.some((course) => course.id === current) ? current : nextCourses[0]?.id ?? ""
-      );
+      setSelectedCourseId((current) => {
+        const match = nextCourses.find(c => c.enrollmentId === current || c.id === current) ?? nextCourses[0];
+        return match?.enrollmentId ?? match?.id ?? "";
+      });
       setSelectedLectureId((current) =>
         nextCourses
           .flatMap((course) => course.modules.flatMap((module) => module.lectures))
@@ -76,6 +81,7 @@ export function LearningPathWorkspace() {
       );
       setMessage("");
     } catch (error) {
+      setCourses([]);
       setMessage(
         error instanceof Error ? error.message : "Could not load your learning path."
       );
@@ -88,13 +94,14 @@ export function LearningPathWorkspace() {
     void load();
   }, [load]);
 
-  const course = courses.find((item) => item.id === selectedCourseId);
+  const course = courses.find((item) => (item.enrollmentId ?? item.id) === selectedCourseId);
   const lectures = useMemo(
     () => course?.modules.flatMap((module) => module.lectures) ?? [],
     [course]
   );
   const selected =
-    lectures.find((lecture) => lecture.id === selectedLectureId) ??
+    lectures.find((lecture) => lecture.unlocked && lecture.id === selectedLectureId) ??
+    lectures.find(lecture => lecture.unlocked && lecture.id === course?.nextLectureId) ??
     lectures.find((lecture) => lecture.unlocked) ??
     null;
   const doneCount = lectures.filter((lecture) => lecture.completed).length;
@@ -108,7 +115,7 @@ export function LearningPathWorkspace() {
       const response = await fetch("/api/v1/learning-path", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "complete_activity", lectureId: selected.id }),
+        body: JSON.stringify({ action: "complete_activity", lectureId: selected.id, enrollmentId: course?.enrollmentId }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -157,7 +164,7 @@ export function LearningPathWorkspace() {
                     }}
                   >
                     {courses.map((item) => (
-                      <option key={item.id} value={item.id}>
+                      <option key={item.enrollmentId ?? item.id} value={item.enrollmentId ?? item.id}>
                         {item.title} · {item.batchName}
                       </option>
                     ))}
@@ -289,6 +296,7 @@ export function LearningPathWorkspace() {
                   </StatusBadge>
                 </div>
 
+                {Boolean(selected.requirements?.length) && <AlertBanner tone="info">{selected.requirements?.join(" ")}</AlertBanner>}
                 {selected.summary && (
                   <p className="mt-4 rounded-xl border border-[var(--primary)]/20 bg-[var(--primary-soft)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)] sm:text-sm">
                     {selected.summary}
@@ -327,11 +335,11 @@ export function LearningPathWorkspace() {
                   </div>
                   <button
                     type="button"
-                    disabled={selected.completed || saving}
+                    disabled={selected.activityCompleted || selected.completed || saving}
                     onClick={() => void completeActivity()}
                     className="shrink-0 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {selected.completed
+                    {selected.activityCompleted || selected.completed
                       ? "Activity complete"
                       : saving
                       ? "Saving…"

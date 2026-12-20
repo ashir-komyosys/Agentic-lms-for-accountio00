@@ -1,3 +1,4 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
@@ -9,7 +10,7 @@ import { resolveEffectivePolicy } from "@/lib/policy/engine";
 
 const decisionSchema = z.object({
   decision: z.enum(["APPROVED", "REJECTED", "INFO_REQUESTED"]),
-  reason: z.string().min(3),
+  reason: z.string().trim().min(3).max(2000),
   expectedVersion: z.number().int().positive().optional(),
 });
 
@@ -55,12 +56,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   }
 
-  if (!["SUPER_ADMIN","ADMIN","ORGANIZATION_COORDINATOR"].includes(context.primaryRole)) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  if (!context.emailVerified || context.accountStatus !== "ACTIVE" ||
+      !["SUPER_ADMIN","ADMIN","ORGANIZATION_COORDINATOR"].includes(context.primaryRole) ||
+      (context.primaryRole === "ADMIN" && !context.assignedRoles.some(r => r.roleCode === "ADMIN" && !r.organizationId && !r.customRoleId)))
+    return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("approval_requests")
     .select("id,request_code,request_type,organization_id,assigned_reviewer_role,title,reason,status,version,created_at")
-    .in("request_type", ["STUDENT_APPLICATION","TEACHER_APPLICATION"])
+    .in("request_type", ["STUDENT_APPLICATION","TEACHER_APPLICATION","QUIZ_RESET"])
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -72,7 +76,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await query;
   if (error) {
-    return NextResponse.json({ error: "QUERY_FAILED", message: error.message }, { status: 500 });
+    return NextResponse.json({ error: "QUERY_FAILED", message: "Could not load approvals." }, { status: 500 });
   }
 
   return NextResponse.json({ requests: (data ?? []).filter(row => authorizeAction(context, requiredApprovalPermission(row.request_type), { organizationId: row.organization_id }).allowed) });
@@ -140,18 +144,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ mode: "demo_mock", request: demoRequest });
   }
 
+  if (!context.emailVerified || context.accountStatus !== "ACTIVE" ||
+      !["SUPER_ADMIN","ADMIN","ORGANIZATION_COORDINATOR"].includes(context.primaryRole) ||
+      (context.primaryRole === "ADMIN" && !context.assignedRoles.some(r => r.roleCode === "ADMIN" && !r.organizationId && !r.customRoleId)))
+    return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  if (!z.uuid().safeParse(requestId).success || !parsed.data.expectedVersion)
+    return NextResponse.json({ error: "INVALID_REQUEST" }, { status: 400 });
   const admin = createSupabaseAdminClient();
-  const { data: reqRow } = await admin
+  let lookup = admin
     .from("approval_requests")
-    .select("*")
-    .eq("id", requestId)
-    .single();
+    .select("id,request_type,organization_id")
+    .eq("id", requestId);
+  if (context.primaryRole === "ORGANIZATION_COORDINATOR") {
+    lookup = lookup.in("organization_id", context.subject.activeOrgMemberships)
+      .eq("assigned_reviewer_role", context.primaryRole).eq("request_type", "STUDENT_APPLICATION");
+  }
+  const { data: reqRow, error } = await lookup.maybeSingle();
+  if (error) return NextResponse.json({ error: "QUERY_FAILED" }, { status: 503 });
 
   if (!reqRow) {
     return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
   }
 
-  if (!["TEACHER_APPLICATION","STUDENT_APPLICATION"].includes(reqRow.request_type)) return NextResponse.json({ error: "WORKFLOW_UNAVAILABLE" }, { status: 501 });
+  if (!["TEACHER_APPLICATION","STUDENT_APPLICATION","QUIZ_RESET"].includes(reqRow.request_type)) return NextResponse.json({ error: "WORKFLOW_UNAVAILABLE" }, { status: 501 });
   const requiredPerm =
     reqRow.request_type === "QUIZ_RESET"
       ? "quizzes.reset.approve"
@@ -179,6 +194,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
   }
 
+  if (reqRow.request_type === "QUIZ_RESET") {
+    if (parsed.data.decision === "INFO_REQUESTED" || !parsed.data.expectedVersion)
+      return NextResponse.json({ error: "INVALID_DECISION" }, { status: 422 });
+    return academicRequest(context, "academic_quizzes", { action: "review_reset", requestId, ...parsed.data });
+  }
+
   // Execute transactional atomic decision via PostgreSQL function
   const { data: updated, error: rpcError } = await admin.rpc("review_application", {
     p_request_id: requestId,
@@ -189,6 +210,7 @@ export async function POST(request: Request) {
   });
 
   if (rpcError) {
+    if (rpcError.code === "42501") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     const isConflict = rpcError.message.includes("CONFLICT_");
     return NextResponse.json(
       { error: isConflict ? "CONFLICT" : "RPC_FAILED", message: isConflict ? "Check email verification and refresh the application." : "Decision could not be saved." },

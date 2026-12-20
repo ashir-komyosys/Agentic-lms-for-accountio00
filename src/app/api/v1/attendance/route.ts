@@ -1,3 +1,4 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -17,7 +18,7 @@ export async function GET() {
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 });
+  if (context.mode === "supabase") return academicRequest(context, "academic_attendance", { action: "list" });
   const store = getDemoStore();
   const user = store.users.find((item) => item.id === context.userId);
   const myEnrollments = store.enrollments.filter((item) => item.studentId === context.userId && item.status === "ACTIVE");
@@ -59,7 +60,10 @@ export async function POST(request: Request) {
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 });
+  if (context.mode === "supabase") {
+    if (parsed.data.action === "check_in") return NextResponse.json({ error: "SIGNED_QR_REQUIRED" }, { status: 403 });
+    return academicRequest(context, "academic_attendance", parsed.data, parsed.data.action === "start_session" ? 201 : 200);
+  }
   const store = getDemoStore();
   const input = parsed.data;
   const user = store.users.find((item) => item.id === context.userId);

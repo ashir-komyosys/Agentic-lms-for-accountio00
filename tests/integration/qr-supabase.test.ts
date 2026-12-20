@@ -6,6 +6,7 @@ import { generateSignedQrToken } from "@/lib/attendance/qr";
 const mocks = vi.hoisted(() => ({
   loadContext: vi.fn(),
   from: vi.fn(),
+  rpc: vi.fn(),
   audit: vi.fn(),
   responses: {} as Record<string, { data: unknown; error: unknown }>,
   inserts: [] as Array<{ table: string; value: Record<string, unknown> }>,
@@ -15,7 +16,7 @@ vi.mock("@/lib/auth/session", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/auth/session")>(),
   loadServerAuthContext: mocks.loadContext,
 }));
-vi.mock("@/lib/supabase/server", () => ({ createSupabaseAdminClient: () => ({ from: mocks.from }) }));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock("@/lib/audit/logger", () => ({ recordAuditEvent: mocks.audit }));
 
 import { GET, POST } from "@/app/api/v1/attendance/qr/route";
@@ -73,6 +74,7 @@ beforeEach(() => {
     attendance_records: { data: { id: "record", session_id: sessionId, student_id: "student", status: "PRESENT", checked_in_at: new Date().toISOString() }, error: null },
     teacher_assignments: { data: { id: "assignment" }, error: null },
   };
+  mocks.rpc.mockReset().mockResolvedValue({ data: { allowed: true } });
   mocks.inserts = [];
   mocks.from.mockImplementation(query);
 });
@@ -102,6 +104,15 @@ describe("Supabase QR attendance authorization", () => {
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "ATTENDANCE_QR_CHECKIN" }));
   });
 
+  it("reports an unconfirmed audit instead of a successful check-in", async () => {
+    signIn("STUDENT");
+    mocks.audit.mockResolvedValueOnce(false);
+    const response = await checkIn();
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toBe("AUDIT_UNCONFIRMED");
+    expect(mocks.inserts).toHaveLength(1);
+  });
+
   it("leaves the database uniqueness rule authoritative for duplicate scans", async () => {
     signIn("STUDENT");
     mocks.responses.attendance_records = { data: null, error: { code: "23505" } };
@@ -129,6 +140,8 @@ describe("Supabase QR attendance authorization", () => {
     const url = `http://localhost/api/v1/attendance/qr?sessionId=${sessionId}`;
     expect((await GET(new Request(url))).status).toBe(403);
     mocks.responses.teacher_assignments = { data: { id: "assignment" }, error: null };
+    mocks.rpc.mockResolvedValueOnce({ error: { code: "42501" } });
+    expect((await GET(new Request(url))).status).toBe(403);
     expect((await GET(new Request(url))).status).toBe(200);
   });
 });

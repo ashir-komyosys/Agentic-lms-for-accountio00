@@ -24,29 +24,12 @@ export default async function AdminDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [
-    activeBatches,
-    enrolledStudents,
-    pendingResets,
-    pendingApprovals,
-    certReady,
-    batches,
-    latestRequests,
-  ] = await Promise.all([
-    admin.from("batches").select("*", { count: "exact", head: true }).eq("status", "ACTIVE"),
-    admin.from("enrollments").select("*", { count: "exact", head: true }).eq("status", "ACTIVE"),
-    admin.from("quiz_reset_requests").select("*", { count: "exact", head: true }).eq("status", "PENDING"),
-    admin.from("approval_requests").select("*", { count: "exact", head: true }).eq("status", "PENDING"),
-    admin.from("certificate_eligibility").select("*", { count: "exact", head: true }).eq("meets_policy", true),
-    admin
-      .from("batches")
-      .select("id, code, name, status, start_date, end_date")
-      .order("created_at", { ascending: false })
-      .limit(5),
-    admin.from("approval_requests").select("*").order("created_at", { ascending: false }).limit(6),
-  ]);
-  const countValue = (result: { count: number | null; error: unknown }) =>
-    result.error ? "Unavailable" : result.count ?? "Unavailable";
+  const { data, error } = await admin.rpc("academic_dashboard", { actor: context.userId });
+  const countValue = (key: string) => error || typeof data?.[key] !== "number" ? "Unavailable" : data[key];
+  type Batch = { id: string; name: string; code: string; start_date: string; end_date: string; status: string };
+  type Review = { id: string; title: string; request_code: string; request_type: string; status: string };
+  const batches = { data: data?.batches as Batch[] | null, error: error || data?.active == null };
+  const latestRequests = { data: data?.requests as Review[] | null, error: error || data?.pending == null };
 
   return (
     <AppShell
@@ -73,11 +56,11 @@ export default async function AdminDashboardPage() {
         />
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          <KpiCard label="Active Batches" value={countValue(activeBatches)} icon={<BookOpen className="h-4 w-4" />} />
-          <KpiCard label="Active Enrollments" value={countValue(enrolledStudents)} icon={<Users className="h-4 w-4" />} />
-          <KpiCard label="Pending Approvals" value={countValue(pendingApprovals)} icon={<CheckSquare className="h-4 w-4" />} />
-          <KpiCard label="Quiz Reset Queue" value={countValue(pendingResets)} icon={<RotateCcw className="h-4 w-4" />} />
-          <KpiCard label="Certificates Eligible" value={countValue(certReady)} icon={<Award className="h-4 w-4" />} />
+          <KpiCard label="Active Batches" value={countValue("active")} icon={<BookOpen className="h-4 w-4" />} />
+          <KpiCard label="Active Enrollments" value={countValue("enrolled")} icon={<Users className="h-4 w-4" />} />
+          <KpiCard label="Pending Approvals" value={countValue("pending")} icon={<CheckSquare className="h-4 w-4" />} />
+          <KpiCard label="Quiz Reset Queue" value={countValue("resets")} icon={<RotateCcw className="h-4 w-4" />} />
+          <KpiCard label="Certificates Eligible" value={countValue("certificates")} icon={<Award className="h-4 w-4" />} />
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">

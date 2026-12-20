@@ -1,3 +1,118 @@
+# Local academic backend checkpoint · 2026-12-20
+
+The branch began clean on main at 8993cae1e866b2a0894d6279b16883fecb9f6894, matching origin/main when inspected. The Accountio V2 layout and 96 page files are preserved. There are now 46 API and callback handlers, up from 45. [API matrix](API_IMPLEMENTATION_MATRIX.md) records the operation-level split. [Gap analysis](PRODUCTION_GAP_ANALYSIS.md) counts database behaviors separately from hosted acceptance.
+
+**Release blocked.** Hosted history was previously confirmed through migration 017. Six additional local migrations, 018–023, are required for this code. No new hosted migration, invitation, account, email, owner change, import, deployment or push was performed. Do not run this academic revision against the hosted 017 schema expecting the new routes to work. Missing functions fail closed.
+
+## What changed
+
+The previous version relied on demo storage for primary learning, schedules, attendance management, files, coursework, quizzes and reports. Course assignment and course ownership also needed separate rules. The updated handlers use the existing server session and scoped PostgreSQL functions. Demo mode stays separate.
+
+- Added institution ownership, independent copies, authorization checks, instructor boundaries, publication snapshots, search, archive, restore, curriculum updates, roster changes and dashboard scope. Added an applicant reply flow and a server-side denied-roadmap redirect.
+- Connected recurring classes and change review, QR sessions, attendance corrections, enrollment-specific roadmap access and prerequisites. Added private learning resources, upload reservations, version metadata and access-checked downloads.
+- Connected assignment drafts, publication, rubric grading, private draft grades, revisions, versioned submissions, review notifications and archival. Added a competing-submission check with two connections.
+- Connected question banks, quiz drafts, availability, publication, archive, timers, autosave, grading, attempt limits, reset approval and progression. A mandatory quiz in one batch leaves another cohort's roadmap unaffected.
+- Added enrollment-scoped report previews, options and CSV/XLSX downloads. The UI shows authorization history, which records permission to export. It cannot confirm a file was saved. Active enrollment reports are limited to 100 preview rows and 5,000 exported rows. No job queue or persistent export objects yet.
+- Added transactional academic audit events and rollback tests. See [course ownership](COURSE_OWNERSHIP.md) and [migration review, risks and recovery](BACKEND_COMPLETION_PLAN.md).
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| Before edits | 136 Vitest tests across 25 files |
+| Local unit, demo integration and mocked contracts | 156/156 Vitest tests across 29 files including resource, assignment, quiz and report API contracts. The mocked clients do not verify hosted services. |
+| TypeScript, Next lint, production build | Passed with local binaries. No lint warnings or errors. Next completed 142/142 generation steps. |
+| Isolated PostgreSQL 17 | All 23 migrations loaded from scratch with synthetic Auth and Storage tables. Role isolation, published teacher content, approval replay, denial expiry, concurrent submissions, deadlines, grade visibility, manual review, scoped totals, audit rollback, restart and reconnect passed. |
+| Edge development demo | First full run 8/12. Protected route redirect, portfolio, quiz and role login failed during that run. Added a server-side route guard. The timed-out journeys passed on focused retries. The quiz progression journey passed again after the final UI changes. All 12 distinct journeys passed across runs, including the new course journey. A single clean 12/12 run after all changes remains outstanding. |
+| Local Supabase | Docker daemon unavailable. Actual GoTrue, PostgREST, Storage, captured mail and connected browser acceptance were not run. |
+| Hosted | No new hosted verification. Prior owner sign-in and organization creation are the live baseline. |
+| Dry run | 414 local records, 179 scanned files, zero relationship errors and zero missing references. None of the scanned files matched store references. Reconcile before migration. No data uploaded. |
+
+## Resume here
+
+Start with certificate eligibility in `src/app/api/v1/certificates/route.ts` and `src/lib/certificates/eligibility.ts`. Calculate completion from current enrollment, published coursework, grades, policy thresholds, quiz results and attendance. Validate in the isolated two-school harness before adding issuance and private distribution. Keep prior attempts and certificates intact. The remaining certificate steps, report jobs, permission editors, research, supporting modules, provider integrations and full-stack checks are tracked in the linked gap analysis. The six-file review packet is a proposal only. Separate approval is needed for any remote change.
+
+### Files changed in this local checkpoint
+
+<details>
+<summary>Source, database, tests and documentation</summary>
+
+```text
+docs/API_IMPLEMENTATION_MATRIX.md
+docs/BACKEND_COMPLETION_PLAN.md
+docs/COURSE_OWNERSHIP.md
+docs/DATABASE_SCHEMA.md
+docs/DATA_MIGRATION_PLAN.md
+docs/IMPLEMENTATION_STATUS.md
+docs/PRODUCTION_GAP_ANALYSIS.md
+docs/PRODUCTION_READINESS.md
+docs/REQUIREMENTS_TRACEABILITY.md
+docs/RLS_POLICIES.md
+docs/SUPABASE_SETUP.md
+docs/WORKFLOW_IMPLEMENTATION_MATRIX.md
+scripts/check-postgres.cjs
+src/app/api/v1/application/route.ts
+src/app/api/v1/approvals/route.ts
+src/app/api/v1/assignments/route.ts
+src/app/api/v1/attendance/qr/route.ts
+src/app/api/v1/attendance/route.ts
+src/app/api/v1/auth/register/route.ts
+src/app/api/v1/batches/route.ts
+src/app/api/v1/courses/route.ts
+src/app/api/v1/curriculum/route.ts
+src/app/api/v1/enrollments/route.ts
+src/app/api/v1/learning-path/route.ts
+src/app/api/v1/policies/route.ts
+src/app/api/v1/quizzes/route.ts
+src/app/api/v1/reports/route.ts
+src/app/api/v1/resources/route.ts
+src/app/api/v1/schedules/route.ts
+src/app/auth/status/ApplicationReply.tsx
+src/app/auth/status/page.tsx
+src/app/dashboard/admin/action-center/ActionCenter.tsx
+src/app/dashboard/admin/page.tsx
+src/app/dashboard/shared/AttendanceWorkspace.tsx
+src/app/dashboard/shared/ReportsWorkspace.tsx
+src/app/dashboard/shared/ResourcesWorkspace.tsx
+src/app/dashboard/student/assignments/page.tsx
+src/app/dashboard/student/learning-path/LearningPathWorkspace.tsx
+src/app/dashboard/student/learning-path/page.tsx
+src/app/dashboard/student/page.tsx
+src/app/dashboard/student/quizzes/page.tsx
+src/app/dashboard/teacher/assignments/TeacherAssignments.tsx
+src/app/dashboard/teacher/attendance/lcd/AttendancePresentation.tsx
+src/app/dashboard/teacher/page.tsx
+src/app/dashboard/teacher/quizzes/page.tsx
+src/components/dashboard/BatchManager.tsx
+src/components/dashboard/CourseManager.tsx
+src/components/dashboard/CurriculumEditor.tsx
+src/components/dashboard/EnrollmentManager.tsx
+src/components/dashboard/RoleReportsPage.tsx
+src/components/layout/RoleNav.tsx
+src/lib/academic-files.ts
+src/lib/audit/logger.ts
+src/lib/auth/session.ts
+src/lib/supabase/academic.ts
+supabase/migrations/20261220000018_academic_ownership_and_operations.sql
+supabase/migrations/20261220000019_timetable_and_attendance.sql
+supabase/migrations/20261220000020_private_learning_resources.sql
+supabase/migrations/20261220000021_assignments_and_submissions.sql
+supabase/migrations/20261220000022_quiz_workflow.sql
+supabase/migrations/20261220000023_scoped_academic_reports.sql
+tests/e2e/course-curriculum.spec.ts
+tests/integration/academic-course-demo.test.ts
+tests/integration/assignments-supabase.test.ts
+tests/integration/courses-supabase.test.ts
+tests/integration/qr-supabase.test.ts
+tests/integration/quizzes-supabase.test.ts
+tests/integration/reports-supabase.test.ts
+tests/integration/resources-supabase.test.ts
+```
+
+</details>
+
+## Earlier checkpoints
+
 ## UI/UX modernization milestone — 2026-12-20
 
 Completed the Accountio V2 UI/UX redesign across the existing application (`D:\NEW_LMS`), preserving all Next.js 15 App Router contracts, TypeScript types, RBAC permission checks, policy engine resolution, demo persistence, and Supabase server isolation boundaries.

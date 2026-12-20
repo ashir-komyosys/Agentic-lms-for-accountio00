@@ -24,6 +24,8 @@ type Quiz = {
   isMandatory: boolean;
   questionIds: string[];
   effectiveAttemptLimit: number;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
 };
 type Question = {
   id: string;
@@ -207,7 +209,7 @@ export default function StudentQuizzesPage() {
     setActive(data.attempt);
     setQuestions(data.questions);
     setAnswers(data.attempt.answers ?? {});
-    setRemaining(quiz.timeLimitMinutes * 60);
+    setRemaining(data.remainingSeconds ?? quiz.timeLimitMinutes * 60);
     setQuestionIndex(0);
     setFlagged([]);
   };
@@ -478,6 +480,9 @@ export default function StudentQuizzesPage() {
               const history = attemptsFor(quiz.id);
               const used = history.length;
               const limit = quiz.effectiveAttemptLimit;
+              const passed = history.some((item) => item.passed);
+              const pending = history.some((item) => item.status === "SUBMITTED");
+              const locked = !sessionUser.isDemoMode && (passed || pending);
               return (
                 <Card key={quiz.id} className="flex flex-col justify-between p-5">
                   <div>
@@ -491,6 +496,8 @@ export default function StudentQuizzesPage() {
                       {quiz.questionIds.length} questions · {quiz.timeLimitMinutes} min
                     </p>
                     <p className="mt-2.5 text-xs text-[var(--text-secondary)] tabular-nums">
+                      {quiz.availableFrom && <>Opens {new Date(quiz.availableFrom).toLocaleString()}<br /></>}
+                      {quiz.availableUntil && <>Closes {new Date(quiz.availableUntil).toLocaleString()}<br /></>}
                       Attempts used: {used}/{limit}
                       {used
                         ? ` · Latest: ${
@@ -510,14 +517,14 @@ export default function StudentQuizzesPage() {
                   <div className="mt-4 space-y-2">
                     <button
                       disabled={
-                        used >= limit || history.some((item) => item.status === "IN_PROGRESS")
+                        locked || used >= limit || history.some((item) => item.status === "IN_PROGRESS")
                       }
                       onClick={() => void start(quiz)}
                       className="h-10 w-full rounded-xl bg-[var(--primary)] text-xs font-bold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-50"
                     >
-                      {used >= limit ? "Attempts exhausted" : used ? "Try again" : "Start quiz"}
+                      {locked ? (passed ? "Passed" : "Awaiting review") : used >= limit ? "Attempts exhausted" : used ? "Try again" : "Start quiz"}
                     </button>
-                    {used >= limit && !history.some((item) => item.passed) && (
+                    {used >= limit && !passed && !pending && (
                       <button
                         type="button"
                         className="h-9 w-full rounded-xl border border-[var(--border)] text-xs font-semibold hover:bg-[var(--surface-muted)]"

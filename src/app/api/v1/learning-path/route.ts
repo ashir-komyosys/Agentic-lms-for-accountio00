@@ -1,21 +1,23 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
 import { appendDemoAuditLog, evaluateDemoLectureProgression, getDemoStore } from "@/lib/demo/store";
 
-const activitySchema = z.object({ action: z.literal("complete_activity"), lectureId: z.string().min(1) });
+const activitySchema = z.object({ action: z.literal("complete_activity"), lectureId: z.string().min(1), enrollmentId: z.uuid().optional() });
 
 export async function GET() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  const permission = authorizeAction(context, "courses.read", { organizationId: context.subject.activeOrgMemberships[0] ?? null });
-  if (context.primaryRole !== "STUDENT" || !permission.allowed) return NextResponse.json({ error: "FORBIDDEN", message: permission.reason }, { status: 403 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY", message: "The learning-path workspace is currently available in development demo mode." }, { status: 501 });
+  if (context.mode === "supabase") return academicRequest(context, "academic_roadmap", { action: "list" });
+  if (context.primaryRole !== "STUDENT") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
 
   const store = getDemoStore();
   const enrollments = store.enrollments.filter((item) => item.studentId === context.userId && item.status === "ACTIVE");
-  const courses = enrollments.flatMap((enrollment) => {
+  const authorized = enrollments.filter(e => authorizeAction(context, "courses.read", { organizationId: e.organizationId, studentEnrolled: true }).allowed);
+  if (enrollments.length && !authorized.length) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  const courses = authorized.flatMap((enrollment) => {
     const course = store.courses.find((item) => item.id === enrollment.courseId);
     if (!course) return [];
     const progression = evaluateDemoLectureProgression(store, context.userId, course.id);
@@ -54,14 +56,14 @@ export async function POST(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  const permission = authorizeAction(context, "courses.read", { organizationId: context.subject.activeOrgMemberships[0] ?? null });
-  if (context.primaryRole !== "STUDENT" || !permission.allowed) return NextResponse.json({ error: "FORBIDDEN", message: permission.reason }, { status: 403 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY", message: "Lecture activity completion is currently available in development demo mode." }, { status: 501 });
-
+  if (context.mode === "supabase") {
+    if (!parsed.data.enrollmentId || !z.uuid().safeParse(parsed.data.lectureId).success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 422 });
+    return academicRequest(context, "academic_roadmap", parsed.data);
+  }
   const store = getDemoStore();
   const lecture = store.lectures.find((item) => item.id === parsed.data.lectureId);
   if (!lecture || lecture.status !== "PUBLISHED") return NextResponse.json({ error: "LECTURE_UNAVAILABLE" }, { status: 404 });
-  const enrolled = store.enrollments.some((item) => item.studentId === context.userId && item.courseId === lecture.courseId && item.status === "ACTIVE");
+  const enrolled = context.primaryRole === "STUDENT" && store.enrollments.some((item) => item.studentId === context.userId && item.courseId === lecture.courseId && item.status === "ACTIVE" && authorizeAction(context, "courses.read", { organizationId: item.organizationId, studentEnrolled: true }).allowed);
   if (!enrolled) return NextResponse.json({ error: "NOT_ENROLLED" }, { status: 403 });
   const state = evaluateDemoLectureProgression(store, context.userId, lecture.courseId).find((item) => item.lecture.id === lecture.id);
   if (!state?.unlocked) return NextResponse.json({ error: "LECTURE_LOCKED", message: state?.lockReasons.join(" ") ?? "This lecture is locked." }, { status: 423 });

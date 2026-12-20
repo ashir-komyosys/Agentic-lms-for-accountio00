@@ -30,7 +30,7 @@ type Assignment = {
   dueAt: string;
   isMandatory: boolean;
   instructionsMarkdown: string;
-  referenceFiles?: Array<{ name: string; sizeLabel: string; contentDataUrl?: string }>;
+  referenceFiles?: Array<{ name: string; sizeLabel: string; downloadUrl?: string; contentDataUrl?: string }>;
   rubricCriteria?: Array<{ id: string; criterion: string; maxScore: number }>;
   deliverables: Deliverable[];
 };
@@ -57,7 +57,7 @@ type Submission = {
       fieldKey: string;
       fileName: string;
       sizeBytes: number;
-      contentDataUrl?: string;
+      downloadUrl?: string; contentDataUrl?: string;
     }>;
   }>;
 };
@@ -298,7 +298,7 @@ export default function StudentAssignmentsPage() {
                       type="button"
                       onClick={() => {
                         setSelected(assignment.id);
-                        const draft = submission?.versions.find((version) => version.isDraft);
+                        const draft = submission?.versions.at(-1)?.isDraft ? submission.versions.at(-1) : undefined;
                         setNotes(draft?.notes ?? "");
                         setFiles(
                           Object.fromEntries(
@@ -398,11 +398,11 @@ export default function StudentAssignmentsPage() {
                       <h3 className="text-xs font-bold">Learning resources</h3>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {currentAssignment.referenceFiles
-                          .filter((resource) => resource.contentDataUrl)
+                          .filter((resource) => resource.downloadUrl || resource.contentDataUrl)
                           .map((resource) => (
                             <a
                               key={resource.name}
-                              href={resource.contentDataUrl}
+                              href={resource.downloadUrl ?? resource.contentDataUrl}
                               download={resource.name}
                               className="rounded-xl border border-[var(--primary)]/30 bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-soft)]"
                             >
@@ -459,7 +459,7 @@ export default function StudentAssignmentsPage() {
                       />
                     </label>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      The local demo upload policy allows {maxUploadMb} MB per file. Files are not executed.
+                      Upload up to {maxUploadMb} MB per file. Your course may set a lower limit. Reattach saved files before submitting a new version.
                     </p>
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <button
@@ -493,7 +493,9 @@ export default function StudentAssignmentsPage() {
                           {new Date(version.submittedAt).toLocaleString()}
                         </span>
                         <p className="mt-1 text-[var(--text-secondary)]">
-                          {version.files.map((file) => file.fileName).join(" · ")}
+                          {version.files.map((file) => file.downloadUrl
+                            ? <a className="mr-2 underline" key={file.fieldKey} href={file.downloadUrl}>{file.fileName}</a>
+                            : file.fileName + " ")}
                         </p>
                       </div>
                     )) ?? (

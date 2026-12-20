@@ -185,10 +185,10 @@ export async function POST(request: Request) {
     .single();
 
   if (insertErr) {
-    return NextResponse.json({ error: "INSERT_FAILED", message: insertErr.message }, { status: 500 });
+    return NextResponse.json({ error: "INSERT_FAILED", message: "The change could not be saved." }, { status: 500 });
   }
 
-  await recordAuditEvent({
+  const audited = await recordAuditEvent({
     actorUserId: context.userId,
     actorRole: context.primaryRole,
     action: "POLICY_VERSION_PUBLISHED",
@@ -197,5 +197,8 @@ export async function POST(request: Request) {
     details: { policyKey, scope, versionNumber: nextVersionNumber, value, changeReason },
   });
 
+  if (audited === false) return NextResponse.json({
+    error: "AUDIT_UNCONFIRMED", message: "The record was saved but its audit could not be confirmed. Refresh before retrying.",
+  }, { status: 503 });
   return NextResponse.json({ version: inserted }, { status: 201 });
 }

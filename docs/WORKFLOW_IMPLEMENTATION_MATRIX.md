@@ -1,5 +1,21 @@
 # Workflow implementation matrix
 
+## Superseding checkpoint, 2026-12-20
+
+Use [operation-level evidence](API_IMPLEMENTATION_MATRIX.md) and [acceptance counts](PRODUCTION_GAP_ANALYSIS.md) for current status. The prior snapshot below predates local migrations 018–023. No new hosted operation was authorized.
+
+| Workflow | Database behavior exercised in isolation | Remaining verification |
+| --- | --- | --- |
+| Membership and approval | Registration, information request, reply, activation, suspension and restoration | Email and real multi-role sessions |
+| Curriculum | Owner copies, authoring, publication, batch allocation, enrollment and withdrawal | UI acceptance on an actual Supabase stack |
+| Class and resources | Recurrence, corrections, QR record, restricted file metadata, roadmap | Device check-in, object transfer, link expiry and revocation |
+| Coursework | Submission versions, concurrent submit, private draft grade, revision, published rubric | Browser upload and scan handling |
+| Quiz | Timing, autosave, manual grading, unlock and reset grant | Browser with PostgREST, deadline recovery on abandoned attempts |
+| Reports | Scoped options and rows, active enrollment totals, authorized export log | Private asynchronous files, PDF and ZIP |
+| Certification | Existing public verification route | Eligibility, issuance, distribution, correction and revocation from PostgreSQL |
+
+## Earlier snapshot
+
 Snapshot: 2026-12-19. This records what the application does today, based on route inspection and the verification in [Implementation Status](IMPLEMENTATION_STATUS.md). A table or page in the database is not proof of an operational workflow. The protected remote project is `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`), branch labeled `production`; migrations 001–017 are applied. No further remote mutation is authorized by this document.
 
 | Workflow | Current state | Evidence and next exit condition |

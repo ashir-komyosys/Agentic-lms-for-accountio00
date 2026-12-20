@@ -35,6 +35,8 @@ type Lecture = {
   status: string;
 };
 type Quiz = {
+  status?: "DRAFT" | "PUBLISHED";
+  canManage?: boolean;
   id: string;
   title: string;
   batchId?: string;
@@ -80,6 +82,9 @@ export default function TeacherQuizzesPage() {
   const [learningObjective, setLearningObjective] = useState("");
   const [search, setSearch] = useState("");
   const [editingQuestion, setEditingQuestion] = useState("");
+  const [live, setLive] = useState(false);
+  const [availableFrom, setAvailableFrom] = useState("");
+  const [availableUntil, setAvailableUntil] = useState("");
   const [quizTitle, setQuizTitle] = useState("");
   const [batchId, setBatchId] = useState("");
   const [lectureId, setLectureId] = useState("");
@@ -115,6 +120,7 @@ export default function TeacherQuizzesPage() {
       setMessage(data.message ?? data.error);
       return;
     }
+    setLive(data.source === "supabase");
     setQuestions(data.questions);
     setQuizzes(data.quizzes);
     setAttempts(data.attempts);
@@ -240,11 +246,26 @@ export default function TeacherQuizzesPage() {
     }
   };
 
+  const changeStatus = async (quiz: Quiz) => {
+    const archive = quiz.status === "PUBLISHED";
+    if (archive && !window.confirm("Archive this quiz and remove it from the learning path?")) return;
+    try {
+      await post({ action: archive ? "archive_quiz" : "publish_quiz", quizId: quiz.id });
+      await reload();
+      setMessage(archive ? "Quiz archived." : "Quiz published.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update quiz."); }
+  };
+
   const publishQuiz = async (event: FormEvent) => {
     event.preventDefault();
     try {
       const result = await post({
         action: "create_quiz",
+        ...(live && {
+          status: (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft" ? "DRAFT" : "PUBLISHED",
+          availableFrom: availableFrom ? new Date(availableFrom).toISOString() : undefined,
+          availableUntil: availableUntil ? new Date(availableUntil).toISOString() : undefined,
+        }),
         courseId,
         batchId,
         lectureId,
@@ -254,7 +275,9 @@ export default function TeacherQuizzesPage() {
         isMandatory: mandatory,
         questionIds: selectedQuestions,
       });
-      setMessage("Quiz published for enrolled students.");
+      setMessage(result.quiz.status === "DRAFT" ? "Draft saved." : "Quiz published for enrolled students.");
+      setAvailableFrom("");
+      setAvailableUntil("");
       setQuizzes((current) => [result.quiz, ...current]);
       setQuizTitle("");
       setSelectedQuestions([]);
@@ -533,6 +556,11 @@ export default function TeacherQuizzesPage() {
               <p className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs text-[var(--text-secondary)]">
                 Passing threshold and attempt limits are resolved from the centralized policy service when each student starts.
               </p>
+              {live && <div className="grid gap-2 text-xs">
+                <label className="acc-form-field">Opens (local time)<input type="datetime-local" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
+                <label className="acc-form-field">Closes (local time)<input type="datetime-local" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>
+                <button type="submit" value="draft" disabled={!selectedQuestions.length || !batchId || !lectureId} className="h-10 rounded-xl border font-semibold">Save draft quiz</button>
+              </div>}
               <button
                 disabled={!selectedQuestions.length || !batchId || !lectureId}
                 className="h-11 w-full rounded-xl bg-[var(--primary)] text-xs font-bold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-50"
@@ -543,7 +571,7 @@ export default function TeacherQuizzesPage() {
 
             <div className="mt-6 border-t border-[var(--border)] pt-5">
               <h3 className="text-sm font-bold tabular-nums">
-                Published quizzes · {quizzes.length}
+                {live ? "Quizzes" : "Published quizzes"} · {quizzes.length}
               </h3>
               <div className="mt-2.5 space-y-2">
                 {quizzes.map((quiz) => (
@@ -551,7 +579,10 @@ export default function TeacherQuizzesPage() {
                     key={quiz.id}
                     className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
                   >
-                    <span className="font-semibold">{quiz.title}</span>
+                    <span className="font-semibold">{quiz.title}{quiz.status === "DRAFT" ? " · Draft" : ""}</span>
+                    {live && quiz.canManage && <button type="button" className="underline" onClick={() => void changeStatus(quiz)}>
+                      {quiz.status === "DRAFT" ? "Publish" : "Archive"}
+                    </button>}
                     <StatusBadge tone="neutral">
                       {quiz.questionIds.length} questions · {quiz.timeLimitMinutes} min
                     </StatusBadge>

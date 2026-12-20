@@ -1,3 +1,4 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -19,10 +20,17 @@ const submitSchema = z.object({ action: z.literal("submit_attempt"), attemptId: 
 const resetSchema = z.object({ action: z.literal("request_reset"), quizId: z.string().uuid(), reason: z.string().trim().min(10).max(2000) });
 const bodySchema = z.discriminatedUnion("action", [questionSchema, editQuestionSchema, questionOperationSchema.extend({ action: z.literal("duplicate_question") }), questionOperationSchema.extend({ action: z.literal("archive_question") }), quizSchema, attemptSchema, resumeAttemptSchema, saveAnswersSchema, gradeAttemptSchema, submitSchema, resetSchema]);
 
+const liveSchema = z.union([
+  quizSchema.extend({ status: z.enum(["DRAFT", "PUBLISHED"]).default("PUBLISHED"),
+    availableFrom: z.string().datetime().optional(), availableUntil: z.string().datetime().optional() }).strict(),
+  z.object({ action: z.enum(["publish_quiz", "archive_quiz"]), quizId: z.string().uuid() }),
+  bodySchema.refine((body) => body.action !== "create_quiz"),
+]);
+
 export async function GET() {
   const { context, errorCode } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: errorCode ?? "UNAUTHENTICATED" }, { status: errorCode === "NOT_CONFIGURED" ? 503 : 401 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 });
+  if (context.mode !== "demo_mock") return academicRequest(context, "academic_quizzes", { action: "list" });
   const store = getDemoStore();
   const visibleBatchIds = new Set(store.batches.filter((batch) => {
     if (context.primaryRole === "SUPER_ADMIN" || context.primaryRole === "ADMIN") return true;
@@ -49,7 +57,11 @@ export async function GET() {
 export async function POST(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: errorCode ?? "UNAUTHENTICATED" }, { status: errorCode === "NOT_CONFIGURED" ? 503 : 401 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 });
+  if (context.mode !== "demo_mock") {
+    const parsed = liveSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
+    return academicRequest(context, "academic_quizzes", parsed.data, ["create_question","duplicate_question","create_quiz","start_attempt","request_reset"].includes(parsed.data.action) ? 201 : 200);
+  }
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const data = parsed.data;

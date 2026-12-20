@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { authorizeAction } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/AppShell";
 import { STUDENT_NAV } from "@/components/layout/RoleNav";
 import { LearningPathWorkspace } from "@/app/dashboard/student/learning-path/LearningPathWorkspace";
@@ -7,6 +9,9 @@ export default async function StudentLearningPathPage() {
   const guard = await requireRoleWorkspace(["STUDENT"]);
   if ("unconfigured" in guard) return guard.unconfigured;
   const { context } = guard;
+  if (context.primaryRole === "STUDENT" && !context.assignedRoles.some(({ organizationId }) =>
+    authorizeAction(context, "courses.read", { organizationId, studentEnrolled: true }).allowed
+  )) redirect("/dashboard/student");
 
   return <AppShell
     roleLabel="Student Learning Workspace"

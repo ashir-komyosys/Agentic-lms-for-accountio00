@@ -1,3 +1,7 @@
+## Evidence update, 2026-12-20
+
+The [operation matrix](API_IMPLEMENTATION_MATRIX.md) replaces older demo-only classifications for academic routes. [Acceptance coverage](PRODUCTION_GAP_ANALYSIS.md) separates browser, SQL, storage and hosted evidence. [Ownership](COURSE_OWNERSHIP.md) and the [migration packet](BACKEND_COMPLETION_PLAN.md) cover pending 018–023. Track remaining work there and in [implementation status](IMPLEMENTATION_STATUS.md). No production acceptance is implied by a demo journey or database fixture.
+
 ## Current requirements evidence — 2026-12-19
 
 Use [Workflow Implementation Matrix](WORKFLOW_IMPLEMENTATION_MATRIX.md) as the current per-workflow status. Local TypeScript, compatibility-mode ESLint, 129/129 Vitest tests, a Next.js production build, 11/11 complete Edge demo journeys and isolated PostgreSQL loading of all 17 migrations pass. The dependency audit reports no known findings after the spreadsheet and package updates. The verified-TLS remote read-only check confirms 17 applied migrations, active owner, selected grants, audit guard, Auth health and directory confidentiality. The only live end-to-end product slice verified remains owner sign-in plus one approved organization creation and persistence. Demo workflow coverage does not imply live Supabase acceptance; no additional remote user or record was created in this checkpoint.

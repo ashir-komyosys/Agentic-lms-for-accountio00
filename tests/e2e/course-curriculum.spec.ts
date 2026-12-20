@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+test("admin publishes a lecture and course, reloads and archives the course", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.request.post("/api/v1/demo/session", { data: { action: "reset_store" } });
+  await page.goto("/auth/signin");
+  await page.getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("combobox", { name: "Choose a demo account" }).selectOption("admin@demo.accountio.test");
+  await page.getByRole("button", { name: /Quick sign in/ }).click();
+  await expect(page).toHaveURL(/dashboard\/admin$/, { timeout: 30_000 });
+  const catalog = page.locator("#courses");
+  const title = "Applied field research " + Date.now();
+  await catalog.getByPlaceholder("e.g. Applied AI & Machine Learning").fill(title);
+  await catalog.locator("#course-form textarea").fill("A practical course on field research methods.");
+  await catalog.getByRole("button", { name: "Create Draft Course" }).click();
+  await catalog.getByLabel("Filter courses").fill(title);
+  await catalog.getByRole("button", { name: "Manage curriculum" }).click();
+  await catalog.getByPlaceholder("e.g. Python Fundamentals").fill("Field work");
+  await catalog.getByRole("button", { name: "Add Module" }).click();
+  await expect(catalog.getByRole("option", { name: "1. Field work" })).toBeAttached();
+  await catalog.getByPlaceholder("e.g. Functions and Loops").fill("Field observations");
+  await catalog.getByLabel(/Lecture content/).fill("Compare observations with your field journal.");
+  await catalog.getByRole("button", { name: "Add Lecture" }).click();
+  const lecture = catalog.getByText("Lecture 1 · Field observations").locator("..");
+  await lecture.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(lecture).toContainText("PUBLISHED");
+  await catalog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(catalog.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
+  await page.reload();
+  await catalog.getByLabel("Filter courses").fill(title);
+  await catalog.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(catalog).toContainText("ARCHIVED");
+});

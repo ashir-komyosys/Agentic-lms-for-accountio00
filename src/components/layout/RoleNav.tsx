@@ -117,7 +117,7 @@ export const ORG_NAV: NavGroup[] = [
     title: "Institution Workspace",
     items: [
       { label: "Dashboard", href: "/dashboard/organization", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "Student Approvals", href: "/dashboard/organization#approvals", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "students.approve" },
+      { label: "Student Approvals", href: "/dashboard/admin/action-center", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "students.approve" },
       { label: "Our Students", href: "/dashboard/organization#students", icon: <GraduationCap className="h-4 w-4" />, permissionKey: "students.manage" },
       { label: "Assigned Permissions", href: "/dashboard/organization#permissions", icon: <Shield className="h-4 w-4" /> },
     ],

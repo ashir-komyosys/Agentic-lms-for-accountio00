@@ -474,14 +474,14 @@ describe("demo academic course setup", () => {
     const created = await create.json();
     expect(create.status).toBe(201);
     expect(store.courses[0].title).toBe("Demo Course Builder Test");
-    const fullCourseAccess = await (await coursesGet()).json();
+    const fullCourseAccess = await (await coursesGet(new Request("http://localhost/api/v1/courses"))).json();
     expect(fullCourseAccess.courses[0].id).toBe(created.course.id);
     expect(fullCourseAccess.canCreate).toBe(true);
     expect(fullCourseAccess.canPublish).toBe(true);
 
     store.userPermissionOverrides.push({ userId: adminUser.id, permissionKey: "courses.publish", organizationId: adminUser.organizationId, effect: "DENY", expiresAt: null });
     useDemoContext(adminUser.id);
-    const limitedCourseAccess = await (await coursesGet()).json();
+    const limitedCourseAccess = await (await coursesGet(new Request("http://localhost/api/v1/courses"))).json();
     expect(limitedCourseAccess.canCreate).toBe(true);
     expect(limitedCourseAccess.canPublish).toBe(false);
     const deniedPublish = await coursesPatch(jsonRequest("/api/v1/courses", "PATCH", { courseId: created.course.id, status: "PUBLISHED" }));
@@ -552,7 +552,7 @@ describe("demo academic course setup", () => {
     expect(created.status).toBe(201);
     expect(store.batches[0].isMultiOrganization).toBe(true);
     expect(store.batches[0].teacherIds).toEqual(teacherIds);
-    expect((await (await batchesGet()).json()).batches[0].code).toBe("DEMO-TEST-01");
+    expect((await (await batchesGet(new Request("http://localhost/api/v1/batches"))).json()).batches[0].code).toBe("DEMO-TEST-01");
     const duplicate = await batchesPost(jsonRequest("/api/v1/batches", "POST", body));
     expect(duplicate.status).toBe(409);
     const invalid = await batchesPost(jsonRequest("/api/v1/batches", "POST", { ...body, code: "DEMO-TEST-02", teacherIds: ["33333333-3333-4333-8333-333333330036"] }));
@@ -565,7 +565,7 @@ describe("demo academic course setup", () => {
     const eligible = store.users.find((item) => item.primaryRole === "STUDENT" && item.accountStatus === "ACTIVE" && batch.organizationIds.includes(item.organizationId ?? ""))!;
     const created = await enrollmentsPost(jsonRequest("/api/v1/enrollments", "POST", { batchId: batch.id, studentId: eligible.id }));
     expect(created.status).toBe(409); // seeded enrollment already exists
-    const listing = await enrollmentsGet();
+    const listing = await enrollmentsGet(new Request("http://localhost/api/v1/enrollments"));
     expect((await listing.json()).enrollments.length).toBeGreaterThan(0);
     const teacher = store.users.find((item) => item.primaryRole === "TEACHER")!;
     const rejected = await enrollmentsPost(jsonRequest("/api/v1/enrollments", "POST", { batchId: batch.id, studentId: teacher.id }));
@@ -645,7 +645,7 @@ describe("demo academic course setup", () => {
     expect(created.deliverables).toHaveLength(2);
     expect(created.deliverables[0].id).toBeTruthy();
     expect(store.assignments[0].id).toBe(created.id);
-    expect((await (await assignmentsGet()).json()).assignments.some((item: { id: string }) => item.id === created.id)).toBe(true);
+    expect((await (await assignmentsGet(new Request("http://localhost/api/v1/assignments"))).json()).assignments.some((item: { id: string }) => item.id === created.id)).toBe(true);
   });
 
   it("persists a student file submission and published teacher grade with feedback", async () => {
@@ -666,7 +666,7 @@ describe("demo academic course setup", () => {
     const assignment = (await createResponse.json()).assignment;
     expect(assignment.rubricCriteria).toHaveLength(2);
     useDemoContext(enrollment.studentId);
-    expect((await (await assignmentsGet()).json()).assignments.some((item: { id: string }) => item.id === assignment.id)).toBe(false);
+    expect((await (await assignmentsGet(new Request("http://localhost/api/v1/assignments"))).json()).assignments.some((item: { id: string }) => item.id === assignment.id)).toBe(false);
     useDemoContext(teacherId);
     const publishResponse = await assignmentsPost(jsonRequest("/api/v1/assignments", "POST", { action: "publish", assignmentId: assignment.id }));
     expect(publishResponse.status).toBe(200);

@@ -10,7 +10,13 @@ import {
 } from "@/components/ui/primitives";
 import { CurriculumEditor } from "@/components/dashboard/CurriculumEditor";
 
-interface Course {
+import type { CourseScope } from "@/lib/supabase/academic";
+
+interface Course extends Partial<CourseScope> {
+  description: string;
+  training_hours?: number;
+  is_free?: boolean;
+  fee_amount_pkr?: number;
   id: string;
   slug: string;
   title: string;
@@ -37,24 +43,60 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
 
-  const loadCourses = useCallback(async () => {
+  const [owners, setOwners] = useState<{ id: string; name: string }[]>([]);
+  const [global, setGlobal] = useState(false);
+  const [owner, setOwner] = useState("");
+  const [edit, setEdit] = useState<Course | null>(null);
+  const [source, setSource] = useState<Course | null>(null);
+  const [filter, setFilter] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [more, setMore] = useState(false);
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    if (isDemoMode) return;
+    const timer = setTimeout(() => { setTerm(search); setOffset(0); }, 250);
+    return () => clearTimeout(timer);
+  }, [search, isDemoMode]);
+
+  const loadCourses = useCallback(async (signal?: AbortSignal) => {
     setCanCreate(false);
     setCanPublish(false);
     setCourses([]);
     setExpandedCourseId(null);
-    const response = await fetch("/api/v1/courses");
+    const params = new URLSearchParams({ offset: String(offset), search: term });
+    if (filter) params.set("status", filter);
+    const response = await fetch(isDemoMode ? "/api/v1/courses" : "/api/v1/courses?" + params, { signal });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message ?? "Unable to load courses.");
+    if (signal?.aborted) return;
+    setOwners(data.owners ?? []);
+    setGlobal(data.canCreateGlobal === true);
+    setMore(data.hasMore === true);
+    setError(null);
     setCourses(data.courses ?? []);
     setCanCreate(data.canCreate === true);
     setCanPublish(data.canPublish === true);
-  }, []);
+  }, [filter, term, offset, isDemoMode]);
 
   useEffect(() => {
-    loadCourses().catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Unable to load courses.")
-    );
+    const controller = new AbortController();
+    loadCourses(controller.signal).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load courses.");
+    });
+    return () => controller.abort();
   }, [loadCourses]);
+
+  const fill = (item: Course | null, copy = false) => {
+    setEdit(copy ? null : item);
+    setSource(copy ? item : null);
+    setOwner("");
+    setTitle(item?.title ?? "");
+    setDescription(item?.description ?? "");
+    setDurationWeeks(item?.duration_weeks ?? 24);
+    setTotalSessions(item?.total_sessions ?? 48);
+    setTrainingHours(item?.training_hours ?? 144);
+    document.getElementById("course-form")?.scrollIntoView({ block: "center" });
+  };
 
   const createCourse = async (event: FormEvent) => {
     event.preventDefault();
@@ -63,7 +105,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
     setNotice(null);
     try {
       const response = await fetch("/api/v1/courses", {
-        method: "POST",
+        method: edit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
@@ -71,15 +113,17 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
           durationWeeks,
           totalSessions,
           trainingHours,
-          isFree: true,
-          feeAmountPkr: 0,
+          ...(edit ? { courseId: edit.id } : {
+            ownerOrganizationId: owner || null, sourceCourseId: source?.id,
+            isFree: source?.is_free ?? true, feeAmountPkr: source?.fee_amount_pkr ?? 0,
+          }),
         }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? "Unable to create course.");
-      setNotice(`Created ${data.course.title} as a draft.`);
-      setTitle("");
-      setDescription("");
+      setNotice(edit ? "Course details saved." : `Created ${data.course.title} as a draft.`);
+      fill(null);
+      if (!isDemoMode) window.dispatchEvent(new Event("courses-updated"));
       await loadCourses();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create course.");
@@ -92,7 +136,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
     setBusy(true);
     setError(null);
     setNotice(null);
-    const status = course.status === "PUBLISHED" ? "ARCHIVED" : "PUBLISHED";
+    const status = course.status === "ARCHIVED" ? "RESTORE" : course.status === "PUBLISHED" ? "ARCHIVED" : "PUBLISHED";
     try {
       const response = await fetch("/api/v1/courses", {
         method: "PATCH",
@@ -101,7 +145,8 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? "Unable to change course status.");
-      setNotice(`${course.title} is now ${status.toLowerCase()}.`);
+      setNotice(`${course.title} is now ${data.course.status.toLowerCase()}.`);
+      if (!isDemoMode) window.dispatchEvent(new Event("courses-updated"));
       await loadCourses();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to change course status.");
@@ -110,7 +155,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
     }
   };
 
-  const filtered = courses.filter((item) =>
+  const filtered = !isDemoMode ? courses : courses.filter((item) =>
     `${item.title} ${item.slug} ${item.status}`.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -175,11 +220,30 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
       )}
       {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
 
-      {canCreate && (
-        <form
+      {!isDemoMode && (
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <select aria-label="Course status" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2" value={filter} onChange={e => { setOffset(0); setFilter(e.target.value); }}>
+            <option value="">Current courses</option>
+            {["DRAFT","PUBLISHED","SCHEDULED","ARCHIVED"].map(s => <option key={s}>{s}</option>)}
+          </select>
+          {offset > 0 && <button onClick={() => setOffset(offset-50)}>Previous</button>}
+          {more && <button onClick={() => setOffset(offset+50)}>Next</button>}
+        </div>
+      )}
+      {(canCreate || edit) && (
+        <form id="course-form"
           onSubmit={createCourse}
           className="grid gap-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4 sm:grid-cols-2"
         >
+          {!isDemoMode && !edit && (
+            <label className="acc-form-field sm:col-span-2">
+              {source ? "Institution receiving the curriculum copy" : "Course owner"}
+              <select required={!global || !!source} value={owner} onChange={e => setOwner(e.target.value)}>
+                <option value="">{global && !source ? "Accountio · Global" : "Select institution"}</option>
+                {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
           <label className="acc-form-field">
             Course title
             <input
@@ -240,8 +304,9 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
             disabled={busy}
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-60 sm:col-span-2"
           >
-            <Plus className="h-4 w-4" /> Create Draft Course
+            <Plus className="h-4 w-4" /> {edit ? "Save course" : source ? "Create independent draft copy" : "Create Draft Course"}
           </button>
+          {(edit || source) && <button type="button" className="text-xs" onClick={() => fill(null)}>Cancel</button>}
         </form>
       )}
 
@@ -267,7 +332,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
                   {course.title}
                 </p>
                 <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
-                  {course.slug} · {course.durationWeeks ?? course.duration_weeks} weeks ·{" "}
+                  {!isDemoMode && (course.ownerName ?? "Accountio")} · {course.slug} · {course.durationWeeks ?? course.duration_weeks} weeks ·{" "}
                   {course.totalSessions ?? course.total_sessions} sessions
                 </p>
               </div>
@@ -277,7 +342,10 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
                 >
                   {course.status}
                 </StatusBadge>
-                {canCreate && (
+                {course.canEdit && course.status !== "ARCHIVED" && <button type="button" className="text-xs font-semibold text-[var(--primary-accessible)]" onClick={() => fill(course)}>Edit details</button>}
+                {global && owners.length > 0 && course.status === "PUBLISHED" && !course.owner_organization_id &&
+                  <button type="button" className="text-xs font-semibold" onClick={() => fill(course,true)}>Copy to institution</button>}
+                {((course.canAuthor ?? canCreate) || course.canPublish) && course.status !== "ARCHIVED" && (
                   <button
                     type="button"
                     onClick={() =>
@@ -288,20 +356,20 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
                     {expandedCourseId === course.id ? "Hide curriculum" : "Manage curriculum"}
                   </button>
                 )}
-                {canPublish && course.status !== "ARCHIVED" && (
+                {(course.canPublish ?? canPublish) && (!isDemoMode || course.status !== "ARCHIVED") && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => changeStatus(course)}
                     className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--primary)]"
                   >
-                    {course.status === "PUBLISHED" ? "Archive" : "Publish"}
+                    {course.status === "ARCHIVED" ? "Restore draft" : course.status === "PUBLISHED" ? "Archive" : "Publish"}
                   </button>
                 )}
               </div>
             </div>
-            {canCreate && expandedCourseId === course.id && (
-              <CurriculumEditor courseId={course.id} />
+            {expandedCourseId === course.id && (
+              <CurriculumEditor courseId={course.id} canAuthor={course.canAuthor ?? canCreate} canPublish={course.canPublish ?? canPublish} live={!isDemoMode} />
             )}
           </div>
         ))}

@@ -1,3 +1,4 @@
+import { CourseManager } from "@/components/dashboard/CourseManager";
 import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
 import Link from "next/link";
 import { Award, BookOpen, Calendar, FileCheck2, QrCode, Users } from "lucide-react";
@@ -89,7 +90,7 @@ export default async function TeacherDashboardPage() {
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">
-          <Card id="courses" className="p-5 lg:col-span-6">
+          <Card id="assignments-summary" className="p-5 lg:col-span-6">
             <SectionHeader icon={<BookOpen className="h-4 w-4" />} title="Assigned Courses & Batches" />
             {assignments.error ? (
               <p className="py-6 text-xs text-[var(--danger)]">Assignments are temporarily unavailable.</p>
@@ -159,6 +160,7 @@ export default async function TeacherDashboardPage() {
             </div>
           </Card>
         </div>
+        <div id="courses"><CourseManager /></div>
       </div>
     </AppShell>
   );

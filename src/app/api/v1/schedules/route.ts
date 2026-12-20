@@ -1,3 +1,4 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -27,7 +28,6 @@ async function authorizedContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
   if (!["SUPER_ADMIN", "ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT"].includes(context.primaryRole)) return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
   return { context, response: null };
@@ -35,6 +35,7 @@ async function authorizedContext() {
 
 export async function GET() {
   const { context, response } = await authorizedContext(); if (!context) return response!;
+  if (context.mode === "supabase") return academicRequest(context, "academic_schedules", { action: "list" });
   const store = getDemoStore(); const user = store.users.find((item) => item.id === context.userId); const organizationId = user?.organizationId ?? null;
   const classes = store.scheduledClasses.filter((item) => visibleTo(context, item, organizationId, store)).map((item) => {
     const batch = store.batches.find((candidate) => candidate.id === item.batchId);
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const { context, response } = await authorizedContext(); if (!context) return response!;
+  if (context.mode === "supabase") return academicRequest(context, "academic_schedules", parsed.data, parsed.data.action === "create" ? 201 : 200);
   const store = getDemoStore(); const input = parsed.data; const user = store.users.find((item) => item.id === context.userId); const organizationId = user?.organizationId ?? null;
   if (!["SUPER_ADMIN", "ADMIN", "TEACHER"].includes(context.primaryRole) || !authorizeAction(context, "schedules.manage", { organizationId, teacherBatchAssigned: true }).allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   if (input.action === "create") {

@@ -224,7 +224,9 @@ export async function loadServerAuthContext(): Promise<{
     const roleCode = (roleObj.base_role ?? roleObj.code) as AppRoleCode;
     const organizationId = (ur.organization_id as string | null) ?? null;
     if (organizationId && (!orgObj || orgObj.status !== "ACTIVE" || orgObj.archived_at || !activeOrgMemberships.includes(organizationId))) continue;
-    if (organizationId && (roleCode === "ADMIN" || roleCode === "SUPER_ADMIN")) continue;
+    if (organizationId && roleCode === "ADMIN" && !memberships?.some(m => m.organization_id === organizationId && m.membership_role === "STAFF")) continue;
+    if (organizationId && roleObj.is_system && (roleCode === "TEACHER" || roleCode === "STUDENT")
+      && !memberships?.some(m => m.organization_id === organizationId && m.membership_role === roleCode)) continue;
     if (roleCode === "ORGANIZATION_COORDINATOR" && (!organizationId || !memberships?.some(m => m.organization_id === organizationId && m.membership_role === "COORDINATOR"))) continue;
     if (roleCode === "SUPER_ADMIN" && (!roleObj.is_system || organizationId)) continue;
     const customRoleId = roleObj.is_system ? undefined : roleObj.id as string;

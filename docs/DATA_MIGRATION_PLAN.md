@@ -1,3 +1,11 @@
+## Offline reconciliation, 2026-12-20
+
+The existing `pnpm migration:dry-run` utility inspected local store v17 only. It counted 414 records including 3 organizations, 92 users, 2 courses, 6 modules, 48 lectures, 76 enrollments, 4 submissions, 12 attempts and 2 certificates. It found zero relationship errors and zero missing file references. Of 179 files found in the scanned directories, zero were matched by stored references and one duplicate hash group was reported. Treat all as unverified. Do not delete, upload or infer ownership. Inspect the private local report and manifest under `.data/migration`. No remote connection, import or upload occurred.
+
+For an approved future migration, keep synthetic users, enrollments, scores and certificates out of production. Obtain provenance for institutions, legitimate content, learners and research rights separately. Maintain a reviewed source ID to target UUID crosswalk for each entity and tenant. Match institutional identifiers and verified account IDs before inserting. Resolve conflicts manually, compare content hashes on rerun and record each batch and failure. Import only validated entities in dependency order. Match each private file against its parent, size, checksum and approval. Require an independent count and access comparison before cutover. Rehearse recovery on a separate target. The present utility generates evidence only.
+
+For failed uploads, reconcile learning_resource_files where resource_id is null and coursework_uploads where finalized_at is null, aged over an hour, against private bucket and object name. Retry through a fresh authorized reservation. Review retained objects with a privileged operator before any cleanup. No automatic deletion or orphan adoption is enabled.
+
 ## Migration checkpoint — 2026-12-18
 
 Migration 017 schema changes are applied. No demonstration records were imported and no existing records were overwritten. Data migration still requires a reviewed dry run and separate approval.

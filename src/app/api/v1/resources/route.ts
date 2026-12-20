@@ -1,3 +1,6 @@
+import { extensions, contentMatchesExtension } from "@/lib/academic-files";
+import { academicRequest } from "@/lib/supabase/academic";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import crypto from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,13 +13,7 @@ import { resolveEffectivePolicy } from "@/lib/policy/engine";
 
 export const runtime = "nodejs";
 
-const extensions: Record<string, { mime: string; preview: boolean }> = {
-  pdf: { mime: "application/pdf", preview: true }, docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", preview: false }, pptx: { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", preview: false },
-  png: { mime: "image/png", preview: true }, jpg: { mime: "image/jpeg", preview: true }, jpeg: { mime: "image/jpeg", preview: true }, webp: { mime: "image/webp", preview: true }, gif: { mime: "image/gif", preview: true },
-  mp4: { mime: "video/mp4", preview: true }, webm: { mime: "video/webm", preview: true }, mp3: { mime: "audio/mpeg", preview: true }, wav: { mime: "audio/wav", preview: true },
-  csv: { mime: "text/csv", preview: true }, xlsx: { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", preview: false }, json: { mime: "application/json", preview: true }, zip: { mime: "application/zip", preview: false },
-  py: { mime: "text/x-python", preview: true }, ipynb: { mime: "application/x-ipynb+json", preview: true }, txt: { mime: "text/plain", preview: true }, md: { mime: "text/markdown", preview: true },
-};
+
 const uploadMetaSchema = z.object({ action: z.enum(["upload", "replace"]), resourceId: z.string().optional(), courseId: z.string().min(1), entityType: z.enum(["COURSE", "MODULE", "WEEK", "LECTURE", "ASSIGNMENT"]).optional(), entityId: z.string().optional(), weekNumber: z.coerce.number().int().positive().max(52).optional(), category: z.string().trim().min(2).max(60).default("Learning material"), description: z.string().trim().max(2000).default(""), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT") });
 const resourceParentFields = z.object({ courseId: z.string().min(1), entityType: z.enum(["COURSE", "MODULE", "WEEK", "LECTURE", "ASSIGNMENT"]), entityId: z.string().optional(), weekNumber: z.coerce.number().int().positive().max(52).optional(), category: z.string().trim().min(2).max(60).default("Learning material"), description: z.string().trim().max(2000).default(""), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT") });
 const safeExternalUrl = z.string().trim().url().max(2048).refine((value) => { try { const parsed = new URL(value); return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password; } catch { return false; } }, "Only HTTP or HTTPS links without embedded credentials are allowed.");
@@ -83,21 +80,7 @@ function parentIsValid(meta: { courseId: string; entityType?: "COURSE" | "MODULE
   if (meta.entityType === "ASSIGNMENT") return store.assignments.some((item) => item.id === meta.entityId && item.courseId === meta.courseId);
   return false;
 }
-function contentMatchesExtension(extension: string, bytes: Buffer) {
-  if (extension === "pdf") return bytes.subarray(0, 5).equals(Buffer.from("%PDF-"));
-  if (["docx", "pptx", "xlsx", "zip"].includes(extension)) return bytes.subarray(0, 2).equals(Buffer.from("PK"));
-  if (extension === "png") return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  if (extension === "jpg" || extension === "jpeg") return bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
-  if (extension === "gif") return ["GIF87a", "GIF89a"].includes(bytes.subarray(0, 6).toString("ascii"));
-  if (extension === "webp") return bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
-  if (extension === "mp4") return bytes.subarray(4, 8).toString("ascii") === "ftyp";
-  if (extension === "wav") return bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WAVE";
-  if (extension === "webm") return bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
-  if (extension === "mp3") return bytes.subarray(0, 3).toString("ascii") === "ID3" || bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0;
-  if (["json", "ipynb"].includes(extension)) { try { JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); return true; } catch { return false; } }
-  if (["csv", "py", "txt", "md"].includes(extension)) { try { return !new TextDecoder("utf-8", { fatal: true }).decode(bytes).includes("\u0000"); } catch { return false; } }
-  return true;
-}
+
 function publicVersion(version: DemoLearningResourceVersion): Omit<DemoLearningResourceVersion, "storageKey" | "createdBy"> { return Object.fromEntries(Object.entries(version).filter(([key]) => key !== "storageKey" && key !== "createdBy")) as Omit<DemoLearningResourceVersion, "storageKey" | "createdBy">; }
 function publicResource(resource: DemoLearningResource) { return { ...resource, versions: resource.versions.map(publicVersion), downloadUrl: resource.resourceType === "FILE" ? `/api/v1/resources?download=${encodeURIComponent(resource.id)}` : null, previewUrl: resource.resourceType === "FILE" ? `/api/v1/resources?preview=${encodeURIComponent(resource.id)}` : null }; }
 
@@ -105,14 +88,34 @@ async function getContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
   return { context, response: null };
 }
 
 export async function GET(request: Request) {
   const { context, response } = await getContext(); if (!context) return response!;
-  const store = getDemoStore(); const params = new URL(request.url).searchParams; const downloadId = params.get("download"); const previewId = params.get("preview");
+  const params = new URL(request.url).searchParams; const downloadId = params.get("download"); const previewId = params.get("preview");
+  if (context.mode === "supabase") {
+    const resourceId = downloadId || previewId;
+    if (!resourceId) return academicRequest(context, "academic_resources", { action: "list", courseId: params.get("courseId") || undefined });
+    if (!z.uuid().safeParse(resourceId).success) return NextResponse.json({ error: "INVALID_RESOURCE" }, { status: 400 });
+    const grant = await academicRequest(context, "academic_resources", { action: "download", resourceId });
+    if (!grant.ok) return grant;
+    const version = await grant.json();
+    const file = await createSupabaseAdminClient().storage.from("lecture-materials").download(version.objectName);
+    if (file.error || !file.data) return NextResponse.json({ error: "FILE_UNAVAILABLE" }, { status: 503 });
+    const bytes = await file.data.arrayBuffer();
+    if (crypto.createHash("sha256").update(Buffer.from(bytes)).digest("hex") !== version.checksum)
+      return NextResponse.json({ error: "FILE_INTEGRITY_ERROR" }, { status: 503 });
+    const options = extensions[path.extname(version.fileName).slice(1).toLowerCase()];
+    const inline = !downloadId && options?.preview && options.mime === version.mimeType;
+    return new NextResponse(bytes, { headers: {
+      "Content-Type": options?.mime ?? "application/octet-stream",
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(version.fileName)}`,
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'",
+    } });
+  }
+  const store = getDemoStore();
   if (downloadId || previewId) {
     const resource = store.learningResources.find((item) => item.id === (downloadId ?? previewId));
     if (!resource || resource.resourceType !== "FILE" || resource.isArchived || !scopeMatches(context, resource) || context.primaryRole === "STUDENT" && !studentResourceAllowed(context, resource)) return NextResponse.json({ error: "RESOURCE_NOT_FOUND" }, { status: 404 });
@@ -130,11 +133,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const { context, response } = await getContext(); if (!context) return response!;
-  const store = getDemoStore();
   if (!request.headers.get("content-type")?.includes("multipart/form-data")) {
     const parsed = staticResourceSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
     const meta = parsed.data;
+    if (context.mode === "supabase") return academicRequest(context, "academic_resources", meta, 201);
+    const store = getDemoStore();
     const scopeBatchId = meta.entityType === "ASSIGNMENT" ? store.assignments.find((item) => item.id === meta.entityId)?.batchId : undefined;
     if (!canManage(context, meta.courseId, scopeBatchId)) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     if (!parentIsValid(meta, store)) return NextResponse.json({ error: "INVALID_RESOURCE_PARENT", message: "Choose an existing course, module, lecture, assignment, or course week." }, { status: 422 });
@@ -154,13 +158,33 @@ export async function POST(request: Request) {
     appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: store.users.find((item) => item.id === context.userId)?.organizationId, action: meta.action === "create_link" ? "LEARNING_RESOURCE_LINK_CREATED" : "LEARNING_RESOURCE_NOTE_CREATED", resourceType: "learning_resources", resourceId: resource.id, details: { courseId: resource.courseId, entityType: resource.entityType, category: resource.category, publicationStatus: resource.publicationStatus, simulated: true } });
     return NextResponse.json({ mode: "demo_mock", simulated: true, resource: publicResource(resource) }, { status: 201 });
   }
+  if (context.mode === "supabase" && Number(request.headers.get("content-length")) > 51 * 1024 * 1024)
+    return NextResponse.json({ error: "FILE_TOO_LARGE" }, { status: 413 });
   const form = await request.formData().catch(() => null); if (!form) return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
   const metaResult = uploadMetaSchema.safeParse(Object.fromEntries(form.entries()));
   if (!metaResult.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: metaResult.error.flatten() }, { status: 400 });
   const meta = metaResult.data; const file = form.get("file");
   if (!(file instanceof File) || !file.size) return NextResponse.json({ error: "INVALID_FILE", message: "Choose a non-empty file." }, { status: 400 });
   const safeName = path.basename(file.name).replace(/[\r\n]/g, "_").slice(0, 255); const extension = path.extname(safeName).slice(1).toLowerCase(); const type = extensions[extension];
-  if (!type) return NextResponse.json({ error: "UNSUPPORTED_FILE_TYPE", message: "Allowed files: PDF, DOCX, PPTX, images, video, audio, CSV, XLSX, JSON, ZIP, Python, notebooks, text, and Markdown." }, { status: 415 });
+  if (!Object.hasOwn(extensions, extension)) return NextResponse.json({ error: "UNSUPPORTED_FILE_TYPE", message: "Allowed files: PDF, DOCX, PPTX, images, video, audio, CSV, XLSX, JSON, ZIP, Python, notebooks, text, and Markdown." }, { status: 415 });
+  if (context.mode === "supabase") {
+    if (file.size > 50 * 1024 * 1024) return NextResponse.json({ error: "FILE_TOO_LARGE" }, { status: 413 });
+    if ((meta.action === "replace") !== Boolean(meta.resourceId)) return NextResponse.json({ error: "INVALID_RESOURCE" }, { status: 400 });
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (!contentMatchesExtension(extension, buffer)) return NextResponse.json({ error: "FILE_CONTENT_MISMATCH" }, { status: 415 });
+    const reservation = await academicRequest(context, "academic_resources", {
+      ...meta, action: "prepare", fileName: safeName, size: file.size, mime: type.mime,
+      checksum: crypto.createHash("sha256").update(buffer).digest("hex"),
+    });
+    if (!reservation.ok) return reservation;
+    const { objectName, uploadId } = await reservation.json();
+    const result = await createSupabaseAdminClient().storage.from("lecture-materials")
+      .upload(objectName, buffer, { contentType: type.mime, upsert: false });
+    if (result.error) return NextResponse.json({ error: "UPLOAD_FAILED", message: "Upload failed. Please try again." }, { status: 503 });
+    // A lost RPC response may mean commit succeeded. Leave unconfirmed uploads for reconciliation.
+    return academicRequest(context, "academic_resources", { ...meta, uploadId }, meta.action === "upload" ? 201 : 200);
+  }
+  const store = getDemoStore();
   const scopeBatchId = meta.entityType === "ASSIGNMENT" ? store.assignments.find((item) => item.id === meta.entityId)?.batchId : undefined;
   if (!canManage(context, meta.courseId, scopeBatchId)) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   if (meta.action === "upload" && (!meta.entityType || !meta.entityId || !parentIsValid(meta, store))) return NextResponse.json({ error: "INVALID_RESOURCE_PARENT", message: "Choose an existing course, module, lecture, assignment, or course week." }, { status: 422 });
@@ -189,6 +213,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const parsed = jsonActionSchema.safeParse(await request.json().catch(() => null)); if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const { context, response } = await getContext(); if (!context) return response!;
+  if (context.mode === "supabase") return academicRequest(context, "academic_resources", parsed.data);
   const store = getDemoStore(); const resource = store.learningResources.find((item) => item.id === parsed.data.resourceId);
   if (!resource || !scopeMatches(context, resource) || !canManage(context, resource.courseId, resource.assignmentId ? store.assignments.find((item) => item.id === resource.assignmentId)?.batchId : undefined)) return NextResponse.json({ error: "RESOURCE_NOT_FOUND" }, { status: 404 });
   if (parsed.data.action === "set_status") resource.publicationStatus = parsed.data.publicationStatus;
