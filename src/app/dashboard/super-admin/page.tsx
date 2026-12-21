@@ -32,12 +32,16 @@ export default async function SuperAdminDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [orgs, students, teachers, courses, pendingApprovals, pendingRequests, recentAudits] =
+  const [orgs, activeOrgs, administrators, coordinators, students, teachers, courses, activeBatches, pendingApprovals, pendingRequests, recentAudits] =
     await Promise.all([
-      admin.from("organizations").select("*", { count: "exact", head: true }).is("archived_at", null),
-      admin.from("user_profiles").select("*", { count: "exact", head: true }).eq("primary_role_code", "STUDENT"),
-      admin.from("user_profiles").select("*", { count: "exact", head: true }).eq("primary_role_code", "TEACHER"),
+      admin.from("organizations").select("id", { count: "exact", head: true }).is("archived_at", null),
+      admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "ACTIVE").is("archived_at", null),
+      admin.from("user_profiles").select("id", { count: "exact", head: true }).eq("primary_role_code", "ADMIN").is("archived_at", null),
+      admin.from("user_profiles").select("id", { count: "exact", head: true }).eq("primary_role_code", "ORGANIZATION_COORDINATOR").is("archived_at", null),
+      admin.from("user_profiles").select("id", { count: "exact", head: true }).eq("primary_role_code", "STUDENT").is("archived_at", null),
+      admin.from("user_profiles").select("id", { count: "exact", head: true }).eq("primary_role_code", "TEACHER").is("archived_at", null),
       admin.from("courses").select("*", { count: "exact", head: true }).is("archived_at", null),
+      admin.from("batches").select("id", { count: "exact", head: true }).eq("status", "ACTIVE"),
       admin.from("approval_requests").select("*", { count: "exact", head: true }).eq("status", "PENDING"),
       admin
         .from("approval_requests")
@@ -89,17 +93,38 @@ export default async function SuperAdminDashboardPage() {
           }
         />
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          <KpiCard label="Organizations" value={countValue(orgs)} icon={<Building2 className="h-4 w-4" />} />
-          <KpiCard label="Total Students" value={countValue(students)} icon={<GraduationCap className="h-4 w-4" />} />
-          <KpiCard label="Teachers" value={countValue(teachers)} icon={<Users className="h-4 w-4" />} />
-          <KpiCard label="Master Courses" value={countValue(courses)} icon={<BookOpen className="h-4 w-4" />} />
-          <KpiCard
-            label="Pending Approvals"
-            value={countValue(pendingApprovals)}
-            sublabel="Action Center queue"
-            icon={<CheckSquare className="h-4 w-4" />}
-          />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Link href="/dashboard/super-admin/organizations" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Organizations" value={countValue(orgs)}
+              sublabel={activeOrgs.error ? "Active count unavailable" : `${countValue(activeOrgs)} active`}
+              icon={<Building2 className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center?role=ADMIN#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Administrators" value={countValue(administrators)} icon={<Shield className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center?role=ORGANIZATION_COORDINATOR#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Coordinators" value={countValue(coordinators)} icon={<Users className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center?role=STUDENT#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Total Students" value={countValue(students)} icon={<GraduationCap className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center?role=TEACHER#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Teachers" value={countValue(teachers)} icon={<Users className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin#courses" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Master Courses" value={countValue(courses)} icon={<BookOpen className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin#batches" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Active Batches" value={countValue(activeBatches)} icon={<BookOpen className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Pending Approvals"
+              value={countValue(pendingApprovals)}
+              sublabel="Action Center queue"
+              icon={<CheckSquare className="h-4 w-4" />}
+            />
+          </Link>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">
@@ -168,18 +193,24 @@ export default async function SuperAdminDashboardPage() {
                 </span>
                 <span className="text-[var(--text-muted)]">Preview effective access</span>
               </Link>
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
+              <Link
+                href="/dashboard/super-admin/research"
+                className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 transition hover:border-[var(--primary)]"
+              >
                 <span className="flex items-center gap-2 font-semibold">
                   <FlaskConical className="h-4 w-4 text-[var(--primary)]" /> Research Workspace
                 </span>
                 <span className="text-[var(--text-muted)]">AI Munshi · OfficeSight</span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
+              </Link>
+              <Link
+                href="/dashboard/super-admin/certificates"
+                className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 transition hover:border-[var(--primary)]"
+              >
                 <span className="flex items-center gap-2 font-semibold">
                   <Award className="h-4 w-4 text-[var(--primary)]" /> Certificate Issuance
                 </span>
                 <span className="text-[var(--text-muted)]">Accountio Authority</span>
-              </div>
+              </Link>
             </div>
           </Card>
         </div>

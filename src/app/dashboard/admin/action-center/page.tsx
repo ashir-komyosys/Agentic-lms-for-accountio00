@@ -12,6 +12,6 @@ export default async function Page() {
   return <AppShell roleLabel="Centralized Action Center" roleCode={role} userName={context.fullName}
     userEmail={context.email} isDemoMode={context.mode === "demo_mock"} navGroups={nav} breadcrumbs={[{ label: "Action Center" }]}>
     <ActionCenter key={context.userId + role} manageAccounts={context.mode === "supabase" && (role === "SUPER_ADMIN" || role === "ADMIN")}
-      showAccountDirectory={context.mode === "supabase" && role === "SUPER_ADMIN"} />
+      showAccountDirectory={context.mode === "supabase" && (role === "SUPER_ADMIN" || context.assignedRoles.some(grant => grant.roleCode === "ADMIN" && grant.organizationId === null && !grant.customRoleId))} />
   </AppShell>;
 }

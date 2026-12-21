@@ -21,6 +21,7 @@ type ActiveOrg = { id: string; name: string; short_code: string | null };
 export default function RegisterPage() {
   const [applicantType, setApplicantType] = useState<ApplicantType>("STUDENT");
   const [orgs, setOrgs] = useState<ActiveOrg[]>([]);
+  const [directoryError, setDirectoryError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -45,10 +46,13 @@ export default function RegisterPage() {
   });
 
   useEffect(() => {
-    fetch("/api/v1/organizations?public=true")
-      .then((response) => response.json())
-      .then((data) => setOrgs(data.organizations ?? []))
-      .catch(() => {});
+    fetch("/api/v1/organizations?public=true", { cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw new Error("Directory unavailable");
+        const data = await response.json();
+        setOrgs(data.organizations);
+      })
+      .catch(() => setDirectoryError(true));
 
     fetch("/api/v1/demo/session")
       .then((response) => response.json())
@@ -278,7 +282,8 @@ export default function RegisterPage() {
                 {!form.isIndependent && (
                   <label className="acc-form-field">
                     University or institute
-                    <select
+                    {directoryError && <span role="alert">The institution directory could not load. Refresh to try again.</span>}
+                    <select disabled={directoryError}
                       value={form.organizationId}
                       onChange={(event) => update("organizationId", event.target.value)}
                     >

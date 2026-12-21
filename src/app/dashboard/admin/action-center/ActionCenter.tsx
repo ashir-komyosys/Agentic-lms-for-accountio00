@@ -150,14 +150,27 @@ export default function ActionCenter({
                   </div>
                   <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{req.title}</p>
                   {live && req.request_type !== "QUIZ_RESET" && req.status === "PENDING" && (
-                    <form className="mt-2 flex flex-wrap gap-2 text-xs" onSubmit={e => {
+                    <form className="mt-2 flex flex-wrap items-center gap-2 text-xs" onSubmit={e => {
                       e.preventDefault();
                       void handleDecision(req, "INFO_REQUESTED");
                     }}>
-                      <input aria-label={"Question for " + req.request_code} className="rounded-lg border p-2"
-                        placeholder="What needs clarification?" required minLength={3} maxLength={2000}
-                        value={questions[req.id] ?? ""} onChange={e => setQuestions({ ...questions, [req.id]: e.target.value })} />
-                      <button disabled={(questions[req.id]?.trim().length ?? 0) < 3}>Request information</button>
+                      <input
+                        aria-label={"Question for " + req.request_code}
+                        className="h-9 min-w-[210px] rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
+                        placeholder="What needs clarification?"
+                        required
+                        minLength={3}
+                        maxLength={2000}
+                        value={questions[req.id] ?? ""}
+                        onChange={e => setQuestions({ ...questions, [req.id]: e.target.value })}
+                      />
+                      <button
+                        type="submit"
+                        disabled={(questions[req.id]?.trim().length ?? 0) < 3}
+                        className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)] disabled:opacity-50"
+                      >
+                        Request information
+                      </button>
                     </form>
                   )}
                   {req.reason && (

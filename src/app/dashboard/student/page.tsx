@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
 import { Award, BookOpen, CheckCircle2, Lock, PlayCircle, QrCode, RotateCcw, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -20,10 +21,12 @@ export default async function StudentDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [roadmap, quizAttempts] = await Promise.all([
+  const [roadmap, quizAttempts, attendance] = await Promise.all([
     admin.rpc("academic_roadmap", { actor: context.userId, payload: { action: "list" } }),
+    admin.rpc("academic_attendance", { actor: context.userId, payload: { action: "list" } }),
     admin.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("student_id", context.userId),
   ]);
+  const attendanceRecords = (attendance.data as { records?: unknown[] } | null)?.records;
   type Lesson = { id: string; unlocked: boolean; completed: boolean; lockReasons: string[]; lectureNumber: number; title: string };
   type Path = { enrollmentId: string; modules: { lectures: Lesson[] }[] };
   const enrollments = { error: roadmap.error, data: (roadmap.data?.courses ?? []) as Path[] };
@@ -76,33 +79,43 @@ export default async function StudentDashboardPage() {
                 Complete required lecture activities, submit mandatory assignments, and pass quizzes according to your course policy to unlock the next lecture.
               </p>
             </div>
-            <a
-              href="#roadmap"
+            <Link
+              href="/dashboard/student/learning-path"
               className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
             >
               <PlayCircle className="h-4 w-4" /> Continue Learning
-            </a>
+            </Link>
           </div>
         </Card>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiCard
-            label="Enrolled Courses"
-            value={enrollments.error ? "Unavailable" : (enrollments.data ?? []).length}
-            icon={<BookOpen className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Completed Lectures"
-            value={completedLectures.error ? "Unavailable" : completedLectures.count ?? "Unavailable"}
-            icon={<CheckCircle2 className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Quiz Attempts"
-            value={quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
-            sublabel="Across enrolled quizzes"
-            icon={<RotateCcw className="h-4 w-4" />}
-          />
-          <KpiCard label="Attendance Check-In" value="Not connected" icon={<QrCode className="h-4 w-4" />} />
+          <Link href="/dashboard/student/learning-path" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Enrolled Courses"
+              value={enrollments.error ? "Unavailable" : (enrollments.data ?? []).length}
+              icon={<BookOpen className="h-4 w-4" />}
+            />
+          </Link>
+          <Link href="/dashboard/student/learning-path" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Completed Lectures"
+              value={completedLectures.error ? "Unavailable" : completedLectures.count ?? "Unavailable"}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+            />
+          </Link>
+          <Link href="/dashboard/student/quizzes" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Quiz Attempts"
+              value={quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
+              sublabel="Across enrolled quizzes"
+              icon={<RotateCcw className="h-4 w-4" />}
+            />
+          </Link>
+          <Link href="/dashboard/student/attendance" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Attendance records"
+              value={!attendance.error && Array.isArray(attendanceRecords) ? attendanceRecords.length : "Unavailable"}
+              icon={<QrCode className="h-4 w-4" />} />
+          </Link>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">

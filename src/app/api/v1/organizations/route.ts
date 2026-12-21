@@ -105,7 +105,7 @@ export async function GET(request: Request) {
     const organizations = getDemoStore().organizations.filter(item =>
       (item.status === "ARCHIVED") === archived &&
       authorizeAction(context, "organizations.manage", { organizationId: item.id }).allowed
-    ).map(({ permissions: _permissions, ...item }) => ({ ...item, permissions: {} }));
+    ).map(item => ({ ...item, permissions: {} }));
     return NextResponse.json({ organizations, mode: "demo_mock", simulated: true }, { headers: noStore });
   }
 

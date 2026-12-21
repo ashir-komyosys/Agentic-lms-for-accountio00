@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Shield, Search } from "lucide-react";
 import {
   AlertBanner,
@@ -21,23 +21,44 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
   const [account, setAccount] = useState<Account | null>(null);
   const [email, setEmail] = useState("");
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [role, setRole] = useState("");
+  const [status, setStatus] = useState("");
+  const [filterText, setFilterText] = useState("");
   const [busy, setBusy] = useState(false);
   const [directoryBusy, setDirectoryBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function loadDirectory() {
+  const loadDirectory = useCallback(async (roleOverride?: string, statusOverride?: string) => {
     setDirectoryBusy(true);
     try {
-      const response = await fetch("/api/v1/accounts?list=true", { cache: "no-store" });
+      const nextRole = roleOverride ?? role;
+      const nextStatus = statusOverride ?? status;
+      const params = new URLSearchParams({ list: "true" });
+      if (nextRole) params.set("role", nextRole);
+      if (nextStatus) params.set("status", nextStatus);
+      const response = await fetch("/api/v1/accounts?" + params, { cache: "no-store" });
       if (!response.ok) throw new Error();
       const data = await response.json();
+      setRoles(data.manageableRoles);
       setAccounts(data.accounts);
     } catch {
       setMessage("Could not load recent accounts. Try again.");
     } finally {
       setDirectoryBusy(false);
     }
-  }
+  }, [role, status]);
+
+  useEffect(() => {
+    if (!showDirectory || typeof window === "undefined") return;
+    const initialRole = new URLSearchParams(window.location.search).get("role") ?? "";
+    if (initialRole || window.location.hash === "#accounts") {
+      if (initialRole) setRole(initialRole);
+      void loadDirectory(initialRole, "");
+    }
+    // Run once on mount when opened via filtered dashboard links or #accounts anchor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDirectory]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,33 +77,32 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
         setAccount(data.account);
         if (!data.account) setMessage("No manageable account found for this address.");
       } else {
+        const recovery = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "recovery";
         const suspend = account.account_status === "ACTIVE";
         const response = await fetch("/api/v1/accounts", {
-          method: "PATCH",
+          method: recovery ? "POST" : "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: account.id, suspend, reason: form.get("reason") }),
+          body: JSON.stringify({ target: account.id, ...(recovery ? {} : { suspend }), reason: form.get("reason") }),
         });
-        if (!response.ok) throw new Error();
-        setMessage(account.full_name + (suspend ? " was suspended." : " was restored."));
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message);
+        setMessage(recovery ? data.message : account.full_name + (suspend ? " was suspended." : " was restored."));
         setAccount(null);
         if (accounts) await loadDirectory();
       }
-    } catch {
-      setAccount(null);
-      setMessage(
-        "Unable to complete the request. Check your permissions and the current account status."
-      );
+    } catch (error) {
+      setMessage(error instanceof Error && error.message ? error.message : "Unable to complete the request. Check your permissions and the current account status.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Card className="space-y-4 p-5">
+    <Card id="accounts" className="space-y-4 p-5">
       <SectionHeader
         icon={<Shield className="h-4 w-4" />}
         title="Account access"
-        description="Look up a manageable account by exact email to suspend or restore access."
+        description="Find an account to suspend, restore or request password recovery."
       />
 
       <form className="flex flex-wrap items-center gap-3" onSubmit={submit}>
@@ -110,7 +130,7 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
               name="reason"
               minLength={5}
               maxLength={500}
-              aria-label="Reason for changing access"
+              aria-label="Reason for this account action"
               placeholder="Reason for changing access"
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-[var(--text-primary)]"
             />
@@ -134,6 +154,8 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
             ? "Suspend access"
             : "Restore access"}
         </button>
+        {account?.account_status === "ACTIVE" && <button type="submit" value="recovery" disabled={busy}
+          className="h-10 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold">Request password recovery</button>}
       </form>
 
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
@@ -153,6 +175,38 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
               : "Browse recent accounts"}
           </button>
           {accounts && (
+            <div className="flex flex-wrap gap-3">
+              <label className="acc-form-field min-w-[180px] flex-1">Filter loaded accounts
+                <input
+                  value={filterText}
+                  onChange={event => setFilterText(event.target.value)}
+                  placeholder="Name or email…"
+                />
+              </label>
+              <label className="acc-form-field">Role
+                <select value={role} onChange={event => setRole(event.target.value)}>
+                  <option value="">All manageable roles</option>
+                  {roles.map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
+                </select>
+              </label>
+              <label className="acc-form-field">Account status
+                <select value={status} onChange={event => setStatus(event.target.value)}>
+                  <option value="">Any status</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="SUSPENDED">Suspended</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => void loadDirectory()}
+                disabled={directoryBusy}
+                className="self-end h-[42px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)] disabled:opacity-50"
+              >
+                Apply filters
+              </button>
+            </div>
+          )}
+          {accounts && (
             <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[var(--border)] bg-[var(--background)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -165,7 +219,9 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
-                  {accounts.map((item) => (
+                  {accounts
+                    .filter(item => !filterText.trim() || `${item.full_name} ${item.email}`.toLowerCase().includes(filterText.trim().toLowerCase()))
+                    .map((item) => (
                     <tr key={item.id}>
                       <td className="px-3 py-2.5 font-semibold">{item.full_name}</td>
                       <td className="px-3 py-2.5 text-[var(--text-secondary)]">{item.email}</td>
@@ -195,7 +251,7 @@ export default function AccountAccess({ showDirectory }: { showDirectory: boolea
                   {!accounts.length && (
                     <tr>
                       <td colSpan={5} className="px-3 py-4 text-center text-[var(--text-muted)]">
-                        No manageable accounts yet.
+                        No manageable accounts in these results.
                       </td>
                     </tr>
                   )}

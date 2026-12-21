@@ -60,18 +60,28 @@ export default async function AdminDashboardPage() {
           }
         />
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {canReadOrganizations && (
             <Link href="/dashboard/admin/organizations" className="rounded-xl focus-visible:outline outline-offset-2">
               <KpiCard label="Active Organizations" value={organizations?.filter(row => row.status === "ACTIVE").length ?? "Unavailable"}
                 icon={<Building2 className="h-4 w-4" />} />
             </Link>
           )}
-          <KpiCard label="Active Batches" value={countValue("active")} icon={<BookOpen className="h-4 w-4" />} />
-          <KpiCard label="Active Enrollments" value={countValue("enrolled")} icon={<Users className="h-4 w-4" />} />
-          <KpiCard label="Pending Approvals" value={countValue("pending")} icon={<CheckSquare className="h-4 w-4" />} />
-          <KpiCard label="Quiz Reset Queue" value={countValue("resets")} icon={<RotateCcw className="h-4 w-4" />} />
-          <KpiCard label="Certificates Eligible" value={countValue("certificates")} icon={<Award className="h-4 w-4" />} />
+          <Link href="#batches" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Active Batches" value={countValue("active")} icon={<BookOpen className="h-4 w-4" />} />
+          </Link>
+          <Link href="#enrollments" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Active Enrollments" value={countValue("enrolled")} icon={<Users className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Pending Approvals" value={countValue("pending")} icon={<CheckSquare className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/action-center" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Quiz Reset Queue" value={countValue("resets")} icon={<RotateCcw className="h-4 w-4" />} />
+          </Link>
+          <Link href="/dashboard/admin/certificates" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Certificates Eligible" value={countValue("certificates")} icon={<Award className="h-4 w-4" />} />
+          </Link>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">

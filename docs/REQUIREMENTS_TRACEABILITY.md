@@ -1,3 +1,16 @@
+# Stabilization traceability · 2026-12-21
+
+| Requested outcome | Current implementation | Verification and open work |
+| --- | --- | --- |
+| One organization record | Existing transactional creation and lifecycle RPCs. Forms update from the returned row. Admin directory and active count use the same authorized source. Signup uses the public active directory. | Isolated Supabase and Edge exercised create, edit, archive, restore and role visibility. Hosted confirmation of the new release awaits publishing. |
+| Account lifecycle | Owner directory for operational roles. Global Admin directory for manageable teachers and students. Active or suspended filter, exact email, suspension and restoration. | Automated scope and permission checks. Profile editing, institution and roster reassignment, pagination, session revocation and full account lifecycle are open. |
+| Account recovery | Owner or eligible Admin requests Supabase email recovery for a confirmed target. Checks protected roles and records the request before email. | Hosted mail delivery and recipient-device validation require acceptance. |
+| Appearance | Light pre-paint default, explicit Light and Dark settings, local preference precedence. | Edge exercised a dark OS preference, a legacy setting and persistent explicit choice. Cross-device changes use the account setting on a browser without a stored choice. |
+| Scoped academic data | Teacher assignment and Student attendance metrics now call existing scoped database operations. Core teaching routes and reports retain their previous implementation. | Isolated five-role rehearsal covered submission, grading, quiz progression, QR token processing and XLSX. Mobile camera and hosted write workflows remain open. |
+| Release | Stabilization changes reviewed locally. Current hosted version is the prior presentation release. | Publishing approval and authenticated HTTPS acceptance are required. |
+
+See the [role permissions](ROLE_PERMISSION_MATRIX.md) and [workflow checks](WORKFLOW_IMPLEMENTATION_MATRIX.md). Earlier checkpoints below are historical.
+
 ## Evidence update, 2026-12-20
 
 The [operation matrix](API_IMPLEMENTATION_MATRIX.md) replaces older demo-only classifications for academic routes. [Acceptance coverage](PRODUCTION_GAP_ANALYSIS.md) separates browser, SQL, storage and hosted evidence. [Ownership](COURSE_OWNERSHIP.md) and the [migration packet](BACKEND_COMPLETION_PLAN.md) cover pending 018–023. Track remaining work there and in [implementation status](IMPLEMENTATION_STATUS.md). No production acceptance is implied by a demo journey or database fixture.

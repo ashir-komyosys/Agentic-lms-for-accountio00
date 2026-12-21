@@ -35,9 +35,34 @@ export default function SetPasswordPage() {
     try {
       const supabase = createSupabaseBrowserClient();
       void (async () => {
+        const query = new URLSearchParams(window.location.search);
         const fragment = new URLSearchParams(window.location.hash.slice(1));
-        const { data: current } = await supabase.auth.getSession();
-        if (!current.session && fragment.get("access_token") && fragment.get("refresh_token")) {
+        if (query.has("error") || fragment.has("error")) {
+          setError("This password link is invalid or expired. Request a new link from Sign In.");
+          return;
+        }
+        // The browser client exchanges PKCE codes during initialization.
+        let { data: current, error: sessionError } = await supabase.auth.getSession();
+        const code = query.get("code");
+        if (code && (!current.session || sessionError)) {
+          const exchanged = await supabase.auth.exchangeCodeForSession(code);
+          current = { session: exchanged.data.session };
+          sessionError = exchanged.error;
+        }
+        if (code && (sessionError || !current.session)) {
+          setError("This password link could not be verified. Open it in the browser where you requested it.");
+          return;
+        }
+        if (code) {
+          query.delete("code");
+          const nextSearch = query.toString();
+          window.history.replaceState(
+            null,
+            "",
+            window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash
+          );
+        }
+        if (fragment.get("access_token") && fragment.get("refresh_token")) {
           const { error: sessionErr } = await supabase.auth.setSession({
             access_token: fragment.get("access_token")!,
             refresh_token: fragment.get("refresh_token")!,
@@ -50,7 +75,7 @@ export default function SetPasswordPage() {
         const { data, error: userErr } = await supabase.auth.getUser();
         if (userErr || !data.user) {
           setError(
-            "This account setup link is no longer active. Sign in or request a new invitation."
+            "This password link is no longer active. Request a new link from Sign In."
           );
           return;
         }

@@ -1,3 +1,17 @@
+# Stabilization permissions · 2026-12-21
+
+| Role | Organization directory | User operations | Academic boundary |
+| --- | --- | --- | --- |
+| Super Admin | Read and manage with organizations.manage. List archived, edit details, suspend, reactivate, archive and restore. | Browse permitted Admins, Coordinators, Teachers and Students. Suspend, restore or request recovery within authorization. Owner account excluded from these controls. | Platform scope. Protected owner invariants continue to apply. |
+| Accountio Admin | Read the institutions allowed by organizations.manage. Row-level denial applies to global grants. Creation and lifecycle writes use the owner workflow. | Global system Admin with relevant management permission can browse scoped teacher and student results. Target organization checks also apply to exact lookup, mutation and recovery. | Configured permissions and academic scope. |
+| Organization Coordinator | Assigned institution workspace. Private administrative directory denied. | Review eligible student applications through scoped approval. | Own organization and eligible students. |
+| Teacher | Public active institution fields only. | Own profile and approvals for login. | Assigned course and batch, effective permissions. |
+| Student | Public active institution fields only. | Own profile and recovery. | Enrolled and unlocked records, own attempts and files. |
+
+Administrative recovery takes a target ID, verifies the stored profile and Auth email match, rejects the protected owner and inactive or unverified targets, and records the requesting actor and reason. Supabase handles delivery and token verification. Broader production role templates, course and batch permission authoring, role assignment and full recovery lifecycle remain pending.
+
+## Historical evidence
+
 ## Current authorization evidence — 2026-12-19
 
 Local tests now cover restricted QR issuance and check-in: student role, active enrollment, signed batch/session match, assigned teacher issuance, expiry and duplicate denial. The Supabase QR endpoint is still an isolated route because the main live attendance/session workspace is unavailable. Isolated PostgreSQL checks of all 17 migrations and verified-TLS remote grant/audit/directory checks pass. These checks do not prove multi-organization RLS or all five live roles; only the owner has a real accepted account. See [Workflow Implementation Matrix](WORKFLOW_IMPLEMENTATION_MATRIX.md) for exact boundaries.

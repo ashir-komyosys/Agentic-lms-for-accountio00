@@ -1,10 +1,11 @@
 # PowerShell 7. Use a new process so the caller never inherits local service keys.
-param([ValidateSet('Build','Start','Check','Present')][string]$Action = 'Check')
+param([ValidateSet('Build','Start','Check','Present')][string]$Action = 'Check', [switch]$Stabilization)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $root
 $stack = '.data/presentation-rehearsal'
-$app = Join-Path $root '.data/local-presentation-app'
+$folder = if ($Stabilization) { 'local-stabilization-current' } else { 'local-presentation-app' }
+$app = Join-Path $root ".data/$folder"
 if ((Test-Path "$stack/supabase/.temp/project-ref") -or
     !(Select-String -LiteralPath "$stack/supabase/config.toml" -Pattern '^project_id = "accountio-rehearsal"$' -Quiet) -or
     !(docker ps --filter 'name=^/supabase_kong_accountio-rehearsal$' --format '{{.Ports}}' | Select-String ':54321->')) {
@@ -36,6 +37,7 @@ if ($Action -eq 'Build') {
   Set-Location -LiteralPath $app
   & $next start --hostname 127.0.0.1 --port 3187
 } else {
+  if ($Stabilization) { $env:ACCOUNTIO_CHECK_STABILIZATION='1' }
   if ($Action -eq 'Present') { $env:ACCOUNTIO_OPEN_REHEARSAL='1' }
   node scripts/rehearse-local.cjs
 }

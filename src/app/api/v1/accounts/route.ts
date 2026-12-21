@@ -1,3 +1,6 @@
+import { createClient } from "@supabase/supabase-js";
+import { getServerEnv } from "@/lib/env";
+import { recordAuditEvent } from "@/lib/audit/logger";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
@@ -7,10 +10,13 @@ async function management() {
   const { context } = await loadServerAuthContext();
   if (!context || context.mode !== "supabase" || context.accountStatus !== "ACTIVE" ||
       !context.emailVerified || !["ADMIN", "SUPER_ADMIN"].includes(context.primaryRole)) return null;
+  const canList = context.primaryRole === "SUPER_ADMIN" || context.assignedRoles.some(role =>
+    role.roleCode === "ADMIN" && role.organizationId === null && !role.customRoleId
+  );
   const allowed = ["STUDENT", "TEACHER"].filter(role => authorizeAction(context, role.toLowerCase() + "s.manage").allowed);
   if (context.primaryRole === "SUPER_ADMIN" && authorizeAction(context, "users.manage").allowed)
     allowed.push("ADMIN", "ORGANIZATION_COORDINATOR");
-  return allowed.length ? { actor: context.userId, context, allowed, canList: context.primaryRole === "SUPER_ADMIN", db: createSupabaseAdminClient() } : null;
+  return allowed.length ? { actor: context.userId, context, allowed, canList, db: createSupabaseAdminClient() } : null;
 }
 
 const forbidden = () => NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
@@ -30,13 +36,20 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   if (params.get("list") === "true") {
     if (!manager.canList) return forbidden();
+    const role = params.get("role");
+    if (role && !manager.allowed.includes(role)) return forbidden();
+    const status = params.get("status");
+    if (status && !["ACTIVE", "SUSPENDED"].includes(status)) return NextResponse.json({ error: "INVALID_STATUS" }, { status: 400 });
     const { data, error } = await manager.db.from("user_profiles")
       .select("id,full_name,email,primary_role_code,account_status")
-      .in("primary_role_code", manager.allowed).is("archived_at", null)
-      .in("account_status", ["ACTIVE", "SUSPENDED"])
+      .in("primary_role_code", role ? [role] : manager.allowed).is("archived_at", null)
+      .in("account_status", status ? [status] : ["ACTIVE", "SUSPENDED"])
       .order("created_at", { ascending: false }).limit(20);
     if (error) return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });
-    return NextResponse.json({ accounts: data ?? [] }, { headers: { "Cache-Control": "private, no-store" } });
+    const visible = await Promise.all((data ?? []).map(async account =>
+      await canAccessTarget(manager, account.id, account.primary_role_code) ? account : null
+    ));
+    return NextResponse.json({ accounts: visible.filter(Boolean), manageableRoles: manager.allowed }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const email = params.get("email")?.trim().toLowerCase();
   if (!email || !z.string().email().safeParse(email).success)
@@ -47,6 +60,49 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });
   const account = data && await canAccessTarget(manager, data.id, data.primary_role_code) ? data : null;
   return NextResponse.json({ account }, { headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function POST(request: Request) {
+  const manager = await management();
+  if (!manager) return forbidden();
+  const input = z.object({
+    target: z.string().uuid(),
+    reason: z.string().trim().min(5).max(500),
+  }).strict().safeParse(await request.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
+
+  const { target, reason } = input.data;
+  if (target === manager.actor) return forbidden();
+  const { data: account, error } = await manager.db.from("user_profiles")
+    .select("email,primary_role_code").eq("id", target).eq("account_status", "ACTIVE")
+    .eq("email_verified", true).is("archived_at", null).maybeSingle();
+  if (error || !account || !manager.allowed.includes(account.primary_role_code) ||
+      !await canAccessTarget(manager, target, account.primary_role_code)) return forbidden();
+
+  const owner = await manager.db.from("user_roles").select("roles!inner(code)")
+    .eq("user_id", target).eq("roles.code", "SUPER_ADMIN").limit(1);
+  if (owner.error || !owner.data || owner.data.length) return forbidden();
+
+  const { data: authData, error: authError } = await manager.db.auth.admin.getUserById(target);
+  if (authError || !authData.user?.email_confirmed_at ||
+      authData.user.email?.toLowerCase() !== account.email.toLowerCase()) return forbidden();
+
+  const recorded = await recordAuditEvent({
+    actorUserId: manager.actor, actorRole: manager.context.primaryRole, action: "PASSWORD_RECOVERY_REQUESTED",
+    resourceType: "user_profiles", resourceId: target, details: { reason },
+  });
+  if (!recorded) return NextResponse.json({ error: "RECOVERY_UNAVAILABLE" }, { status: 503 });
+
+  const env = getServerEnv();
+  // The request is initiated by staff. The recipient needs a link they can open on their own device.
+  const client = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { error: recoveryError } = await client.auth.resetPasswordForEmail(account.email, {
+    redirectTo: new URL("/auth/set-password", env.NEXT_PUBLIC_APP_URL).toString(),
+  });
+  if (recoveryError) return NextResponse.json({ error: "RECOVERY_UNAVAILABLE", message: "Recovery could not be requested. Check email configuration and retry later." }, { status: 503 });
+  return NextResponse.json({ message: "Recovery requested. Ask the account holder to check their email." });
 }
 
 export async function PATCH(request: Request) {

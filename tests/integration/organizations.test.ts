@@ -3,6 +3,9 @@ import type { ServerAuthContext } from "@/lib/auth/session";
 import { buildDemoAuthorizationSubject, getDemoStore, resetDemoStore } from "@/lib/demo/store";
 
 const mocks = vi.hoisted(() => ({
+  resetPasswordForEmail: vi.fn(),
+  getUserById: vi.fn(),
+  recordAuditEvent: vi.fn(),
   loadContext: vi.fn(),
   rpc: vi.fn(),
   inviteUserByEmail: vi.fn(),
@@ -17,22 +20,24 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth/session")>();
   return { ...actual, loadServerAuthContext: mocks.loadContext };
 });
+vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth: { resetPasswordForEmail: mocks.resetPasswordForEmail } }) }));
+vi.mock("@/lib/audit/logger", () => ({ recordAuditEvent: mocks.recordAuditEvent }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseAdminClient: () => ({
     rpc: mocks.rpc,
     from: mocks.adminFrom,
-    auth: { admin: { inviteUserByEmail: mocks.inviteUserByEmail, deleteUser: mocks.deleteUser } },
+    auth: { admin: { inviteUserByEmail: mocks.inviteUserByEmail, deleteUser: mocks.deleteUser, getUserById: mocks.getUserById } },
   }),
   createSupabaseServerClient: async () => ({ from: mocks.serverFrom }),
 }));
 
 import { GET, PATCH, POST } from "@/app/api/v1/organizations/route";
 import { POST as inviteCoordinator } from "@/app/api/v1/organizations/coordinator/route";
-import { GET as getAccounts, PATCH as patchAccount } from "@/app/api/v1/accounts/route";
+import { GET as getAccounts, PATCH as patchAccount, POST as recoverAccount } from "@/app/api/v1/accounts/route";
 
 function thenableQuery(result: typeof mocks.adminResult | typeof mocks.serverResult) {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "is", "in", "order", "limit"]) query[method] = vi.fn(() => query);
+  for (const method of ["select", "eq", "is", "in", "order", "range", "limit"]) query[method] = vi.fn(() => query);
   query.maybeSingle = vi.fn(() => Promise.resolve(result));
   query.limit = vi.fn(() => Promise.resolve(result));
   query.then = (resolve: (value: typeof result) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(result).then(resolve, reject);
@@ -104,10 +109,25 @@ beforeEach(() => {
 
 describe("organization management with Supabase and development data", () => {
   it("denies non-Super-Admin access before reading the private organization list", async () => {
-    useContext("supabase", "ADMIN");
+    const context = useContext("supabase", "ADMIN");
+    context.subject.roleGrants = [{ roleCode: "ADMIN", organizationId: null, permissions: [] }];
     const response = await GET(new Request("http://localhost/api/v1/organizations"));
     expect(response.status).toBe(403);
     expect(mocks.serverFrom).not.toHaveBeenCalled();
+  });
+
+  it("shares the organization directory with an authorized Admin and applies per-organization denies", async () => {
+    const context = useContext("supabase", "ADMIN");
+    context.subject.roleGrants = [{ roleCode: "ADMIN", organizationId: null, permissions: ["organizations.manage"] }];
+    const denied = { ...organizationRow, id: crypto.randomUUID() };
+    context.subject.userOverrides = [{ permissionKey: "organizations.manage", organizationId: denied.id, effect: "DENY" }];
+    mocks.adminResult.data = [organizationRow, denied];
+    const response = await GET(new Request("http://localhost/api/v1/organizations"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect((await response.json()).organizations.map((row: { id: string }) => row.id)).toEqual([organizationRow.id]);
+    expect((await PATCH(jsonRequest("http://localhost/api/v1/organizations", "PATCH", { id: organizationRow.id, status: "ARCHIVED" }))).status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("ignores enabled mock flags in Supabase directory mode", async () => {
@@ -248,11 +268,35 @@ describe("organization management with Supabase and development data", () => {
     expect(query.limit).toHaveBeenCalledWith(20);
   });
 
-  it("denies the broad account directory to an Accountio Admin", async () => {
-    useContext("supabase", "ADMIN");
+  it("denies the broad account directory to an Admin without account management authority", async () => {
+    const context = useContext("supabase", "ADMIN");
+    context.subject.roleGrants = [{ roleCode: "ADMIN", organizationId: null, permissions: [] }];
     const response = await getAccounts(new Request("http://localhost/api/v1/accounts?list=true"));
     expect(response.status).toBe(403);
     expect(mocks.adminFrom).not.toHaveBeenCalled();
+  });
+
+  it("requests an email reset for a confirmed manageable account and records the action", async () => {
+    const context = useContext("supabase");
+    const target = crypto.randomUUID();
+    const email = "recovery@example.test";
+    mocks.adminFrom.mockImplementation((table: string) => thenableQuery(table === "user_roles"
+      ? { data: [], error: null } : { data: { email, primary_role_code: "TEACHER" }, error: null }));
+    mocks.getUserById.mockResolvedValue({ data: { user: { email, email_confirmed_at: "2026-12-21T00:00:00Z" } }, error: null });
+    mocks.recordAuditEvent.mockResolvedValue(true);
+    mocks.resetPasswordForEmail.mockResolvedValue({ error: null });
+    const result = await recoverAccount(jsonRequest("http://localhost/api/v1/accounts", "POST", { target, reason: "Account holder requested recovery" }));
+    expect(result.status).toBe(200);
+    expect(mocks.recordAuditEvent).toHaveBeenCalledWith(expect.objectContaining({
+      actorUserId: context.userId, resourceId: target, action: "PASSWORD_RECOVERY_REQUESTED",
+    }));
+    expect(mocks.resetPasswordForEmail).toHaveBeenCalledWith(email, { redirectTo: "http://localhost:3000/auth/set-password" });
+    mocks.resetPasswordForEmail.mockClear();
+    mocks.adminFrom.mockImplementation((table: string) => thenableQuery(table === "user_roles"
+      ? { data: [{ code: "SUPER_ADMIN" }], error: null } : { data: { email, primary_role_code: "TEACHER" }, error: null }));
+    const denied = await recoverAccount(jsonRequest("http://localhost/api/v1/accounts", "POST", { target, reason: "Account holder requested recovery" }));
+    expect(denied.status).toBe(403);
+    expect(mocks.resetPasswordForEmail).not.toHaveBeenCalled();
   });
 
   it("does not reveal an account in an organization denied to the managing Admin", async () => {

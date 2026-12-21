@@ -119,6 +119,10 @@ async function main() {
       await fixture(role, role === "ADMIN" ? null : org.id);
       await signIn(browser,role);
     }
+    if (env.ACCOUNTIO_CHECK_STABILIZATION === "1") {
+      await organizationAndTheme(browser);
+      await accountRecovery(browser);
+    }
     await exercise(org.id);
   } finally { await browser.close(); }
 }
@@ -129,6 +133,132 @@ main().catch(err => {
     err.stack?.split("\n").find(line => line.includes("rehearse-local.cjs:"))?.match(/:\d+:\d+/)?.[0]);
   process.exitCode=1;
 });
+async function organizationAndTheme(browser) {
+  const owner = accounts.SUPER_ADMIN.page;
+  const admin = accounts.ADMIN.page;
+  const label = "Local directory " + randomBytes(4).toString("hex");
+  const code = "DIR" + randomBytes(3).toString("hex").toUpperCase();
+  stage = "owner organization browser creation";
+  await owner.goto("/dashboard/super-admin/organizations");
+  await owner.getByLabel("Organization name").fill(label);
+  await owner.getByLabel("Short code").fill(code);
+  await owner.getByLabel("City").fill("Local");
+  await owner.getByRole("button", { name: "Create organization" }).click();
+  await owner.getByRole("cell", { name: new RegExp(label) }).waitFor();
+  const row = (page, name) => page.getByRole("row").filter({ hasText: name });
+  const { organizations } = await api("ADMIN", "organizations");
+  const saved = organizations.find(item => item.shortCode === code);
+  assert.ok(saved);
+
+  stage = "admin organization browser and count";
+  await admin.goto("/dashboard/admin");
+  const card = admin.getByRole("link", { name: /Active Organizations/ });
+  const count = organizations.filter(item => item.status === "ACTIVE").length;
+  await card.getByText(String(count), { exact: true }).waitFor();
+  await card.click();
+  await row(admin, label).waitFor();
+  assert.equal(await admin.getByRole("button", { name: "Create organization" }).count(), 0);
+
+  stage = "organization edit and archive";
+  await row(owner, label).getByRole("button", { name: "Edit", exact: true }).click();
+  await owner.getByLabel("Organization name").fill(label + " edited");
+  await owner.getByRole("button", { name: "Save changes" }).click();
+  await row(owner, label + " edited").waitFor();
+  owner.once("dialog", dialog => dialog.accept());
+  await row(owner, label).getByRole("button", { name: "Archive", exact: true }).click();
+  await row(owner, label).waitFor({ state: "detached" });
+  await admin.reload();
+  await admin.getByText("Institutions", { exact: false }).first().waitFor();
+  assert.equal((await api("ADMIN", "organizations")).organizations.some(item => item.id === saved.id), false);
+
+  const visitor = await browser.newContext({ baseURL, colorScheme: "dark" });
+  try {
+    const page = await visitor.newPage();
+    stage = "local public directory and explicit theme";
+    const list = async () => (await (await page.request.get("/api/v1/organizations?public=true")).json()).organizations;
+    assert.ok(!(await list()).some(item => item.id === saved.id));
+    await owner.getByRole("checkbox", { name: "Archived institutions" }).check();
+    owner.once("dialog", dialog => dialog.accept());
+    await row(owner, label).getByRole("button", { name: "Restore", exact: true }).click();
+    await row(owner, label).waitFor({ state: "detached" });
+    assert.ok((await list()).some(item => item.id === saved.id && item.name === label + " edited"));
+    await page.goto("/auth/register");
+    await page.locator("option").filter({ hasText: label }).waitFor({ state: "attached" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.ok(!await page.locator("html").evaluate(node => node.classList.contains("dark")));
+    await admin.emulateMedia({ colorScheme: "dark" });
+    await admin.evaluate(() => localStorage.setItem("accountio-lms-theme", "system"));
+    await admin.reload();
+    const html = admin.locator("html");
+    assert.ok(!await html.evaluate(node => node.classList.contains("dark")));
+    await admin.getByRole("button", { name: "Toggle color theme" }).click();
+    assert.ok(await html.evaluate(node => node.classList.contains("dark")));
+    await admin.reload();
+    assert.ok(await html.evaluate(node => node.classList.contains("dark")));
+    await admin.getByRole("button", { name: "Toggle color theme" }).click();
+    await admin.reload();
+    assert.ok(!await html.evaluate(node => node.classList.contains("dark")));
+    await admin.setViewportSize({ width: 390, height: 844 });
+    await row(admin, label).waitFor();
+    assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await admin.setViewportSize({ width: 1280, height: 720 });
+    console.log("PASS organization create, scoped Admin directory and count, edit, archive, restore, signup and explicit theme");
+  } finally { await visitor.close(); }
+}
+
+async function accountRecovery(browser) {
+  stage = "account directory and suspension";
+  const teacher = accounts.TEACHER;
+  const { accounts: directory } = await api("ADMIN", "accounts?list=true&role=TEACHER&status=ACTIVE");
+  assert.ok(directory.some(row => row.id === teacher.id));
+  await api("ADMIN", "accounts", { target: teacher.id, suspend: true, reason: "Local lifecycle verification" }, "PATCH");
+  try {
+    const response = await teacher.page.request.get("/api/v1/assignments");
+    assert.ok([401, 403].includes(response.status()));
+  } finally {
+    await api("ADMIN", "accounts", { target: teacher.id, suspend: false, reason: "Restore local test account" }, "PATCH");
+  }
+  await api("TEACHER", "assignments");
+
+  stage = "account recovery with local email";
+  const mail = "http://127.0.0.1:54324/api/v1";
+  const inbox = async () => (await (await fetch(mail + "/messages")).json()).messages ?? [];
+  const before = new Set((await inbox()).map(message => message.ID));
+  await api("ADMIN", "accounts", { target: teacher.id, reason: "Local password recovery verification" });
+  let message;
+  for (let tick = 0; tick < 20 && !message; tick++) {
+    message = (await inbox()).find(item => !before.has(item.ID) && item.To.some(to => to.Address === teacher.email));
+    if (!message) await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  assert.ok(message, "The local mail catcher must receive a recovery message");
+  const contents = await (await fetch(mail + "/message/" + message.ID)).json();
+  const link = new URL(contents.HTML.match(/href="([^"]+\/auth\/v1\/verify[^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "about:blank");
+  assert.equal(link.origin, url);
+  assert.equal(link.searchParams.get("type"), "recovery");
+  const verified = await fetch(link, { redirect: "manual" });
+  assert.ok([302, 303].includes(verified.status));
+  const destination = new URL(verified.headers.get("location"));
+  assert.ok(["127.0.0.1", "localhost"].includes(destination.hostname));
+  assert.ok(new URLSearchParams(destination.hash.slice(1)).has("access_token"));
+  // The local Auth allowlist can fall back to localhost:3000. Use the isolated web process.
+  const recovery = await browser.newContext({ baseURL });
+  try {
+    const page = await recovery.newPage();
+    const password = randomBytes(30).toString("base64url") + "aA7!";
+    await page.goto(baseURL + "/auth/set-password" + destination.hash);
+    await page.getByLabel("New password", { exact: true }).fill(password);
+    await page.getByLabel("Confirm password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Save password and continue" }).click();
+    await page.waitForURL(baseURL + "/dashboard/teacher", { timeout: 15000 });
+    await check(client().auth.signInWithPassword({ email: teacher.email, password }));
+    await teacher.page.context().close();
+    teacher.password = password;
+    await signIn(browser, "TEACHER");
+    console.log("PASS Admin directory, suspension, restoration, local reset email and verified new password");
+  } finally { await recovery.close(); }
+}
+
 async function exercise(org) {
   stage="owner permission screen";
   const owner=accounts.SUPER_ADMIN.page;

@@ -22,7 +22,7 @@ export default async function TeacherDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [assignments, scheduled, activeSessions] = await Promise.all([
+  const [assignments, scheduled, activeSessions, coursework] = await Promise.all([
     admin
       .from("teacher_assignments")
       .select("batch_id, course_id, batches(name, code), courses(title)")
@@ -43,6 +43,7 @@ export default async function TeacherDashboardPage() {
       .eq("status", "ACTIVE")
       .gt("expires_at", new Date().toISOString())
       .limit(3),
+    admin.rpc("academic_assignments", { actor: context.userId, payload: { action: "list" } }),
   ]);
 
   return (
@@ -86,7 +87,11 @@ export default async function TeacherDashboardPage() {
             sublabel="Current open windows"
             icon={<QrCode className="h-4 w-4" />}
           />
-          <KpiCard label="Grading & Rubrics" value="Not connected" icon={<FileCheck2 className="h-4 w-4" />} />
+          <Link href="/dashboard/teacher/assignments" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard label="Assignments"
+              value={!coursework.error && Array.isArray(coursework.data?.assignments) ? coursework.data.assignments.length : "Unavailable"}
+              icon={<FileCheck2 className="h-4 w-4" />} />
+          </Link>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">
