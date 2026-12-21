@@ -9,6 +9,6 @@ export default async function Page() {
   const { context } = guard;
   const demo = context.mode === "demo_mock";
   return <AppShell roleLabel="Teacher Workspace · Assignments" roleCode="TEACHER" userName={context.fullName} userEmail={context.email} isDemoMode={demo} navGroups={TEACHER_NAV} breadcrumbs={[{ label: "Teacher", href: "/dashboard/teacher" }, { label: "Assignments" }]}>
-    {demo ? <TeacherAssignments key={context.userId} /> : <p>Assignment uploads and grading are unavailable until private storage and submission processing are connected.</p>}
+    <TeacherAssignments key={context.userId} />
   </AppShell>;
 }

@@ -1,3 +1,11 @@
+# Presentation release · 2026-12-21
+
+**PARTIAL.** [The public site](https://accountio-lms-presentation.vercel.app) is deployed. HTTPS, public routes, logged-out restrictions and hosted schema checks passed. The five-role academic flow passed against isolated Supabase with synthetic identities. See [current acceptance evidence](LIVE_ACCEPTANCE_RESULTS.md).
+
+Institutional launch remains blocked by hosted five-role and tenant acceptance, real mail and recovery testing, phone QR, storage and workload testing, privileged MFA confirmation, independent security review, backups with a complete restore drill, monitoring, provider setup and university sign-off. Keep the dedicated presentation project separate from institutional production.
+
+## Historical checks below describe earlier releases
+
 ## Local integration gate, 2026-12-20
 
 Release blocked. The application now depends on six unapplied migrations. Do not pair this revision with the hosted 017 schema. Read the [migration packet](BACKEND_COMPLETION_PLAN.md), [measured gaps](PRODUCTION_GAP_ANALYSIS.md) and [verification record](IMPLEMENTATION_STATUS.md). The earlier entries below describe earlier revisions. Current limits include incomplete provider-backed authentication acceptance, real Storage, export jobs, certificates, institutional isolation testing on hosted services, monitoring, MFA and recovery rehearsal.

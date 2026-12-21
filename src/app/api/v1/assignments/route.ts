@@ -1,3 +1,4 @@
+import { exceedsCourseworkLimit } from "@/lib/upload-limits";
 import { academicRequest } from "@/lib/supabase/academic";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { extensions, contentMatchesExtension } from "@/lib/academic-files";
@@ -38,6 +39,8 @@ async function coursework(context: ServerAuthContext, input: z.infer<typeof acti
   delete payload.referenceFiles;
   delete payload.files;
   const files = "referenceFiles" in input ? input.referenceFiles : "files" in input ? input.files : [];
+  if (exceedsCourseworkLimit(files, process.env.VERCEL === "1"))
+    return NextResponse.json({ error: "FILE_TOO_LARGE", message: "Attach at most 3 MB in total." }, { status: 413 });
   if (files.length) {
     const buffers: Buffer[] = [];
     const metadata = [];

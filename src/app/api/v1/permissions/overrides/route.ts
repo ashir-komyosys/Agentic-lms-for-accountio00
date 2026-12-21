@@ -1,10 +1,11 @@
+import { academicRequest } from "@/lib/supabase/academic";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { loadServerAuthContext } from "@/lib/auth/session";
 import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 
-const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
+const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/);
 const updateSchema = z.object({
   userId: z.string().uuid(),
   permissionKey: permissionKeySchema,
@@ -18,7 +19,6 @@ async function loadSuperAdmin() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 }) };
   if (context.primaryRole !== "SUPER_ADMIN" || context.accountStatus !== "ACTIVE" || !context.emailVerified) {
     return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
   }
@@ -28,7 +28,16 @@ async function loadSuperAdmin() {
 export async function GET(request: Request) {
   const { context, response } = await loadSuperAdmin();
   if (response || !context) return response;
-  const targetId = new URL(request.url).searchParams.get("userId");
+  const params = new URL(request.url).searchParams;
+  const targetId = params.get("userId");
+  if (context.mode === "supabase") {
+    if (!targetId) return academicRequest(context, "academic_permissions", { action: "list" });
+    const parsed = updateSchema.pick({ userId: true, organizationId: true, permissionKey: true }).safeParse({
+      userId: targetId, organizationId: params.get("organizationId"), permissionKey: params.get("permissionKey"),
+    });
+    if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
+    return academicRequest(context, "academic_permissions", { action: "inspect", ...parsed.data });
+  }
   const store = getDemoStore();
   const target = store.users.find((user) => user.id === targetId);
   if (!target) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
@@ -41,9 +50,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { context, response } = await loadSuperAdmin();
   if (response || !context) return response;
-  const input = updateSchema.safeParse(await request.json().catch(() => null));
+  const schema = context.mode === "supabase" ? updateSchema.extend({ previousVersion: z.string().datetime({ offset: true }).nullable() }) : updateSchema;
+  const input = schema.safeParse(await request.json().catch(() => null));
   if (!input.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: input.error.flatten() }, { status: 400 });
 
+  if (context.mode === "supabase") return academicRequest(context, "academic_permissions", { ...input.data, action: "change" });
   const store = getDemoStore();
   const target = store.users.find((user) => user.id === input.data.userId);
   if (!target) return NextResponse.json({ error: "NOT_FOUND", message: "Target user not found." }, { status: 404 });

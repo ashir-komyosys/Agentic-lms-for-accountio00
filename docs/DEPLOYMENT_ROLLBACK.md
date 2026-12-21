@@ -1,0 +1,19 @@
+# Presentation recovery
+
+## Preserve state
+
+The first verified deployment is `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt`. No earlier production release exists on this project. The local checkpoint `checkpoint/pre-presentation-a884728` preserves the previous Git revision. It lacks the new application fixes. Preserve the [release snapshot](VERCEL_DEPLOYMENT_PLAN.md) and working tree. Do not overwrite either with a checkout.
+
+If a later release fails, stop the demonstration, capture the time and failing route without session data, and compare schema and environment compatibility. With release approval, promote the last known compatible ready deployment in the same project. Recheck HTTPS, sign-in, storage access and record counts. For a first-release fault, switch to the isolated rehearsal and prepare a reviewed forward fix. App rollback cannot undo SQL or Auth settings.
+
+Before URL changes the Site URL was http://localhost:3000 with the two local redirects in [setup](SUPABASE_SETUP.md). Only revert those specific fields with explicit approval after reviewing active email links. Never disable verification or push the full local config to the hosted project.
+
+## Database recovery limits
+
+Before 018–024, a PostgreSQL 17 custom dump over verified TLS captured public and supabase_migrations on vyunvwgtnoluwcygfwua. Windows DPAPI CurrentUser protects `.data/backup-017-vyunvwgtnoluwcygfwua.dump.dpapi`. SHA-256 of the encrypted file is `03B1E12E6EE6BFB37A34957426851C9AF8C5D45699F3DC55A8D502E4CDA7530C`. Retain access to the original Windows user profile. Keep this file out of Git and deployment uploads.
+
+The decrypted bytes matched the original. Offline pg_restore listing and SQL rendering verified 1,189 manifest entries, the existing organization and the 017 baseline. A full restore was not attempted. This snapshot excludes managed Auth, Storage policies, bucket metadata, object bytes and subsequent writes. The hosted project listed no backups and PITR was off at preflight. Consult [Supabase backup coverage](https://supabase.com/docs/guides/platform/backups).
+
+For suspected data loss, stop affected writes, preserve logs and collect a fresh approved backup before repair. Verify the hash and decrypt only in a protected recovery environment with the original Windows identity. Restore to a separately approved isolated compatible instance with managed schema dependencies prepared. Reconcile user IDs, ownership, object references, membership, grades and audit history against the current system. Test migrations and targeted forward repair there before requesting any hosted repair. Never reset or restore over the linked database. A managed backup and tested restore of data and files remain launch conditions.
+
+For laptop recovery see [local startup](PRESENTATION_READINESS.md). Do not run simultaneous Next builds against the same .next directory.

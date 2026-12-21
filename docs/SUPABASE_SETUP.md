@@ -1,3 +1,21 @@
+# Active presentation configuration · 2026-12-21
+
+**VERIFIED LIVE** on `accountio-lms-staging`, ref `vyunvwgtnoluwcygfwua`, production branch. History matches 001–024. No pending migration. Never reset or replay the historical steps. The Vercel runtime uses the [environment checklist](VERCEL_ENVIRONMENT_CHECKLIST.md).
+
+After the public site passed HTTPS checks, a limited config diff and push updated only the two approved Auth URL fields. Readback showed no remaining declared difference. Email confirmation remains enabled. Nine undeclared settings were left alone. In Authentication → URL Configuration the Site URL is https://accountio-lms-presentation.vercel.app and the allowlist includes these five exact values.
+
+- https://accountio-lms-presentation.vercel.app/auth/set-password
+- https://accountio-lms-presentation.vercel.app/auth/callback
+- https://accountio-lms-presentation.vercel.app/auth/callback?next=/auth/status
+- http://localhost:3000/auth/set-password
+- http://localhost:3000/auth/callback
+
+Invitations and recovery lead to password setup. Registration requests the status callback. The callback validates an exchange or token hash and limits destinations to this origin. The invalid external destination test returned to sign-in. Real delivery, recovery and link-expiry checks remain open. Never copy invite tokens or passwords into reports.
+
+Use `node scripts/verify-supabase-security.cjs` for the targeted read-only check with verified TLS and the prepared local pg tooling. Use [isolated rehearsal instructions](PRESENTATION_READINESS.md) for mutations. The local CLI config is not a hosted deployment manifest.
+
+## Historical setup notes
+
 ## Local upgrade sequence, 2026-12-20
 
 The hosted baseline remains 017. Use [the ordered migration packet](BACKEND_COMPLETION_PLAN.md) before any approved hosted change. Existing server-only Supabase credentials and verified TLS are required. No additional secret or public database credential was introduced. Do not use the academic routes against the older schema or enable demo mode as a workaround.

@@ -1,3 +1,14 @@
+# Next integration work · 2026-12-21
+
+1. Use [hosted acceptance evidence](LIVE_ACCEPTANCE_RESULTS.md) as the baseline. All 24 migrations are applied. Preserve the existing owner and organization. Never replay the historical migration packet.
+2. Obtain four distinct confirmed destinations and explicit approval for tightly scoped test identities and records. Test every role using separate browser sessions. Verify refresh, expiry, account suspension, enrollment revocation and isolation between institutions.
+3. Stage the [teaching module](../curriculum/ai-ml/README.md) only after authorization. Use a reviewed, repeatable importer that reconciles stable identifiers and detects edits. The local rehearsal deliberately creates new workshops and must never be used as a hosted importer.
+4. Validate actual phone scanning, private transfers, coordinator progress and report content in that scope. Exercise full UI authoring and grading. Continue with the certificate lifecycle, hosted exports, advanced permissions and remaining [demo handlers](API_IMPLEMENTATION_MATRIX.md).
+
+Migration 024 adds owner-controlled academic overrides. Active account checks, scope restrictions, a limited permission catalog, stale-write rejection, audit records and inheritance are exercised locally. Keep its service-only write boundary.
+
+## Historical implementation notes
+
 # Backend completion plan
 
 ## Local checkpoint, 2026-12-20

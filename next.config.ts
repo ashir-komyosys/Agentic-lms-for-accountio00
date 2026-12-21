@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_ACCOUNTIO_HOSTED: process.env.VERCEL === "1" ? "true" : "false" },
   images: {
     remotePatterns: [
       {

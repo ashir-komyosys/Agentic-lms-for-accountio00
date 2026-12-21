@@ -166,9 +166,14 @@ function WorkspaceShell({
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!active || !data?.settings) return;
-        if (["light", "dark", "system"].includes(data.settings.theme)) {
-          setTheme(data.settings.theme);
+        let hasBrowserPreference = false;
+        try {
+          const stored = localStorage.getItem("accountio-lms-theme");
+          hasBrowserPreference = stored === "light" || stored === "dark";
+        } catch {
+          // An explicit account preference can still be applied without browser storage.
         }
+        if (!hasBrowserPreference && data.settings.theme === "dark") setTheme("dark");
         setCollapsed(Boolean(data.settings.sidebarCollapsed));
         document.documentElement.classList.toggle(
           "reduce-motion",

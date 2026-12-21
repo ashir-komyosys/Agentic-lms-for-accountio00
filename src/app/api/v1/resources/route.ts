@@ -1,3 +1,4 @@
+import { resourceLimitMb } from "@/lib/upload-limits";
 import { extensions, contentMatchesExtension } from "@/lib/academic-files";
 import { academicRequest } from "@/lib/supabase/academic";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
   const safeName = path.basename(file.name).replace(/[\r\n]/g, "_").slice(0, 255); const extension = path.extname(safeName).slice(1).toLowerCase(); const type = extensions[extension];
   if (!Object.hasOwn(extensions, extension)) return NextResponse.json({ error: "UNSUPPORTED_FILE_TYPE", message: "Allowed files: PDF, DOCX, PPTX, images, video, audio, CSV, XLSX, JSON, ZIP, Python, notebooks, text, and Markdown." }, { status: 415 });
   if (context.mode === "supabase") {
-    if (file.size > 50 * 1024 * 1024) return NextResponse.json({ error: "FILE_TOO_LARGE" }, { status: 413 });
+    if (file.size > (process.env.VERCEL === "1" ? resourceLimitMb : 50) * 1024 * 1024) return NextResponse.json({ error: "FILE_TOO_LARGE" }, { status: 413 });
     if ((meta.action === "replace") !== Boolean(meta.resourceId)) return NextResponse.json({ error: "INVALID_RESOURCE" }, { status: 400 });
     const buffer = Buffer.from(await file.arrayBuffer());
     if (!contentMatchesExtension(extension, buffer)) return NextResponse.json({ error: "FILE_CONTENT_MISMATCH" }, { status: 415 });

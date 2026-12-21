@@ -80,6 +80,7 @@ export const ADMIN_NAV: NavGroup[] = [
     title: "Operations",
     items: [
       { label: "Dashboard", href: "/dashboard/admin", icon: <LayoutDashboard className="h-4 w-4" /> },
+      { label: "Organizations", href: "/dashboard/admin/organizations", icon: <Building2 className="h-4 w-4" />, permissionKey: "organizations.manage" },
       { label: "Action Center", href: "/dashboard/admin/action-center", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "users.approve" },
       { label: "Courses & Batches", href: "/dashboard/admin#courses", icon: <BookOpen className="h-4 w-4" />, permissionKey: "courses.create" },
       { label: "Enrollments", href: "/dashboard/admin#enrollments", icon: <Users className="h-4 w-4" />, permissionKey: "enrollments.manage" },

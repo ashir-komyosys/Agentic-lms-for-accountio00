@@ -1,5 +1,7 @@
 "use client";
 
+import { hosted, resourceLimitMb } from "@/lib/upload-limits";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
@@ -135,7 +137,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
   }, [courseId, payload.targets]);
 
   const target = payload.targets.find((item) => item.id === courseId);
-  const uploadLimitMb = target?.maxUploadMb ?? payload.maxUploadMb;
+  const uploadLimitMb = Math.min(target?.maxUploadMb ?? payload.maxUploadMb, hosted ? resourceLimitMb : Infinity);
   const parentOptions = useMemo(
     () =>
       entityType === "COURSE"

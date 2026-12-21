@@ -5,7 +5,9 @@ import { checkIntegrationReadiness } from "@/lib/env";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
 import { appendDemoAuditLog, getDemoStore, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { canReadOrganizationDirectory, readOrganizations } from "@/lib/supabase/organizations";
 
+const noStore = { "Cache-Control": "private, no-store" };
 const organizationTypes = ["UNIVERSITY", "COLLEGE", "INSTITUTE", "ACADEMY", "CORPORATE"] as const;
 const createSchema = z.object({
   name: z.string().trim().min(3).max(180),
@@ -81,40 +83,41 @@ export async function GET(request: Request) {
 
   if (publicOnly) {
     if (!readiness.supabaseConfigured) {
-      return NextResponse.json({ organizations: [], configurationRequired: true, message: "Supabase is not configured." });
+      return NextResponse.json({ error: "SERVICE_UNAVAILABLE", message: "The institution directory is temporarily unavailable." }, { status: 503 });
     }
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.from("organizations")
       .select("id, name, slug, short_code, organization_type, city")
       .order("name");
     if (error) return NextResponse.json({ error: "PUBLIC_ORGANIZATIONS_UNAVAILABLE" }, { status: 503 });
-    return NextResponse.json({ organizations: data ?? [], mode: "supabase", simulated: false });
+    return NextResponse.json({ organizations: data ?? [], mode: "supabase", simulated: false }, { headers: noStore });
   }
 
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (errorCode === "UNAUTHENTICATED" || !context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (context.primaryRole !== "SUPER_ADMIN" || !authorizeAction(context, "organizations.manage").allowed) {
+  const archived = searchParams.get("archived") === "true";
+  if (!canReadOrganizationDirectory(context) || (archived && context.primaryRole !== "SUPER_ADMIN")) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   }
 
   if (context.mode === "demo_mock") {
-    const organizations = getDemoStore().organizations.filter((item) => item.status !== "ARCHIVED");
-    return NextResponse.json({ organizations, mode: "demo_mock", simulated: true });
+    const organizations = getDemoStore().organizations.filter(item =>
+      (item.status === "ARCHIVED") === archived &&
+      authorizeAction(context, "organizations.manage", { organizationId: item.id }).allowed
+    ).map(({ permissions: _permissions, ...item }) => ({ ...item, permissions: {} }));
+    return NextResponse.json({ organizations, mode: "demo_mock", simulated: true }, { headers: noStore });
   }
 
   if (!readiness.supabaseAdminConfigured) return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
-  const supabase = createSupabaseAdminClient();
-  const { data, error } = await supabase.from("organizations").select(
-    "id, name, slug, short_code, organization_type, city, status"
-  ).is("archived_at", null).order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ error: "ORGANIZATIONS_QUERY_FAILED" }, { status: 503 });
+  const organizations = await readOrganizations(context, archived);
+  if (!organizations) return NextResponse.json({ error: "ORGANIZATIONS_QUERY_FAILED", message: "The institution directory is temporarily unavailable." }, { status: 503 });
 
   return NextResponse.json({
-    organizations: (data ?? []).map((row) => toWorkspaceOrganization(row as DatabaseOrganization)),
+    organizations: organizations.map(toWorkspaceOrganization),
     mode: "supabase",
     simulated: false,
-  });
+  }, { headers: noStore });
 }
 
 export async function POST(request: Request) {

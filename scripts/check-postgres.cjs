@@ -50,8 +50,21 @@ async function main(){
     for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')).sort()){
       try{await q(fs.readFileSync('supabase/migrations/'+file,'utf8'))}
       catch(e){console.error(file,e.position,e.where);throw e}
+      if(file.startsWith('20261213000017_')){
+        await q("insert into public.courses(slug,title,description) values ('existing-017','Existing course','Upgrade preservation check')");
+      }
     }
-    console.log('Loaded actual migrations into isolated PostgreSQL');
+    const [prior]=await q("select title,status,owner_organization_id,source_course_id from public.courses where slug='existing-017'");
+    assert.deepEqual(prior,{title:'Existing course',status:'DRAFT',owner_organization_id:null,source_course_id:null});
+    const fns=await q(`select p.proname, p.prosecdef, p.proconfig,
+      has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute') browser,
+      has_function_privilege('service_role',p.oid,'execute') backend
+      from pg_proc p where p.pronamespace='public'::regnamespace and left(p.proname,9)='academic_'`);
+    assert.ok(fns.length>=13);
+    for(const fn of fns){
+      assert.ok(fn.prosecdef && !fn.browser && fn.backend && fn.proconfig?.some(setting=>setting.startsWith('search_path=')),fn.proname);
+    }
+    console.log('PASS populated 017 upgrade and protected academic functions',fns.length);
     let before;
     const snapshot = async client => (await client.query(`
       SELECT (SELECT count(*) FROM public.courses) AS courses,
@@ -225,6 +238,15 @@ async function academicChecks(q,service,owner,org,other,student,coordinator) {
  await denied(call('courses',owner));
  const admin=await makeUser('ADMIN',null),local=await makeUser('ADMIN',org),coB=await makeUser('ORGANIZATION_COORDINATOR',other);
  const teacher=await makeUser('TEACHER',org),teacherB=await makeUser('TEACHER',other),learner=await makeUser('STUDENT',org);
+ const inspect={action:'inspect',userId:local,organizationId:org,permissionKey:'courses.create'};
+ const control=input=>call('permissions',owner,input);
+ const accounts=(await control({action:'list'})).accounts;
+ assert.ok(accounts.some(a=>a.id===local) && !accounts.some(a=>a.id===owner));
+ await denied(call('permissions',admin,inspect));
+ await denied(control({...inspect,userId:owner,organizationId:null}));
+ await denied(control({...inspect,organizationId:other}));
+ await denied(control({...inspect,permissionKey:'permissions.manage'}));
+ assert.equal((await control(inspect)).allowed,true);
  const draft={action:'create',slug:'methods',title:'Research Methods',description:'Study methods',durationWeeks:4,totalSessions:8,trainingHours:12,isFree:true};
  await denied(call('courses',local,draft));
  await denied(call('courses',local,{...draft,ownerOrganizationId:other}));
@@ -320,8 +342,20 @@ async function academicChecks(q,service,owner,org,other,student,coordinator) {
  assert.equal(publishedPath.modules[0].lectures.length,2);
  assert.equal(publishedPath.modules[0].lectures[1].unlocked,false);
  console.log('PASS dedicated course teacher publication, denied unrelated teacher and retained prerequisite');
+ const restrict={...inspect,action:'change',effect:'DENY',previousVersion:null,reason:'Owner scope test'};
+ const restricted=await control(restrict);
+ assert.equal(restricted.allowed,false);
+ await denied(change(local,'edit',copy.id));
+ await assert.rejects(control(restrict),{code:'40001'});
+ await assert.rejects(control({...restrict,expiresAt:'2040-01-01'}),{code:'23514'});
+ const restored=await control({...restrict,effect:'INHERIT',previousVersion:restricted.previousVersion});
+ assert.equal(restored.allowed,true);
+ assert.equal(restored.history.length,2);
+ console.log('PASS owner permission denial, stale edit protection, inheritance, audit and service enforcement');
  await q('reset role');
- await q("insert into user_permission_overrides(user_id,permission_id,organization_id,effect) select $1,id,$2,'DENY' from permissions where key='courses.create'",[local,org]);
+ await q("update user_permission_overrides set expires_at=null where user_id=$1",[local]);
+ // Existing override reactivated only in this isolated expiry test.
+
  await q(service);
  await denied(change(local,'edit',copy.id));
  await q('reset role');

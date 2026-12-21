@@ -44,7 +44,7 @@ test("teacher publishes a rubric assignment, student submits it, and the teacher
   const fileName = `browser-report-${Date.now()}.txt`;
   await page.goto("/dashboard/teacher/assignments");
   await expect(page.getByRole("heading", { name: "Assignments & Grading" })).toBeVisible();
-  await page.getByLabel("Course").selectOption(course!.id);
+  await page.getByRole("combobox", { name: "Course", exact: true }).selectOption(course!.id);
   await page.getByLabel("Batch").selectOption(batch!.id);
   await page.getByRole("combobox").nth(2).selectOption(lecture!.id);
   await page.getByLabel("Assignment title").fill(assignmentTitle);

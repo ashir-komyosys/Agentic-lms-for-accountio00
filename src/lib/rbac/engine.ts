@@ -59,6 +59,7 @@ const KNOWN_ROUTES_BY_PERMISSION: Array<{
 }> = [
   { route: "/dashboard/super-admin", label: "Super Admin Dashboard", requiredPermissions: [], allowedRoles: ["SUPER_ADMIN"] },
   { route: "/dashboard/super-admin/organizations", label: "Organizations", requiredPermissions: ["organizations.manage"], allowedRoles: ["SUPER_ADMIN"] },
+  { route: "/dashboard/admin/organizations", label: "Organizations", requiredPermissions: ["organizations.manage"], allowedRoles: ["ADMIN"] },
   { route: "/dashboard/super-admin/permissions", label: "Permission Manager & Simulator", requiredPermissions: ["permissions.manage"], allowedRoles: ["SUPER_ADMIN"] },
   { route: "/dashboard/super-admin/permissions/roles", label: "Custom Role Governance", requiredPermissions: ["permissions.manage"], allowedRoles: ["SUPER_ADMIN"] },
   { route: "/dashboard/super-admin/permissions/templates", label: "Permission Templates", requiredPermissions: ["permissions.manage"], allowedRoles: ["SUPER_ADMIN"] },

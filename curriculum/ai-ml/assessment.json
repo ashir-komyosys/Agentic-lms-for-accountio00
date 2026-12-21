@@ -1,0 +1,137 @@
+{
+  "assignment": {
+    "title": "Evaluate a simple message filter",
+    "instructionsMarkdown": "Use the training example from Lecture 1. Write a Python script that selects a threshold from 1 to 7 using training error only, choosing the smallest tied value. Evaluate it once on [(0,0), (3,0), (5,1), (8,1)]. Print each prediction and report the fraction correct. In comments, explain the error at 3, why a perfect training result may mislead and what data you would collect next. Submit one readable .py file. Use only these illustrative inputs, no private messages.",
+    "maxMarks": 10,
+    "isMandatory": true,
+    "allowLateSubmissions": false,
+    "allowResubmission": true,
+    "deliverables": [
+      {
+        "fieldKey": "python",
+        "label": "Python script with evaluation notes",
+        "allowedExtensions": [
+          ".py"
+        ],
+        "maxFileSizeMb": 1,
+        "isRequired": true
+      }
+    ],
+    "rubricCriteria": [
+      {
+        "criterion": "Correct training-only threshold and tie handling",
+        "maxScore": 4
+      },
+      {
+        "criterion": "Held-out predictions and accuracy",
+        "maxScore": 3
+      },
+      {
+        "criterion": "Error explanation and limitations",
+        "maxScore": 3
+      }
+    ]
+  },
+  "quiz": {
+    "title": "Training and testing",
+    "timeLimitMinutes": 10,
+    "isMandatory": true
+  },
+  "questions": [
+    {
+      "prompt": "Which field is the target in the message filter?",
+      "questionType": "SINGLE_MCQ",
+      "difficulty": "EASY",
+      "topic": "Evaluation",
+      "marks": 2,
+      "options": [
+        {
+          "key": "A",
+          "text": "The human label",
+          "isCorrect": true
+        },
+        {
+          "key": "B",
+          "text": "The word count",
+          "isCorrect": false
+        }
+      ]
+    },
+    {
+      "prompt": "Which examples should set the cutoff?",
+      "questionType": "SINGLE_MCQ",
+      "difficulty": "EASY",
+      "topic": "Evaluation",
+      "marks": 2,
+      "options": [
+        {
+          "key": "A",
+          "text": "Held-out test examples",
+          "isCorrect": false
+        },
+        {
+          "key": "B",
+          "text": "Training examples",
+          "isCorrect": true
+        }
+      ]
+    },
+    {
+      "prompt": "What does int(3 >= 3) return?",
+      "questionType": "SINGLE_MCQ",
+      "difficulty": "EASY",
+      "topic": "Evaluation",
+      "marks": 2,
+      "options": [
+        {
+          "key": "A",
+          "text": "1",
+          "isCorrect": true
+        },
+        {
+          "key": "B",
+          "text": "0",
+          "isCorrect": false
+        }
+      ]
+    },
+    {
+      "prompt": "Two cutoffs fit every training example. What can you conclude?",
+      "questionType": "SINGLE_MCQ",
+      "difficulty": "EASY",
+      "topic": "Evaluation",
+      "marks": 2,
+      "options": [
+        {
+          "key": "A",
+          "text": "They will agree on every possible input",
+          "isCorrect": false
+        },
+        {
+          "key": "B",
+          "text": "They tie on the training data",
+          "isCorrect": true
+        }
+      ]
+    },
+    {
+      "prompt": "A classifier gets three of four held-out cases right. What is its accuracy?",
+      "questionType": "SINGLE_MCQ",
+      "difficulty": "EASY",
+      "topic": "Evaluation",
+      "marks": 2,
+      "options": [
+        {
+          "key": "A",
+          "text": "75 percent",
+          "isCorrect": true
+        },
+        {
+          "key": "B",
+          "text": "25 percent",
+          "isCorrect": false
+        }
+      ]
+    }
+  ]
+}

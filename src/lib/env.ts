@@ -108,7 +108,7 @@ export function checkIntegrationReadiness(env: ServerEnv = getServerEnv()): Inte
   if (!env.NEXT_PUBLIC_SUPABASE_URL) missingRequired.push("NEXT_PUBLIC_SUPABASE_URL");
   if (!env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) missingRequired.push("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
   if (!env.SUPABASE_SECRET_KEY) missingRequired.push("SUPABASE_SECRET_KEY");
-  if (!env.QR_SIGNING_SECRET) missingRequired.push("QR_SIGNING_SECRET");
+  if (!qrSigningConfigured) missingRequired.push("QR_SIGNING_SECRET");
 
   return {
     supabaseConfigured,

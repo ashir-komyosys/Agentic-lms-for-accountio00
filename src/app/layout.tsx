@@ -39,7 +39,7 @@ export const viewport: Viewport = {
   ],
 };
 
-const themeInitScript = `(function(){try{var t=localStorage.getItem('accountio-lms-theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',!!d);}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem('accountio-lms-theme');var d=t==='dark';document.documentElement.classList.toggle('dark',!!d);}catch(e){}})();`;
 
 export default function RootLayout({
   children,

@@ -1,5 +1,7 @@
 "use client";
 
+import { hosted, courseworkLimitMb, exceedsCourseworkLimit } from "@/lib/upload-limits";
+
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { UploadCloud } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -110,11 +112,12 @@ export default function StudentAssignmentsPage() {
     setLoading(true);
     try {
       const response = await fetch("/api/v1/assignments", { cache: "no-store" });
+      if (response.status === 413) throw new Error("This submission is too large. Select smaller files.");
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not load your assignments.");
       setAssignments(data.assignments);
       setSubmissions(data.submissions);
-      setMaxUploadMb(data.maxUploadMb ?? 10);
+      setMaxUploadMb(Math.min(data.maxUploadMb ?? 10, hosted ? courseworkLimitMb : Infinity));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load assignments.");
     } finally {
@@ -145,6 +148,12 @@ export default function StudentAssignmentsPage() {
   const handleFile = async (deliverable: Deliverable, event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const others = Object.values(files).filter(item => item.fieldKey !== deliverable.fieldKey);
+    if (exceedsCourseworkLimit([...others, { sizeBytes: file.size }])) {
+      setMessage("Attach at most 3 MB in total. Your other files are still selected.");
+      event.target.value = "";
+      return;
+    }
     const extension = file.name.includes(".") ? `.${file.name.split(".").pop()!.toLowerCase()}` : "";
     if (!deliverable.allowedExtensions.map((item) => item.toLowerCase()).includes(extension)) {
       setMessage(`${file.name}: choose ${deliverable.allowedExtensions.join(", ")}.`);
@@ -194,6 +203,7 @@ export default function StudentAssignmentsPage() {
           files: Object.values(files),
         }),
       });
+      if (response.status === 413) throw new Error("This submission is too large. Select smaller files.");
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Submission failed.");
       setMessage(
@@ -225,6 +235,7 @@ export default function StudentAssignmentsPage() {
           files: Object.values(files),
         }),
       });
+      if (response.status === 413) throw new Error("This submission is too large. Select smaller files.");
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Draft could not be saved.");
       setMessage("Submission draft saved. You can return and finish it later.");
@@ -459,7 +470,7 @@ export default function StudentAssignmentsPage() {
                       />
                     </label>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      Upload up to {maxUploadMb} MB per file. Your course may set a lower limit. Reattach saved files before submitting a new version.
+                      Upload up to {maxUploadMb} MB {hosted ? "in total" : "per file"}. Your course may set a lower limit. Reattach saved files before submitting a new version.
                     </p>
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <button

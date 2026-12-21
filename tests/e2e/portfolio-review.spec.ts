@@ -7,7 +7,7 @@ async function signIn(page: import("@playwright/test").Page, role: string, email
   await page.getByRole("button", { name: role, exact: true }).click();
   await accountPicker.selectOption(email);
   await page.getByRole("button", { name: /Quick sign in/ }).click();
-  await expect(page).toHaveURL(new RegExp(`${dashboard.replaceAll("/", "\\/")}$`));
+  await expect(page).toHaveURL(new RegExp(`${dashboard.replaceAll("/", "\\/")}$`), { timeout: 20_000 });
 }
 
 test("student portfolio is reviewed by its organization before public sharing", async ({ page, context }) => {

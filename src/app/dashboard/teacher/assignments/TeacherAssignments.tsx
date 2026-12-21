@@ -1,5 +1,7 @@
 "use client";
 
+import { hosted, exceedsCourseworkLimit } from "@/lib/upload-limits";
+
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { PromptDialog } from "@/components/ui/dialog";
@@ -410,9 +412,15 @@ export default function TeacherAssignmentsPage() {
                   multiple
                   onChange={(event) => {
                     const selected = Array.from(event.target.files ?? []);
+                    if (selected.length > 8 || exceedsCourseworkLimit(selected.map(file => ({ sizeBytes: file.size })))) {
+                      setMessage(selected.length > 8 ? "Choose at most 8 files." : "Attach at most 3 MB in total.");
+                      event.target.value = "";
+                      setReferenceFiles([]);
+                      return;
+                    }
                     void Promise.all(
                       selected.slice(0, 8).map(async (file, index) => ({
-                        fieldKey: `reference_${index}_${file.name}`,
+                        fieldKey: `reference_${index}`,
                         fileName: file.name,
                         sizeBytes: file.size,
                         contentDataUrl: await encodeFile(file),
@@ -426,7 +434,7 @@ export default function TeacherAssignmentsPage() {
                   className="text-xs"
                 />
                 <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                  Up to 8 reference files, 10 MB each. Existing attachments stay on the draft when you add files.
+                  Up to 8 reference files, {hosted ? "3 MB in total" : "subject to your course limit"}. Existing attachments stay on the draft when you add files.
                 </span>
                 {referenceFiles.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">

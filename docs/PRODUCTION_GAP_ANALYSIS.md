@@ -1,3 +1,17 @@
+# Current gaps · 2026-12-21
+
+Previously pending migrations 018–024 are installed. Real private transfers and five-role sign-in passed in Docker with the actual Auth, REST and Storage services. Live grant checks, deployment and public HTTPS checks passed. Earlier estimates and SQL-only evidence below are historical.
+
+| Priority | Current evidence | Remaining acceptance |
+| --- | --- | --- |
+| P0 | Local owner permissions, approvals, enrollment, file submission, grading, quiz, roadmap, attendance and XLSX passed | Four approved hosted identities, consented coursework, manual browser actions, physical phone scan, email recovery, cross-tenant storage revocation and persistence across deployments |
+| P1 | CSV and XLSX scoped reports, selective assignment and account operations | Certificate eligibility and issuance, PDF and ZIP workers, provider-backed AI, research, full notification and support coverage |
+| Institutional launch | Verified configuration and an encrypted pre-upgrade public-schema backup | Security and load review, MFA, monitoring, independent backups, recovery exercise and institutional acceptance |
+
+See [current evidence](LIVE_ACCEPTANCE_RESULTS.md) and [role walkthrough](PRESENTATION_SCRIPT.md).
+
+## Earlier analysis
+
 # Production gap analysis
 
 Local checkpoint on 2026-12-20 against main 8993cae. The last confirmed remote database has migrations 001–017. Applying 018–023, inviting users, importing records and deployment are outside this authorization.

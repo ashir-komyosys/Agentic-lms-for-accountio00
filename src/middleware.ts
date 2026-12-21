@@ -21,6 +21,7 @@ export async function middleware(request: NextRequest) {
 
   try {
     const supabase = createServerClient(url, key, {
+      cookieOptions: { secure: process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://"), sameSite: "lax" },
       cookies: {
         getAll() {
           return request.cookies.getAll();

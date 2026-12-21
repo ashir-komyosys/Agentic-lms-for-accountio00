@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { ServerAuthContext } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "./server";
 
-type AcademicFunction = "academic_courses" | "academic_curriculum" | "academic_batches" | "academic_enrollments"
+type AcademicFunction = "academic_permissions" | "academic_courses" | "academic_curriculum" | "academic_batches" | "academic_enrollments"
   | "academic_reports" | "academic_quizzes" | "academic_assignments" | "academic_resources" | "academic_schedules" | "academic_attendance" | "academic_roadmap" | "academic_application";
 export interface CourseScope {
   owner_organization_id: string | null;

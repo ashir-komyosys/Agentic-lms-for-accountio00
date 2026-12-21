@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Building2, Plus, RefreshCw, Search, UserPlus } from "lucide-react";
 import {
   AlertBanner,
@@ -21,9 +22,13 @@ type Organization = {
   permissions: Record<string, "ALLOW" | "DENY">;
 };
 
-type Props = { mode: "demo_mock" | "supabase" };
+type Props = { mode: "demo_mock" | "supabase"; readOnly?: boolean };
 
-export function OrganizationsWorkspace({ mode }: Props) {
+export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
+  const router = useRouter();
+  const request = useRef<AbortController | null>(null);
+  const [archived, setArchived] = useState(false);
+  const [editing, setEditing] = useState<Organization | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -42,46 +47,66 @@ export function OrganizationsWorkspace({ mode }: Props) {
   const [coordinatorPhone, setCoordinatorPhone] = useState("");
 
   const load = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
     try {
-      const response = await fetch("/api/v1/organizations", { cache: "no-store" });
+      const response = await fetch(archived ? "/api/v1/organizations?archived=true" : "/api/v1/organizations", { cache: "no-store", signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not load organizations.");
+      if (controller.signal.aborted) return;
       setOrganizations(data.organizations);
       setErrorMsg("");
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : "Could not load organizations.");
+      if (!controller.signal.aborted) setErrorMsg(error instanceof Error ? error.message : "Could not load organizations.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [archived]);
 
   useEffect(() => {
     void load();
+    return () => request.current?.abort();
   }, [load]);
 
-  async function create(event: FormEvent<HTMLFormElement>) {
+  function edit(organization: Organization | null) {
+    setEditing(organization);
+    setName(organization?.name ?? "");
+    setShortCode(organization?.shortCode ?? "");
+    setCity(organization?.city ?? "");
+    setOrganizationType(organization?.organizationType ?? "UNIVERSITY");
+  }
+
+  function applySaved(organization: Organization) {
+    request.current?.abort();
+    setLoading(false);
+    setOrganizations(rows => {
+      const otherRows = rows.filter(row => row.id !== organization.id);
+      return (organization.status === "ARCHIVED") === archived ? [organization, ...otherRows] : otherRows;
+    });
+    router.refresh();
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || readOnly) return;
     setBusy(true);
     setMessage("");
     setErrorMsg("");
     try {
       const response = await fetch("/api/v1/organizations", {
-        method: "POST",
+        method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, shortCode, organizationType, city }),
+        body: JSON.stringify(editing ? { id: editing.id, name, organizationType, ...(city.trim() ? { city } : {}) }
+          : { name, shortCode, organizationType, city }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not create organization.");
-      setName("");
-      setShortCode("");
-      setCity("");
-      setMessage(
-        `${data.organization.name} is now available in ${
-          mode === "supabase" ? "Supabase" : "development demo data"
-        }.`
-      );
-      await load();
+      applySaved(data.organization);
+      setMessage(`${data.organization.name} was ${editing ? "updated" : "created"}.`);
+      edit(null);
+      if (archived && data.organization.status !== "ARCHIVED") setArchived(false);
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : "Could not create organization.");
     } finally {
@@ -119,8 +144,11 @@ export function OrganizationsWorkspace({ mode }: Props) {
     }
   }
 
-  async function setStatus(organization: Organization) {
-    const status = organization.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+  async function setStatus(organization: Organization, status: "ACTIVE" | "SUSPENDED" | "ARCHIVED") {
+    if (busy || readOnly) return;
+    if (status === "ARCHIVED" && !window.confirm(`Archive ${organization.name}?`)) return;
+    if (status === "ACTIVE" && organization.status === "ARCHIVED" &&
+      !window.confirm(`Restore ${organization.name} to active registration?`)) return;
     setBusy(true);
     setMessage("");
     setErrorMsg("");
@@ -132,8 +160,9 @@ export function OrganizationsWorkspace({ mode }: Props) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not update organization.");
-      setMessage(`${organization.name} is ${status.toLowerCase()}.`);
-      await load();
+      applySaved(data.organization);
+      if (editing?.id === organization.id) edit(null);
+      setMessage(`${data.organization.name} is ${status.toLowerCase()}.`);
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : "Could not update organization.");
     } finally {
@@ -151,7 +180,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
       <PageHeader
         eyebrow="Platform Governance"
         title="Organization Management"
-        description="Onboard universities and partner institutes, invite scoped coordinators, and manage platform access."
+        description={readOnly ? "View institutions within your authorized scope." : "Onboard institutions and manage their access."}
         badge={
           <StatusBadge tone={mode === "supabase" ? "success" : "warning"}>
             {mode === "supabase" ? "SUPABASE DATABASE" : "PERSISTENT DEMO DATA"}
@@ -166,10 +195,10 @@ export function OrganizationsWorkspace({ mode }: Props) {
         </AlertBanner>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-        <Card className="p-5 h-fit">
-          <SectionHeader icon={<Plus className="h-4 w-4" />} title="Add institution" />
-          <form onSubmit={(event) => void create(event)} className="mt-4 space-y-3.5">
+      <div className={readOnly ? "" : "grid gap-5 xl:grid-cols-[360px_1fr]"}>
+        {!readOnly && <Card className="p-5 h-fit">
+          <SectionHeader icon={<Plus className="h-4 w-4" />} title={editing ? "Edit institution" : "Add institution"} />
+          <form onSubmit={(event) => void save(event)} className="mt-4 space-y-3.5">
             <label className="acc-form-field">
               Organization name
               <input
@@ -188,6 +217,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
                 minLength={2}
                 maxLength={12}
                 pattern="[A-Za-z0-9-]+"
+                readOnly={!!editing}
                 value={shortCode}
                 onChange={(event) => setShortCode(event.target.value)}
                 placeholder="UAF"
@@ -209,7 +239,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
             <label className="acc-form-field">
               City
               <input
-                required
+                required={!editing}
                 minLength={2}
                 maxLength={100}
                 value={city}
@@ -221,10 +251,11 @@ export function OrganizationsWorkspace({ mode }: Props) {
               disabled={busy}
               className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-50"
             >
-              {busy ? "Saving…" : "Create organization"}
+              {busy ? "Saving…" : editing ? "Save changes" : "Create organization"}
             </button>
+            {editing && <button type="button" disabled={busy} onClick={() => edit(null)} className="text-xs font-semibold">Cancel edit</button>}
           </form>
-        </Card>
+        </Card>}
 
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-4 sm:p-5">
@@ -240,7 +271,15 @@ export function OrganizationsWorkspace({ mode }: Props) {
               </h2>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {!readOnly && <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={archived} disabled={busy} onChange={event => {
+                  setOrganizations([]);
+                  setLoading(true);
+                  edit(null);
+                  setArchived(event.target.checked);
+                }} /> Archived institutions
+              </label>}
               <label className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
@@ -254,7 +293,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
               <button
                 type="button"
                 onClick={() => void load()}
-                disabled={loading}
+                disabled={loading || busy}
                 aria-label="Refresh institutions"
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]"
               >
@@ -293,15 +332,19 @@ export function OrganizationsWorkspace({ mode }: Props) {
                       </StatusBadge>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {["ACTIVE", "SUSPENDED"].includes(organization.status) && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void setStatus(organization)}
-                          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)]"
-                        >
-                          {organization.status === "ACTIVE" ? "Suspend" : "Reactivate"}
-                        </button>
+                      {!readOnly && (
+                        <div className="flex justify-end gap-3 font-semibold text-[var(--primary-accessible)]">
+                          {organization.status !== "ARCHIVED" &&
+                            <button type="button" disabled={busy || loading} onClick={() => edit(organization)}>Edit</button>}
+                          {organization.status === "ACTIVE" &&
+                            <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "SUSPENDED")}>Suspend</button>}
+                          {organization.status === "SUSPENDED" &&
+                            <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ACTIVE")}>Reactivate</button>}
+                          {["ACTIVE", "SUSPENDED"].includes(organization.status) &&
+                            <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ARCHIVED")}>Archive</button>}
+                          {organization.status === "ARCHIVED" &&
+                            <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ACTIVE")}>Restore</button>}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -309,7 +352,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
                 {!visible.length && (
                   <tr>
                     <td colSpan={5} className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
-                      {loading ? "Loading institutions…" : "No institutions match this search."}
+                      {loading ? "Loading institutions…" : errorMsg ? "Institution list unavailable." : "No institutions match this search."}
                     </td>
                   </tr>
                 )}
@@ -319,7 +362,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
         </Card>
       </div>
 
-      <Card className="p-5">
+      {!readOnly && !archived && <Card className="p-5">
         <SectionHeader
           icon={<UserPlus className="h-4 w-4" />}
           title={internalAdmin ? "Invite an Accountio Admin" : "Invite an organization coordinator"}
@@ -403,7 +446,7 @@ export function OrganizationsWorkspace({ mode }: Props) {
             </button>
           </div>
         </form>
-      </Card>
+      </Card>}
     </div>
   );
 }

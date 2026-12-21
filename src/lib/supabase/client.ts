@@ -11,7 +11,7 @@ export function createSupabaseBrowserClient() {
     );
   }
 
-  return createBrowserClient(url, key);
+  return createBrowserClient(url, key, { cookieOptions: { secure: process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://"), sameSite: "lax" } });
 }
 
 export function isSupabaseBrowserConfigured(): boolean {

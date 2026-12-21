@@ -1,3 +1,34 @@
+# Presentation release · 2026-12-21
+
+This entry supersedes the earlier local-only and pending-migration checkpoints below. [Live application](https://accountio-lms-presentation.vercel.app) · [Acceptance log](LIVE_ACCEPTANCE_RESULTS.md) · [Walkthrough](PRESENTATION_SCRIPT.md) · [Local fallback](PRESENTATION_READINESS.md)
+
+| Area | Status and evidence |
+| --- | --- |
+| Deployment | VERIFIED LIVE. First Vercel production release dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt. Base a884728ab341d944bce196742f2d148c83c96fe1 plus local application changes, [snapshot 7C4815DEE279](VERCEL_DEPLOYMENT_PLAN.md). No GitHub push or Vercel Git integration. |
+| Supabase | VERIFIED LIVE. On accountio-lms-staging, production branch, the encrypted 017 recovery copy was checked first. Only 018–024 applied. All 24 versions match, none pending. Directory restrictions, selected grants and RLS, append-only audit, seven private buckets and eleven owner-scoped reads passed. [Recovery scope](DEPLOYMENT_ROLLBACK.md) excludes managed schemas and objects. |
+| Auth and site | VERIFIED LIVE for public pages at 390 and 1366 px, health, disabled demos and unauthenticated rejection. The approved Site URL and five exact redirects were confirmed after publication. Email verification remains on. Active owner and existing organization retained. A fresh owner browser session on the deployed alias still requires confirmation. |
+| Five roles | VERIFIED LOCALLY. Separate authenticated Edge sessions exercised permission denial and restore, onboarding, teaching, enrollment, private files, submission, grading, quiz unlock after refresh, QR token, duplicate prevention, coordinator XLSX content and sign-out. This combines UI and API checks. Phone scan and hosted role writes remain untested. |
+| Quality | 162/162 Vitest tests in 30 files, TypeScript, lint, PostgreSQL and Next production builds passed. 142 generated entries. All 12 development Edge journeys passed across runs after selector, timing and network issues. See [test details](LIVE_ACCEPTANCE_RESULTS.md). |
+| Teaching pack | Eight authored lessons, starter, CSV, assignment, rubric, quiz and a 48-session [course outline](../curriculum/ai-ml/README.md). Later lessons are outlines. No remote curriculum import. |
+| Institutional launch | BLOCKED. See [gaps](PRODUCTION_GAP_ANALYSIS.md). No new hosted test accounts, teaching records, invitations or paid service purchases. |
+
+## Changed files in this release
+
+- `supabase/migrations/20261220000024_owner_academic_permissions.sql`, `scripts/check-postgres.cjs` and `scripts/verify-supabase-security.cjs` cover academic overrides, upgrade checks and hosted read-only verification.
+- Under `src/app/api/v1` the auth/session, permissions/overrides, assignments and resources route files use verified permissions and hosted upload bounds. See [API matrix](API_IMPLEMENTATION_MATRIX.md).
+- Under `src/app/dashboard` the super-admin permissions page and AcademicPermissions, teacher assignments page and TeacherAssignments, student assignments page and shared ResourcesWorkspace preserve the existing interface and use the connected paths.
+- `src/lib/env.ts`, `src/lib/supabase/{academic,client,server}.ts`, `src/lib/upload-limits.ts`, `src/middleware.ts`, `next.config.ts`, `.gitignore` and `.vercelignore` handle hosted settings, cookie behavior, limits and release exclusions.
+- `scripts/rehearse-local.{ps1,cjs}`, `curriculum/ai-ml/`, `tests/integration/presentation-supabase.test.ts` and the assignment-workflow, discussions and portfolio-review Edge tests provide reproduction and regressions. Local rehearsal scripts, tests, curriculum and docs are outside the deployment snapshot.
+- Updated this log, [production readiness](PRODUCTION_READINESS.md), [backend plan](BACKEND_COMPLETION_PLAN.md), [Supabase setup](SUPABASE_SETUP.md) and [Vercel checklist](VERCEL_ENVIRONMENT_CHECKLIST.md) alongside the guides above.
+
+## Resume here
+
+Verify the owner in a private browser on the stable HTTPS alias, refresh and open Organizations. Next obtain four confirmed inboxes and specific approval for hosted identities and teaching records. Continue from the [backend plan](BACKEND_COMPLETION_PLAN.md). Do not repeat migrations or owner provisioning. Docker rehearsal data remains on the laptop. The temporary rehearsal Next server was stopped.
+
+---
+
+## Historical evidence
+
 # Local academic backend checkpoint · 2026-12-20
 
 The branch began clean on main at 8993cae1e866b2a0894d6279b16883fecb9f6894, matching origin/main when inspected. The Accountio V2 layout and 96 page files are preserved. There are now 46 API and callback handlers, up from 45. [API matrix](API_IMPLEMENTATION_MATRIX.md) records the operation-level split. [Gap analysis](PRODUCTION_GAP_ANALYSIS.md) counts database behaviors separately from hosted acceptance.

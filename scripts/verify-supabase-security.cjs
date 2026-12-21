@@ -12,7 +12,8 @@ for (const line of fs.readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
 const expected = 'vyunvwgtnoluwcygfwua';
 const url = new URL(values.DIRECT_URL || values.DATABASE_URL);
 assert(url.hostname === 'db.' + expected + '.supabase.co' || url.username === 'postgres.' + expected, 'Wrong database target');
-url.searchParams.delete('pgbouncer');
+assert(url.hostname === 'db.' + expected + '.supabase.co' || url.hostname.endsWith('.pooler.supabase.com'));
+url.search = '';
 const caPath = process.env.SUPABASE_DB_CA_CERT || values.SUPABASE_DB_CA_CERT;
 const db = new Client({ connectionString: url.toString(), ssl: { rejectUnauthorized: true, ...(caPath ? { ca: fs.readFileSync(caPath, 'utf8') } : {}) }, connectionTimeoutMillis: 12000 });
 async function rows(sql) { return (await db.query(sql)).rows; }
@@ -21,8 +22,25 @@ async function main() {
   try {
     await db.query('BEGIN TRANSACTION READ ONLY');
     const identity = await rows("select current_database() name, current_user role, (select count(*)::int from supabase_migrations.schema_migrations) migrations");
-    assert.equal(identity[0].migrations, 17);
-    console.log('PASS linked database migration history, 17 applied');
+    const versions = fs.readdirSync('supabase/migrations').filter(n=>n.endsWith('.sql')).sort().map(n=>n.slice(0,14));
+    assert.equal(identity[0].migrations, versions.length);
+    assert.deepEqual((await rows("select version from supabase_migrations.schema_migrations order by version")).map(r=>r.version), versions);
+    console.log('PASS linked migration history',versions.length);
+    const functions=await rows(`select p.proname, p.prosecdef, p.proconfig,
+      has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute') browser,
+      has_function_privilege('service_role',p.oid,'execute') backend
+      from pg_proc p where p.pronamespace='public'::regnamespace and left(p.proname,9)='academic_'`);
+    assert.equal(functions.length,14);
+    for(const fn of functions) assert.ok(fn.prosecdef && !fn.browser && fn.backend && fn.proconfig?.some(x=>x.startsWith('search_path=')),fn.proname);
+    const tablesToCheck=['courses','lectures','enrollments','assignments','submissions','questions','quiz_answers','coursework_uploads','learning_resources','learning_resource_files','schedule_change_requests','attendance_records'];
+    const protectedTables=await db.query(`select relname from pg_class where relnamespace='public'::regnamespace and relname=any($1)
+      and relrowsecurity and not has_table_privilege('authenticated',oid,'select,insert,update,delete')
+      and not has_table_privilege('anon',oid,'select,insert,update,delete')`,[tablesToCheck]);
+    assert.equal(protectedTables.rowCount,tablesToCheck.length);
+    assert.equal((await rows("select id from storage.buckets where not public and id in ('lecture-materials','assignments','submissions','research','exports','certificates','documents')")).length,7);
+    assert.equal((await rows("select policyname from pg_policies where schemaname='storage' and tablename='objects' and permissive='RESTRICTIVE' and policyname in ('coursework_server_only','learning_materials_server_only')")).length,2);
+    assert.equal((await rows("select 1 from organizations where short_code='ALMSTEST26'")).length,1);
+    console.log('PASS academic RPC grants, RLS, private buckets, restrictive storage policies and organization presence');
     const owner = await rows(`select
       (select count(*)::int from public.staff_invitations where staff_role='SUPER_ADMIN') reservations,
       (select count(*)::int from public.staff_invitations where staff_role='SUPER_ADMIN' and provisioned_id is null) pending,
@@ -82,6 +100,17 @@ async function main() {
     const trigger = await rows("select tgname from pg_trigger where tgrelid='public.audit_logs'::regclass and tgname='audit_append_only' and not tgisinternal");
     assert.equal(trigger.length,1);
     console.log('PASS audit append-only trigger installed');
+    const {createClient}=require('@supabase/supabase-js');
+    assert.equal(values.NEXT_PUBLIC_SUPABASE_URL,'https://'+expected+'.supabase.co');
+    const client=createClient(values.NEXT_PUBLIC_SUPABASE_URL,values.SUPABASE_SECRET_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {rows:[actor]}=await db.query("select id from user_profiles where lower(email::text)=lower($1) and public.active_lms_role(id,'SUPER_ADMIN',null)",[values.SUPER_ADMIN_EMAIL]);
+    assert.ok(actor);
+    for(const name of ['dashboard','courses','batches','enrollments','schedules','attendance','resources','assignments','quizzes','reports','permissions']){
+      const payload=name==='reports'?{action:'preview',format:'CSV',reportType:'progress'}:{action:'list'};
+      const {data,error}=await client.rpc('academic_'+name,{actor:actor.id,...(name==='dashboard'?{}:{payload})});
+      assert.ok(!error && data,name+' '+(error?.code ?? 'missing result'));
+    }
+    console.log('PASS owner-scoped read calls via 11 hosted PostgREST functions');
     await db.query('ROLLBACK');
   } finally { await db.end(); }
 }

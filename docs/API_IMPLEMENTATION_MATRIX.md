@@ -1,11 +1,11 @@
 # API implementation matrix
 
-Checkpoint for the local changes after 8993cae. Each row names the supported operations. Paths are relative to /api/v1 except the callback. A database check verifies the named SQL behavior in isolated PostgreSQL with emulated Auth and Storage tables. It does not certify the hosted API, JWT, browser, or Storage service.
+Updated 2026-12-21 for the deployment based on a884728 and migrations 001–024. Paths are relative to /api/v1 except the callback. SQL checks and local Supabase exercises are separate from [verified hosted operations](LIVE_ACCEPTANCE_RESULTS.md).
 
 | Route | Operations and evidence |
 | --- | --- |
 | /auth/callback | GET invite and password callback implemented. Owner acceptance previously live verified. Recovery and every email path still need staging. |
-| auth/session | GET verified user and effective permissions. Super Admin login live verified. Four other roles pending hosted acceptance. |
+| auth/session | GET verified session and effective permissions. Supabase owner navigation uses the live permission catalog and explicit denial checks. Fails closed if that lookup fails. All five roles tested locally. |
 | auth/register | POST Teacher or Student application. SQL registration, duplicate and approval rollback checks isolated. Hosted confirmation delivery pending. |
 | auth/signout | POST Supabase session sign-out implemented. Multi-device revocation pending. |
 | accounts | GET directory and PATCH lifecycle partially connected. Exhaustive delegation, active session revocation and owner protection acceptance pending. |
@@ -21,8 +21,8 @@ Checkpoint for the local changes after 8993cae. Each row names the supported ope
 | schedules | GET calendar and choices. POST recurring classes, requests, review and status changes. Isolated conflict rollback and rescheduling. |
 | attendance | GET sessions and history. POST start, close and correct. Isolated access and duplicate prevention. Typed demo codes disabled in real mode. |
 | attendance/qr | GET issue signed QR and POST check-in. Isolated SQL and separate route tests. Device scanning and real class acceptance pending. |
-| resources | GET list and authorized download, POST upload, replace, link or note, PATCH edit, publish, archive and restore. Metadata and revocation isolated. Storage client mocked. |
-| assignments | GET assignments, submissions and authorized files. POST create, edit draft, publish, archive, draft, submit, request revision, draft grade or publish grade. Isolated permissions, rubric, revision and progression. Storage client mocked. |
+| resources | GET list and authorized download, POST upload, replace, link or note, PATCH edit, publish, archive and restore. Metadata and revocation isolated. Local Supabase Storage round trip passed for a Python resource. |
+| assignments | GET assignments, submissions and authorized files. POST create, edit draft, publish, archive, draft, submit, request revision, draft grade or publish grade. Isolated permissions, rubric, revision and progression. Local Supabase reference and submission transfers passed, including coordinator denial. |
 | quizzes | GET scoped questions, quizzes and attempts. POST author, edit, duplicate or archive question, create, publish or archive quiz, start, resume, autosave, submit, manually grade or request reset. Isolated timed objective and written grading. Approval handled separately. |
 | announcements | GET audience, POST create, publish and archive implemented. Audience and notification SQL isolated. |
 | notifications | GET inbox, PATCH read one or all implemented. Notification creation isolated. |
@@ -40,7 +40,7 @@ Checkpoint for the local changes after 8993cae. Each row names the supported ope
 | discussions | GET, create, reply, moderate, report and resolve demo only. |
 | group-projects | GET, create project, add or update tasks, resources, contributions, submission, grade and revision demo only. |
 | permissions/custom-roles | GET, create, edit, duplicate, archive, restore, preview, assign and revoke demo only. |
-| permissions/overrides | GET and POST individual exceptions demo only. SQL enforcement of existing overrides is separate. |
+| permissions/overrides | GET account and scope, decision and history. POST owner-only academic allow, deny and inherit via academic_permissions with reason, version check, optional expiry and audit. Local Supabase exercised an actual denial and restoration. Hosted reads verified. |
 | permissions/roles | GET and POST role permission changes demo only. |
 | permissions/templates | GET, create, update, archive, preview, apply and rollback demo only. |
 | permissions/workspace-preview | POST preview demo only. |
@@ -51,4 +51,4 @@ Checkpoint for the local changes after 8993cae. Each row names the supported ope
 | research | GET, project or task creation, contribution submission and review, usage authorization demo only. |
 | research/artifacts/[artifactId] | GET artifact download demo only. |
 
-Inventory covers 46 handlers. 15 are development or demo only. Of the other 31, two are diagnostic and 29 have at least one implemented or partially connected application operation. Production-verified operations remain unestablished. Server-rendered dashboards also call session helpers and academic_dashboard directly. The V2 layout, simulated controls, route counts and successful compilation are not measures of production coverage.
+Inventory covers 46 handlers. Fourteen are development or demo only, two are diagnostic and 30 have at least one connected or partially connected application operation. Dashboards also call session helpers and academic_dashboard directly. See the acceptance log for the narrower list of live checks.

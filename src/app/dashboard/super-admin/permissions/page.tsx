@@ -1,5 +1,6 @@
 "use client";
 
+import { AcademicPermissions } from "./AcademicPermissions";
 import React, { useEffect, useState } from "react";
 import { Check, Eye, Search, Shield } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -59,7 +60,8 @@ export default function PermissionSimulatorPage() {
       organizationId: string | null;
     }>
   >([]);
-  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState<boolean | null>(null);
+  const [viewer, setViewer] = useState({ fullName: "", email: "" });
   const [permissionKey, setPermissionKey] = useState("reports.export");
   const [userChangeReason, setUserChangeReason] = useState("");
   const [effect, setEffect] = useState<"ALLOW" | "DENY" | "INHERIT">("ALLOW");
@@ -72,9 +74,13 @@ export default function PermissionSimulatorPage() {
   const [changeReason, setChangeReason] = useState("");
 
   useEffect(() => {
+    fetch("/api/v1/auth/session", { cache: "no-store" }).then(async response => {
+      if (response.ok) setViewer((await response.json()).user);
+    }).catch(() => setError("Unable to read your session."));
     fetch("/api/v1/demo/session")
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
+        setIsDemoMode(false);
         if (data?.enabled && data.mockModeActive && Array.isArray(data.accounts)) {
           setDemoAccounts(data.accounts);
           setIsDemoMode(true);
@@ -205,19 +211,16 @@ export default function PermissionSimulatorPage() {
     <AppShell
       roleLabel="Super Admin · Permission Simulator"
       roleCode="SUPER_ADMIN"
-      userName={
-        demoAccounts.find((account) => account.id === userId)?.fullName ?? "Platform Owner"
-      }
-      userEmail={
-        demoAccounts.find((account) => account.id === userId)?.email ?? "rbac@accountio.ai"
-      }
-      isDemoMode={isDemoMode}
+      userName={viewer.fullName || "Super Admin"}
+      userEmail={viewer.email}
+      isDemoMode={isDemoMode === true}
       navGroups={SUPER_ADMIN_NAV}
       breadcrumbs={[
         { label: "Super Admin", href: "/dashboard/super-admin" },
         { label: "Permission Simulator" },
       ]}
     >
+      {isDemoMode === null ? <p>Checking access…</p> : !isDemoMode ? <AcademicPermissions /> : (
       <div className="space-y-6">
         <PageHeader
           eyebrow="Access & Security Console"
@@ -547,6 +550,7 @@ export default function PermissionSimulatorPage() {
           </div>
         )}
       </div>
+      )}
     </AppShell>
   );
 }

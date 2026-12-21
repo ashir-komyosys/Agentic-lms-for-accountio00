@@ -13,32 +13,26 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>(() => {
-    if (typeof window === "undefined") return "light";
-    const stored = window.localStorage.getItem("accountio-lms-theme");
-    return stored === "light" || stored === "dark" || stored === "system" ? stored : "light";
-  });
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  const [theme, setThemeState] = useState<"light" | "dark">("light");
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const nextResolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
-      setResolvedTheme(nextResolved);
-      document.documentElement.classList.toggle("dark", nextResolved === "dark");
-    };
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [theme]);
+    // The pre-paint script has already applied an explicitly saved browser preference.
+    setThemeState(document.documentElement.classList.contains("dark") ? "dark" : "light");
+  }, []);
 
   const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next);
-    window.localStorage.setItem("accountio-lms-theme", next);
+    const explicitTheme = next === "dark" ? "dark" : "light";
+    document.documentElement.classList.toggle("dark", explicitTheme === "dark");
+    setThemeState(explicitTheme);
+    try {
+      window.localStorage.setItem("accountio-lms-theme", explicitTheme);
+    } catch {
+      // The current page can still apply the choice when browser storage is blocked.
+    }
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, resolvedTheme: theme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );

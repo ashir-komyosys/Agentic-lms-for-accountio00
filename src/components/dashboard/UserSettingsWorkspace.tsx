@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Bell, Check, LogOut, Moon, ShieldCheck, Sun, UserRound, Waves } from "lucide-react";
+import { Bell, Check, LogOut, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import {
   AlertBanner,
@@ -127,7 +127,7 @@ function SwitchRow({
 }
 
 export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
-  const { setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const [data, setData] = useState<SettingsResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -145,7 +145,6 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
       .then((body) => {
         if (!active) return;
         setData(body);
-        setTheme(body.settings.theme);
         document.documentElement.classList.toggle("reduce-motion", body.settings.reducedMotion);
       })
       .catch((reason: unknown) => {
@@ -159,7 +158,7 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
     return () => {
       active = false;
     };
-  }, [setTheme]);
+  }, []);
 
   function updateProfile(field: "displayName" | "phone" | "biography", value: string) {
     setData((current) =>
@@ -207,7 +206,7 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
           displayName: data.profile.displayName,
           phone: data.profile.phone,
           biography: data.profile.biography,
-          theme: data.settings.theme,
+          theme: resolvedTheme,
           preferredLocale: data.settings.preferredLocale,
           sidebarCollapsed: data.settings.sidebarCollapsed,
           reducedMotion: data.settings.reducedMotion,
@@ -217,7 +216,7 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? body.error ?? "Settings could not be saved.");
       setData(body as SettingsResponse);
-      setTheme(body.settings.theme);
+      setTheme(body.settings.theme === "system" ? resolvedTheme : body.settings.theme);
       document.documentElement.classList.toggle("reduce-motion", body.settings.reducedMotion);
       window.dispatchEvent(
         new CustomEvent("accountio:user-settings-updated", { detail: body.settings })
@@ -409,11 +408,11 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
                 Color theme
               </legend>
               <div className="grid gap-2.5 sm:grid-cols-3">
-                {(["light", "dark", "system"] as const).map((theme) => (
+                {(["light", "dark"] as const).map((theme) => (
                   <label
                     key={theme}
                     className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-3 text-xs font-semibold capitalize transition ${
-                      data.settings.theme === theme
+                      resolvedTheme === theme
                         ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-accessible)]"
                         : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)]"
                     }`}
@@ -422,14 +421,12 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
                       type="radio"
                       name="theme"
                       value={theme}
-                      checked={data.settings.theme === theme}
+                      checked={resolvedTheme === theme}
                       onChange={() => updateSetting("theme", theme)}
                       className="accent-[var(--primary)]"
                     />
                     {theme === "dark" ? (
                       <Moon className="h-4 w-4" />
-                    ) : theme === "system" ? (
-                      <Waves className="h-4 w-4" />
                     ) : (
                       <Sun className="h-4 w-4" />
                     )}
