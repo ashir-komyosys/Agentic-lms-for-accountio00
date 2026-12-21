@@ -1,4 +1,10 @@
-# Acceptance results · 2026-12-21
+# Stabilization acceptance results · 2026-12-21
+
+Vercel production deployment `dpl_FXux5u4a6wBaoittbdZebN5VLB4q` is ready at the stable public address. Public pages, anonymous access controls, both disabled demo flags, active organization directory, light default on dark OS, 1366px and 390px widths and recent runtime error count passed. Supabase history 001–024, grants, owner state and 11 scoped reads passed. Authenticated checks with the existing owner on this Vercel release remain pending.
+
+The final isolated Supabase and Edge run covered all five roles, institution synchronization, theme persistence, managed account lifecycle, recovery from a real locally captured email, invalid-link rejection, private storage, coursework, QR token check-in and XLSX. The hosted mail provider and physical phone QR are still unverified.
+
+## Previous presentation release acceptance
 
 [Presentation](https://accountio-lms-presentation.vercel.app) · [Deployment identity](VERCEL_DEPLOYMENT_PLAN.md) · [Presentation script](PRESENTATION_SCRIPT.md)
 

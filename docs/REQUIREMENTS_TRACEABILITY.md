@@ -2,12 +2,12 @@
 
 | Requested outcome | Current implementation | Verification and open work |
 | --- | --- | --- |
-| One organization record | Existing transactional creation and lifecycle RPCs. Forms update from the returned row. Admin directory and active count use the same authorized source. Signup uses the public active directory. | Isolated Supabase and Edge exercised create, edit, archive, restore and role visibility. Hosted confirmation of the new release awaits publishing. |
+| One organization record | Existing transactional creation and lifecycle RPCs. Forms update from the returned row. Admin directory and active count use the same authorized source. Signup uses the public active directory. | Isolated Supabase and Edge exercised create, edit, archive, restore and role visibility. Hosted directory reads passed. Authenticated hosted mutations remain open. |
 | Account lifecycle | Owner directory for operational roles. Global Admin directory for manageable teachers and students. Active or suspended filter, exact email, suspension and restoration. | Automated scope and permission checks. Profile editing, institution and roster reassignment, pagination, session revocation and full account lifecycle are open. |
-| Account recovery | Owner or eligible Admin requests Supabase email recovery for a confirmed target. Checks protected roles and records the request before email. | Hosted mail delivery and recipient-device validation require acceptance. |
+| Account recovery | Owner or eligible Admin requests Supabase email recovery for a confirmed target. Checks protected roles and records the request before email. | Local delivery to Mailpit, browser reset and new-password sign-in passed. An invalid link was refused with an active session. Hosted delivery and acceptance remain open. |
 | Appearance | Light pre-paint default, explicit Light and Dark settings, local preference precedence. | Edge exercised a dark OS preference, a legacy setting and persistent explicit choice. Cross-device changes use the account setting on a browser without a stored choice. |
 | Scoped academic data | Teacher assignment and Student attendance metrics now call existing scoped database operations. Core teaching routes and reports retain their previous implementation. | Isolated five-role rehearsal covered submission, grading, quiz progression, QR token processing and XLSX. Mobile camera and hosted write workflows remain open. |
-| Release | Stabilization changes reviewed locally. Current hosted version is the prior presentation release. | Publishing approval and authenticated HTTPS acceptance are required. |
+| Release | Stabilization release is live. Public HTTPS, Edge desktop and mobile, and logged-out access controls passed. | Authenticated hosted acceptance remains open. |
 
 See the [role permissions](ROLE_PERMISSION_MATRIX.md) and [workflow checks](WORKFLOW_IMPLEMENTATION_MATRIX.md). Earlier checkpoints below are historical.
 

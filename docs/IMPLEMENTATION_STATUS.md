@@ -1,4 +1,21 @@
-# Presentation release · 2026-12-21
+# Stabilization release · 2026-12-21
+
+GitHub main is at `161daa1592d7be01888f56e101ca6e8bea6a7def`. The approved release incorporates a local recovery fix on top of that commit. The 240-file snapshot, manifest and production rollback target are recorded in the [deployment plan](VERCEL_DEPLOYMENT_PLAN.md).
+
+| Area | Evidence | Open work |
+| --- | --- | --- |
+| UI and institution workflow | Super Admin create, edit, archive and restore passed in Edge. The Admin count and directory reflected the same rows and registration showed the restored institution. Light remained the default under a dark OS preference. Explicit theme persisted. Public and Admin layouts passed at 390 px. | Broader Admin write delegation, coordinator replacement and institution reporting. |
+| Account management | Scoped directory, suspension and restoration passed. The reset mail reached the isolated mail catcher and the teacher signed in with the new password. An invalid link was rejected even with an active session. | Hosted delivery, privileged session management and full profile and membership CRUD. |
+| Supabase persistence | Migrations 001–024 confirmed. Local five-role rehearsal passed for enrollment, coursework, private file transfers, grading, quiz progression, attendance tokens and XLSX. Hosted 11 owner-scoped reads passed. | Hosted writes by the four remaining roles and a physical QR scan. |
+| Permissions and security | Isolated PostgreSQL 17 verified grants, RLS scope, audit immutability, transactional rollback and restart persistence. Owner course denial and restoration passed. Production dependency audit found no known vulnerabilities in the attached checkpoint. | Full action coverage, permission templates, account-role lifecycle and institutional security sign-off. |
+| Verification | Final TypeScript and ESLint passed. Vitest 164/164 across 30 files. Isolated production-mode build generated 143 routes, then passed the five-role Edge rehearsal. The attached checkpoint recorded 12/12 demo Edge journeys before the final recovery guard. | Fresh authenticated browser acceptance on the public release. |
+| Deployment | Approved Vercel deployment `dpl_FXux5u4a6wBaoittbdZebN5VLB4q` is ready at the stable HTTPS alias. Public Edge checks passed at 1366 and 390 px. Production is in Supabase mode with demos disabled. The logged-out guards and limited institution directory passed. The runtime query returned zero errors in the post-release window. | Confirm a fresh authenticated owner session and authorized hosted writes. |
+
+The important causes were an owner-only organization directory, no corresponding Admin count, stale UI after mutations, OS-driven legacy theme selection and recovery logic that could accept a pre-existing session while a supplied PKCE code remained unverified. The connected UI reuses existing database contracts. Other institutional features remain incomplete. [Per-role and workflow evidence](WORKFLOW_IMPLEMENTATION_MATRIX.md).
+
+The latest local changes are in `src/app/auth/set-password/page.tsx`, `scripts/rehearse-local.cjs`, `scripts/rehearse-local.ps1` and the release documents. Earlier stabilization code is already in GitHub main. Use the [presentation walkthrough](PRESENTATION_READINESS.md) for the live and isolated demonstrations.
+
+## Previous presentation release · 2026-12-21
 
 This entry supersedes the earlier local-only and pending-migration checkpoints below. [Live application](https://accountio-lms-presentation.vercel.app) · [Acceptance log](LIVE_ACCEPTANCE_RESULTS.md) · [Walkthrough](PRESENTATION_SCRIPT.md) · [Local fallback](PRESENTATION_READINESS.md)
 

@@ -4,13 +4,13 @@
 | --- | --- | --- | --- |
 | Organization synchronization | Local production-mode Supabase and Edge | Owner creation appeared immediately and via Admin API. The Admin count and list agreed. Edited data, archive removal and restored registration choice persisted. | Hosted acceptance after publishing, Admin lifecycle delegation, richer institution fields and reports. |
 | Theme | Local production-mode Edge | Light under both a dark OS and a legacy system preference. Manual Dark and Light survived reload. | Fresh hosted session on the new release. |
-| User management | App and route tests | Authorized owner and global Admin can browse permitted accounts. Explicit organization denial is enforced. Suspension and restoration keep the account history. | Multi-organization hosted acceptance, full profile CRUD and session management. |
-| Password recovery | App and route tests | Email request for the matching verified identity with protected-owner denial and audit. | Hosted provider delivery and recipient acceptance. |
+| User management | Local production-mode Supabase, Edge and route tests | An authorized Admin listed the teacher, suspended access and restored it. Explicit organization denial is enforced and the account history is preserved. | Multi-organization hosted acceptance, full profile CRUD and session management. |
+| Password recovery | Local Supabase, Mailpit, Edge and route tests | Email reached the local catcher. The teacher saved a new password and signed in. An invalid code was rejected while signed in. Route tests cover protected-owner denial and audit. | Hosted provider delivery and recipient acceptance. |
 | Permissions | Local PostgreSQL and Supabase | Academic override denial blocks API change and restore re-enables it. Directory scope rules are separately tested. | Full privileged action and page coverage, advanced templates and role lifecycle. |
 | Coursework and reports | Five local Supabase sessions | Restored connected flow through documents, coursework, grade, quiz, unlock, attendance token and scoped XLSX. | Hosted write acceptance and physical phone QR. |
 | Certificates, research and AI | Prior development workflows | Some UI and development-only flows exist. | Institutional issuance, research persistence, collaboration, provider-backed AI, PDF and ZIP. |
 
-The current Vercel deployment was independently checked as ready. The stabilization build is held for release approval. Refer to [implementation status](IMPLEMENTATION_STATUS.md) for exact tests and [presentation readiness](PRESENTATION_READINESS.md) for the walkthrough.
+The approved stabilization deployment is ready at the public alias. See [implementation status](IMPLEMENTATION_STATUS.md) for test evidence and [presentation readiness](PRESENTATION_READINESS.md) for the walkthrough.
 
 ## Historical workflow matrix
 

@@ -221,6 +221,11 @@ async function accountRecovery(browser) {
   }
   await api("TEACHER", "assignments");
 
+  stage = "invalid recovery link with an active session";
+  await teacher.page.goto("/auth/set-password?code=invalid-local-recovery-code");
+  await teacher.page.getByRole("alert").filter({ hasText: "This password link could not be verified" }).waitFor({ timeout: 10000 });
+  assert.equal(await teacher.page.getByRole("button", { name: "Save password and continue" }).count(), 0);
+
   stage = "account recovery with local email";
   const mail = "http://127.0.0.1:54324/api/v1";
   const inbox = async () => (await (await fetch(mail + "/messages")).json()).messages ?? [];

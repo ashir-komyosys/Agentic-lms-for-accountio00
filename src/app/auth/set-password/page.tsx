@@ -44,7 +44,7 @@ export default function SetPasswordPage() {
         // The browser client exchanges PKCE codes during initialization.
         let { data: current, error: sessionError } = await supabase.auth.getSession();
         const code = query.get("code");
-        if (code && (!current.session || sessionError)) {
+        if (code && new URLSearchParams(window.location.search).has("code")) {
           const exchanged = await supabase.auth.exchangeCodeForSession(code);
           current = { session: exchanged.data.session };
           sessionError = exchanged.error;

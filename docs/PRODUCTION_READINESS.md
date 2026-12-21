@@ -1,8 +1,8 @@
 # Stabilization release gate · 2026-12-21
 
-The approved presentation deployment remains ready on the original revision. The latest read-only check confirmed Supabase mode, disabled demos, migration history 001–024, owner state, restricted functions, audit protection, private buckets and 11 owner-scoped data reads.
+The approved stabilization release is live at https://accountio-lms-presentation.vercel.app. Deployment `dpl_FXux5u4a6wBaoittbdZebN5VLB4q` is ready on the stable alias. Public pages passed in Edge at desktop and mobile widths. Read-only checks confirmed Supabase mode, disabled demos, migration history 001–024, owner state, restricted functions, audit protection, private buckets and 11 owner-scoped data reads.
 
-The stabilization draft reuses the applied schema. It adds visible institution lifecycle operations, authorized Admin listing, account recovery, explicit theme selection and scoped dashboard counts. Its public rollout requires specific approval. Use the existing Vercel project and retain deployment `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt` as the application rollback target. Keep 24 applied migrations and existing Auth settings compatible during rollout.
+The stabilization release uses the applied schema. It adds institution lifecycle controls, authorized Admin listing, account recovery, explicit theme selection and scoped dashboard counts. Retain deployment `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt` as the application rollback target.
 
 Institutional readiness remains partial. Verify hosted mail and four remaining roles with approved identities and records, test cross-tenant revocation and phone attendance, and complete certificate and research workflows, full recovery and operational readiness.
 

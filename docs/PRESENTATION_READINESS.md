@@ -1,6 +1,6 @@
 # Stabilization walkthrough · 2026-12-21
 
-The live site currently serves the prior presentation release. Until the stabilization release is approved and published, use the isolated build to show the new account and organization controls. [Live sign-in](https://accountio-lms-presentation.vercel.app/auth/signin)
+The live site serves the stabilization release. Sign in privately as Super Admin, refresh and open Organizations to confirm the new dashboard session. Use the isolated build for the five-role demonstration and state-changing examples. [Live sign-in](https://accountio-lms-presentation.vercel.app/auth/signin)
 
 1. In the local owner workspace create an institution and confirm the saved row appears immediately. Edit, archive and restore it. Leave hosted records read-only.
 2. Open the local Admin dashboard. Follow Active Organizations to the scoped directory. Show the restored institution in the registration selector.

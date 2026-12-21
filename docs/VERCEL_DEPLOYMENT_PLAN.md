@@ -1,5 +1,13 @@
 # Accountio presentation deployment
 
+## Stabilization deployment
+
+- GitHub main is at `161daa1592d7be01888f56e101ca6e8bea6a7def`. The candidate includes a local recovery fix in `src/app/auth/set-password/page.tsx` that verifies a supplied PKCE code even when the browser has an existing session.
+- Deploy only the ignored `.data/release-161daa1-recovery` source snapshot. It contains 240 application and build files. The SHA-256 manifest fingerprint is `1C62BEF608F59C7DABB5BB271A4EE4D6559EEBE1A86C542437B9DA333D9D9573`. The private value scan passed.
+- The target is Production in `ashir-rehmans-projects/accountio-lms-presentation` with the same public URL and the existing `accountio-lms-staging` project. Migrations 001–024 match. The candidate uses the applied schema and existing Auth redirects.
+- The user approved the snapshot. The upload and ready alias were verified for `dpl_FXux5u4a6wBaoittbdZebN5VLB4q`. The public landing, sign-in, registration, desktop and mobile layouts, limited institution directory, logged-out restrictions and health passed. The post-release runtime query returned zero error records. The project remains unlinked and uses the existing ten production variables.
+- Confirm owner dashboard access with a fresh authenticated session. The previous ready deployment `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt` is the application rollback target. [Deployment log](https://vercel.com/ashir-rehmans-projects/accountio-lms-presentation/FXux5u4a6wBaoittbdZebN5VLB4q).
+
 ## Deployed release · 2026-12-21 verification
 
 [Public site](https://accountio-lms-presentation.vercel.app) · [Vercel build](https://vercel.com/ashir-rehmans-projects/accountio-lms-presentation/9r5G8YVxEqbwJ9Hi9oMfgQymZQkt) · [GitHub base](https://github.com/ashir-komyosys/Agentic-lms-for-accountio00/commit/a884728ab341d944bce196742f2d148c83c96fe1)

@@ -2,7 +2,7 @@
 
 ## Preserve state
 
-The first verified deployment is `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt`. No earlier production release exists on this project. The local checkpoint `checkpoint/pre-presentation-a884728` preserves the previous Git revision. It lacks the new application fixes. Preserve the [release snapshot](VERCEL_DEPLOYMENT_PLAN.md) and working tree. Do not overwrite either with a checkout.
+The active stabilization deployment is `dpl_FXux5u4a6wBaoittbdZebN5VLB4q`. The previous verified release `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt` is the application rollback target. The local checkpoint `checkpoint/pre-presentation-a884728` preserves the earlier Git revision. Preserve the [release snapshots](VERCEL_DEPLOYMENT_PLAN.md) and working tree.
 
 If a later release fails, stop the demonstration, capture the time and failing route without session data, and compare schema and environment compatibility. With release approval, promote the last known compatible ready deployment in the same project. Recheck HTTPS, sign-in, storage access and record counts. For a first-release fault, switch to the isolated rehearsal and prepare a reviewed forward fix. App rollback cannot undo SQL or Auth settings.
 

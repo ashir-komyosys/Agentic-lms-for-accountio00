@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $root
 $stack = '.data/presentation-rehearsal'
-$folder = if ($Stabilization) { 'local-stabilization-current' } else { 'local-presentation-app' }
+$folder = if ($Stabilization) { 'local-stabilization-release' } else { 'local-presentation-app' }
 $app = Join-Path $root ".data/$folder"
 if ((Test-Path "$stack/supabase/.temp/project-ref") -or
     !(Select-String -LiteralPath "$stack/supabase/config.toml" -Pattern '^project_id = "accountio-rehearsal"$' -Quiet) -or
