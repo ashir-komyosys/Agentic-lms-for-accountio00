@@ -273,6 +273,9 @@ export function PortfolioWorkspace({ role }: { role: AppRoleCode }) {
     try {
       const response = await fetch("/api/v1/portfolio", { cache: "no-store" });
       const body = await response.json();
+      if (response.status === 501 || body.error === "DEMO_WORKFLOW_ONLY") {
+        throw new Error("Student portfolios are currently available in development demo mode only. Live Supabase persistence for this module is pending.");
+      }
       if (!response.ok) {
         throw new Error(
           body.message ?? body.error ?? "Portfolio access is unavailable for this account."

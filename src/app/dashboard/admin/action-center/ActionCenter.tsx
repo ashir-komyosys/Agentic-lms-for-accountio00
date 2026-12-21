@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, CheckSquare, XCircle } from "lucide-react";
 import {
   AlertBanner,
@@ -29,6 +30,7 @@ export default function ActionCenter({
   manageAccounts: boolean;
   showAccountDirectory: boolean;
 }) {
+  const router = useRouter();
   const [requests, setRequests] = useState<ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("PENDING");
@@ -89,6 +91,7 @@ export default function ActionCenter({
     } else {
       setMessage(`${req.request_code} marked as ${decision}.`);
       refresh((n) => n + 1);
+      router.refresh();
     }
   };
 

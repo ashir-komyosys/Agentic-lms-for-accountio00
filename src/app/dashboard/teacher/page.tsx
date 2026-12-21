@@ -71,22 +71,28 @@ export default async function TeacherDashboardPage() {
         />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiCard
-            label="Assigned Batches"
-            value={assignments.error ? "Unavailable" : (assignments.data ?? []).length}
-            icon={<Users className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Upcoming Classes"
-            value={scheduled.error ? "Unavailable" : scheduled.count ?? "Unavailable"}
-            icon={<Calendar className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Active QR Sessions"
-            value={activeSessions.error ? "Unavailable" : activeSessions.count ?? "Unavailable"}
-            sublabel="Current open windows"
-            icon={<QrCode className="h-4 w-4" />}
-          />
+          <a href="#assignments-summary" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Assigned Batches"
+              value={assignments.error ? "Unavailable" : (assignments.data ?? []).length}
+              icon={<Users className="h-4 w-4" />}
+            />
+          </a>
+          <Link href="/dashboard/teacher/schedules" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Upcoming Classes"
+              value={scheduled.error ? "Unavailable" : scheduled.count ?? "Unavailable"}
+              icon={<Calendar className="h-4 w-4" />}
+            />
+          </Link>
+          <Link href="/dashboard/teacher/attendance" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Active QR Sessions"
+              value={activeSessions.error ? "Unavailable" : activeSessions.count ?? "Unavailable"}
+              sublabel="Current open windows"
+              icon={<QrCode className="h-4 w-4" />}
+            />
+          </Link>
           <Link href="/dashboard/teacher/assignments" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard label="Assignments"
               value={!coursework.error && Array.isArray(coursework.data?.assignments) ? coursework.data.assignments.length : "Unavailable"}

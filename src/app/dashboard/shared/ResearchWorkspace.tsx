@@ -161,6 +161,9 @@ export function ResearchWorkspace({ role }: { role: ResearchRole }) {
     try {
       const response = await fetch("/api/v1/research", { cache: "no-store" });
       const result = await response.json();
+      if (response.status === 501 || result.error === "DEMO_WORKFLOW_ONLY") {
+        throw new Error("Research workspace contributions are currently available in development demo mode only. Live Supabase persistence for this module is pending.");
+      }
       if (!response.ok) {
         throw new Error(result.message ?? result.error ?? "Could not load the research workspace.");
       }

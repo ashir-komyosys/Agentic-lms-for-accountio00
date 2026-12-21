@@ -128,6 +128,11 @@ export function CertificatesWorkspace({ role }: { role: Role }) {
     try {
       const response = await fetch("/api/v1/certificates", { cache: "no-store" });
       const data = await response.json();
+      if (response.status === 501 || data.error === "DEMO_WORKFLOW_ONLY") {
+        setPayload(emptyPayload);
+        setMessage("Certificates are currently available in development demo mode only. Live institutional issuance integration is pending.");
+        return;
+      }
       if (!response.ok) throw new Error(data.error ?? "Could not load certificates.");
       setPayload(data);
     } catch (error) {

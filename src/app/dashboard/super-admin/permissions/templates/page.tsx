@@ -60,6 +60,8 @@ export default function PermissionTemplatesPage() {
     organizations: [],
     changeSets: [],
   });
+  const [viewer, setViewer] = useState({ fullName: "Platform Owner", email: "", isDemoMode: false });
+  const [demoOnlyUnavailable, setDemoOnlyUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -78,12 +80,33 @@ export default function PermissionTemplatesPage() {
     | null
   >(null);
 
+  useEffect(() => {
+    fetch("/api/v1/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((session) => {
+        if (session?.user) {
+          setViewer({
+            fullName: session.user.fullName || "Platform Owner",
+            email: session.user.email || "",
+            isDemoMode: session.mode === "demo_mock",
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const response = await fetch("/api/v1/permissions/templates", { cache: "no-store" });
       const result = await response.json();
+      if (response.status === 501 || result.error === "DEMO_ONLY") {
+        setDemoOnlyUnavailable(true);
+        setData({ templates: [], organizations: [], changeSets: [] });
+        return;
+      }
       if (!response.ok) throw new Error(result.message ?? result.error ?? "Could not load templates.");
+      setDemoOnlyUnavailable(false);
       setData(result);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load templates.");
@@ -184,9 +207,9 @@ export default function PermissionTemplatesPage() {
     <AppShell
       roleLabel="Super Admin · Permission Templates"
       roleCode="SUPER_ADMIN"
-      userName="Platform Owner"
-      userEmail=""
-      isDemoMode
+      userName={viewer.fullName}
+      userEmail={viewer.email}
+      isDemoMode={viewer.isDemoMode}
       navGroups={SUPER_ADMIN_NAV}
       breadcrumbs={[
         { label: "Super Admin", href: "/dashboard/super-admin" },
@@ -196,14 +219,19 @@ export default function PermissionTemplatesPage() {
     >
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Governance · Persistent Demo Controls"
+          eyebrow={viewer.isDemoMode ? "Governance · Persistent Demo Controls" : "Governance · Permission Templates"}
           title="Permission templates"
           description="Define reusable role access bundles, preview their account-level effect, apply with an audit record, and roll back safely."
         />
 
+        {demoOnlyUnavailable && (
+          <AlertBanner tone="warning" role="alert">
+            Permission templates are currently available in development demo mode only. Use Academic Permissions on the Permission Simulator page for live Supabase Super Admin overrides.
+          </AlertBanner>
+        )}
         {message && <AlertBanner tone="info">{message}</AlertBanner>}
 
-        <Card className="p-5">
+        {!demoOnlyUnavailable && (<><Card className="p-5">
           <SectionHeader title={editingId ? "Edit template" : "Create template"} />
           <form
             onSubmit={(event) => void save(event)}
@@ -457,7 +485,7 @@ export default function PermissionTemplatesPage() {
               </p>
             )}
           </div>
-        </Card>
+        </Card></>)}
       </div>
 
       <PromptDialog

@@ -135,6 +135,9 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
       params.set("status", status);
       const response = await fetch(`/api/v1/discussions?${params}`, { cache: "no-store" });
       const body = await response.json();
+      if (response.status === 501 || body.error === "DEMO_WORKFLOW_ONLY") {
+        throw new Error("Course discussions are currently available in development demo mode only. Live Supabase persistence for this module is pending.");
+      }
       if (!response.ok) throw new Error(body.error ?? "Discussion access is unavailable.");
       const nextScopes = body.scopes as ScopeOption[];
       setScopes(nextScopes);

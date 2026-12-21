@@ -101,28 +101,36 @@ export default async function OrganizationDashboardPage() {
         />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiCard
-            label="Organization Students"
-            value={studentsRes.error ? "Unavailable" : studentsRes.count ?? "Unavailable"}
-            icon={<GraduationCap className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Pending Applications"
-            value={pendingAppsRes.error ? "Unavailable" : pendingAppsRes.count ?? "Unavailable"}
-            icon={<CheckSquare className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Allocated Certificates"
-            value={certsRes.error ? "Unavailable" : certsRes.count ?? "Unavailable"}
-            sublabel="Issued by Accountio"
-            icon={<Award className="h-4 w-4" />}
-          />
-          <KpiCard
-            label="Workspace Scope"
-            value="Assigned org"
-            sublabel="Strict tenant isolation"
-            icon={<Shield className="h-4 w-4" />}
-          />
+          <a href="#students" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Organization Students"
+              value={studentsRes.error ? "Unavailable" : studentsRes.count ?? "Unavailable"}
+              icon={<GraduationCap className="h-4 w-4" />}
+            />
+          </a>
+          <Link href="/dashboard/admin/action-center" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Pending Applications"
+              value={pendingAppsRes.error ? "Unavailable" : pendingAppsRes.count ?? "Unavailable"}
+              icon={<CheckSquare className="h-4 w-4" />}
+            />
+          </Link>
+          <Link href="/dashboard/organization/certificates" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Allocated Certificates"
+              value={certsRes.error ? "Unavailable" : certsRes.count ?? "Unavailable"}
+              sublabel="Issued by Accountio"
+              icon={<Award className="h-4 w-4" />}
+            />
+          </Link>
+          <a href="#permissions" className="rounded-xl focus-visible:outline outline-offset-2">
+            <KpiCard
+              label="Workspace Scope"
+              value="Assigned org"
+              sublabel="Strict tenant isolation"
+              icon={<Shield className="h-4 w-4" />}
+            />
+          </a>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">
