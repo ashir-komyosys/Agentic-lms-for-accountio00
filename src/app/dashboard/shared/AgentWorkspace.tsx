@@ -83,6 +83,7 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
   const [activeSessionId, setActiveSessionId] = useState("");
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [historyQuery, setHistoryQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -180,10 +181,10 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
   }
 
   return (
-    <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-7xl space-y-5">
       <PageHeader
         eyebrow="Simulated Assistant · Development Mode"
-        title={assistantTitle[role]}
+        title="Munshi Tutor"
         description="Role-scoped demo assistance with persistent chat history, safe summaries, file references, and confirmation-gated draft previews."
         badge={<StatusBadge tone="ai">Simulated</StatusBadge>}
       />
@@ -195,7 +196,7 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
       )}
       {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
 
-      <div className="grid min-h-[640px] gap-4 lg:grid-cols-[260px_1fr]">
+      <div className="grid min-h-[640px] gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Card className="p-3.5">
           <div className="flex items-center justify-between px-2 py-1">
             <h2 className="text-xs font-bold text-[var(--text-primary)]">Conversation history</h2>
@@ -211,8 +212,11 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
               <Plus className="h-4 w-4" />
             </button>
           </div>
-          <div className="mt-2 space-y-1">
-            {data.sessions.map((session) => (
+          <label className="acc-form-field mt-3">Search conversations
+            <input type="search" value={historyQuery} onChange={event => setHistoryQuery(event.target.value)} />
+          </label>
+          <div className="mt-2 max-h-80 space-y-1 overflow-y-auto">
+            {data.sessions.filter(session => session.title.toLowerCase().includes(historyQuery.trim().toLowerCase())).map((session) => (
               <button
                 key={session.id}
                 type="button"
@@ -433,6 +437,6 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
       <p className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs text-[var(--text-muted)]">
         The assistant uses simulated responses and reads only the data scope permitted to your current role. Approval here stores a draft preview only; it does not publish courses, change grades or permissions, correct attendance, approve users, or issue certificates.
       </p>
-    </main>
+    </div>
   );
 }

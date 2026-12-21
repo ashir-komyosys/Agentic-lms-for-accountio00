@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -89,6 +89,11 @@ function WorkspaceShell({
   const { resolvedTheme, setTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const drawerTrigger = useRef<HTMLElement | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const scrollKey = `accountio:nav-scroll:${roleCode}`;
+  const [identity, setIdentity] = useState({ name: userName, email: userEmail });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -101,6 +106,26 @@ function WorkspaceShell({
   const [notificationsReady, setNotificationsReady] = useState(false);
   const [notificationsUpdating, setNotificationsUpdating] = useState(false);
   const [signoutError, setSignoutError] = useState("");
+
+  function openDrawer(trigger: HTMLElement) {
+    drawerTrigger.current = trigger;
+    setMobileOpen(true);
+  }
+
+  useEffect(() => {
+    const drawer = drawerRef.current;
+    if (!mobileOpen || !drawer) return;
+    drawer.showModal();
+    const media = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (media.matches) setMobileOpen(false); };
+    media.addEventListener("change", closeOnDesktop);
+    closeOnDesktop();
+    return () => {
+      media.removeEventListener("change", closeOnDesktop);
+      drawer.close();
+      drawerTrigger.current?.focus({ preventScroll: true });
+    };
+  }, [mobileOpen]);
 
   const roleSlug =
     roleCode === "ORGANIZATION_COORDINATOR"
@@ -209,6 +234,9 @@ function WorkspaceShell({
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!active) return;
+        if (data?.user?.fullName && data.user.email) {
+          setIdentity({ name: data.user.fullName, email: data.user.email });
+        }
         setEffectivePermissions(
           new Set(Array.isArray(data?.effectivePermissions) ? data.effectivePermissions : [])
         );
@@ -232,18 +260,29 @@ function WorkspaceShell({
           items: group.items.filter(
             (item) =>
               !item.permissionKey ||
-              !permissionCheckComplete ||
               effectivePermissions?.has(item.permissionKey) === true
           ),
         }))
         .filter((group) => group.items.length > 0),
-    [navGroups, effectivePermissions, permissionCheckComplete]
+    [navGroups, effectivePermissions]
   );
 
   const visibleItems = useMemo(
     () => visibleNavGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.title }))),
     [visibleNavGroups]
   );
+
+  useEffect(() => {
+    const nav = sidebarRef.current;
+    if (!nav || !permissionCheckComplete) return;
+    try { nav.scrollTop = Number(sessionStorage.getItem(scrollKey)) || 0; } catch {}
+    const active = nav.querySelector('[aria-current="page"]');
+    if (!active) return;
+    const navRect = nav.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    if (activeRect.top < navRect.top) nav.scrollTop += activeRect.top - navRect.top;
+    else if (activeRect.bottom > navRect.bottom) nav.scrollTop += activeRect.bottom - navRect.bottom;
+  }, [pathname, permissionCheckComplete, scrollKey]);
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -398,15 +437,21 @@ function WorkspaceShell({
       {/* Scrollable Navigation */}
       <nav
         aria-label="Primary Workspace Navigation"
-        className="acc-scroll flex-1 space-y-4 overflow-y-auto px-3 py-4"
+        ref={isMobile ? undefined : sidebarRef}
+        onScroll={isMobile ? undefined : (event) => {
+          if (!permissionCheckComplete) return;
+          try { sessionStorage.setItem(scrollKey, String(event.currentTarget.scrollTop)); } catch {}
+        }}
+        className="acc-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4"
       >
         {visibleNavGroups.map((group) => {
-          const isGroupCollapsed = Boolean(collapsedGroups[group.title]) && !collapsed && !isMobile;
+          const isGroupCollapsed = Boolean(collapsedGroups[group.title]) && (!collapsed || isMobile);
           return (
             <div key={group.title}>
               {(!collapsed || isMobile) && (
                 <button
                   type="button"
+                  aria-expanded={!isGroupCollapsed}
                   onClick={() =>
                     setCollapsedGroups((current) => ({
                       ...current,
@@ -435,9 +480,12 @@ function WorkspaceShell({
                         <Link
                           href={item.href}
                           onClick={() => isMobile && setMobileOpen(false)}
+                          prefetch={false}
+                          aria-current={isActive ? "page" : undefined}
+                          aria-label={collapsed && !isMobile ? item.label : undefined}
                           title={collapsed && !isMobile ? item.label : undefined}
                           className={cn(
-                            "group flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150",
+                            "group flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-colors duration-150",
                             isActive
                               ? "bg-[var(--primary-subtle)] font-semibold text-[var(--primary-accessible)]"
                               : "text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
@@ -488,21 +536,20 @@ function WorkspaceShell({
             {signoutError}
           </p>
         )}
-        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] p-2">
+        <div className={cn("flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] p-2", collapsed && !isMobile && "flex-col")}>
           <Link
             href={settingsHref}
             title="Profile & Settings"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-xs font-bold text-white"
           >
-            {userName.slice(0, 2).toUpperCase()}
+            {identity.name.slice(0, 2).toUpperCase()}
           </Link>
           {(!collapsed || isMobile) && (
             <Link href={settingsHref} className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{userName}</p>
-              <p className="truncate text-[11px] text-[var(--text-muted)]">{userEmail}</p>
+              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{identity.name}</p>
+              <p className="truncate text-[11px] text-[var(--text-muted)]">{identity.email}</p>
             </Link>
           )}
-          {(!collapsed || isMobile) && (
             <button
               type="button"
               onClick={() => void handleSignOut()}
@@ -512,18 +559,17 @@ function WorkspaceShell({
             >
               <LogOut className="h-4 w-4" />
             </button>
-          )}
         </div>
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-dvh w-full bg-[var(--background)] text-[var(--text-primary)]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">
       {/* Desktop Sticky Sidebar */}
       <aside
         className={cn(
-          "hidden lg:block sticky top-0 h-dvh shrink-0 border-r border-[var(--border)] transition-[width] duration-200 ease-[var(--ease-accountio)]",
+          "hidden lg:block h-full min-h-0 shrink-0 border-r border-[var(--border)] transition-[width] duration-200 ease-[var(--ease-accountio)]",
           collapsed ? "w-[74px]" : "w-[260px]"
         )}
       >
@@ -532,25 +578,22 @@ function WorkspaceShell({
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 h-dvh w-72 max-w-[85vw] shadow-[var(--shadow-float)] acc-animate-slide-left">
-            {renderSidebarContent(true)}
-          </aside>
-        </div>
+        <dialog ref={drawerRef} aria-label="Workspace navigation"
+          onCancel={event => { event.preventDefault(); setMobileOpen(false); }}
+          onClick={event => { if (event.target === event.currentTarget) setMobileOpen(false); }}
+          className="m-0 h-dvh max-h-none w-72 max-w-[85vw] overscroll-contain bg-transparent p-0 shadow-[var(--shadow-float)] backdrop:bg-black/50 acc-animate-slide-left">
+          {renderSidebarContent(true)}
+        </dialog>
       )}
 
       {/* Main Content Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur-md lg:px-6">
+        <header className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur-md lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={event => openDrawer(event.currentTarget)}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] lg:hidden"
               aria-label="Open navigation menu"
             >
@@ -602,15 +645,7 @@ function WorkspaceShell({
               <Search className="h-4 w-4" />
             </button>
 
-            {/* Ask AI Quick Trigger */}
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("accountio:open-ai-assistant"))}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--primary)]/25 bg-[var(--primary-soft)] px-3 text-xs font-semibold text-[var(--primary-accessible)] transition hover:bg-[var(--primary-subtle)]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ask AI</span>
-            </button>
+
 
             {/* Theme Toggle */}
             <button
@@ -780,8 +815,9 @@ function WorkspaceShell({
         )}
 
         {/* Main Workspace Content */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 lg:p-6 lg:pb-8">
-          {children}
+        <main id="workspace-content" tabIndex={0} aria-label="Workspace content"
+          className="acc-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mx-auto w-full max-w-[1440px] p-4 pb-24 lg:p-6 lg:pb-8">{children}</div>
         </main>
       </div>
 
@@ -812,13 +848,20 @@ function WorkspaceShell({
         })}
         <button
           type="button"
-          onClick={() => setMobileOpen(true)}
+          onClick={event => openDrawer(event.currentTarget)}
           className="flex min-w-[60px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold text-[var(--text-muted)]"
         >
           <LayoutGrid className="h-4 w-4" />
           <span>All tools</span>
         </button>
       </nav>
+
+      {effectivePermissions?.has("agents.execute") && !pathname.endsWith("/ai") && (
+        <Link href={`/dashboard/${roleSlug}/ai`} prefetch={false}
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--primary)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-float)] transition-colors hover:bg-[var(--primary-hover)] lg:bottom-6 lg:right-6">
+          <Sparkles className="h-4 w-4" aria-hidden="true" /> Ask Munshi Tutor
+        </Link>
+      )}
 
       {/* Global Search / Command Palette */}
       <Dialog
@@ -832,6 +875,16 @@ function WorkspaceShell({
             <Search className="h-4 w-4 text-[var(--text-muted)]" />
             <input
               autoFocus
+              onKeyDown={event => {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  event.currentTarget.closest("dialog")?.querySelector<HTMLElement>("a[href]")?.focus();
+                } else if (event.key === "Enter" && searchMatches.length) {
+                  event.preventDefault();
+                  setSearchOpen(false);
+                  router.push(searchMatches[0].href);
+                }
+              }}
               type="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
@@ -845,6 +898,7 @@ function WorkspaceShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={() => setSearchOpen(false)}
                 className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs transition hover:bg-[var(--primary-soft)]"
               >

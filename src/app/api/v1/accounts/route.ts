@@ -40,16 +40,42 @@ export async function GET(request: Request) {
     if (role && !manager.allowed.includes(role)) return forbidden();
     const status = params.get("status");
     if (status && !["ACTIVE", "SUSPENDED"].includes(status)) return NextResponse.json({ error: "INVALID_STATUS" }, { status: 400 });
-    const { data, error } = await manager.db.from("user_profiles")
-      .select("id,full_name,email,primary_role_code,account_status")
+    const filters = z.object({
+      q: z.string().trim().max(100),
+      offset: z.coerce.number().int().min(0).max(1_000_000).multipleOf(20),
+      verified: z.enum(["", "true", "false"]),
+    }).safeParse({ q: params.get("q") ?? "", offset: params.get("offset") ?? 0, verified: params.get("verified") ?? "" });
+    if (!filters.success) return NextResponse.json({ error: "INVALID_FILTERS" }, { status: 400 });
+    const { q, offset, verified } = filters.data;
+    const pageSize = 20;
+    let query = manager.db.from("user_profiles")
+      .select("id,full_name,email,primary_role_code,account_status,email_verified")
       .in("primary_role_code", role ? [role] : manager.allowed).is("archived_at", null)
       .in("account_status", status ? [status] : ["ACTIVE", "SUSPENDED"])
-      .order("created_at", { ascending: false }).limit(20);
-    if (error) return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });
-    const visible = await Promise.all((data ?? []).map(async account =>
-      await canAccessTarget(manager, account.id, account.primary_role_code) ? account : null
-    ));
-    return NextResponse.json({ accounts: visible.filter(Boolean), manageableRoles: manager.allowed }, { headers: { "Cache-Control": "private, no-store" } });
+      .order("created_at", { ascending: false }).order("id");
+    if (q) query = query.ilike(q.includes("@") ? "email" : "full_name", "%" + q.replace(/[\\%_*]/g, "\\$&") + "%");
+    if (verified) query = query.eq("email_verified", verified === "true");
+    const { data, error } = await query.range(offset, offset + pageSize);
+    if (error || !data) return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });
+    const page = data.slice(0, pageSize);
+    let visible = page;
+    if (manager.context.primaryRole !== "SUPER_ADMIN" && page.length) {
+      const { data: memberships, error: membershipError } = await manager.db.from("organization_memberships")
+        .select("user_id,organization_id").in("user_id", page.map(account => account.id)).eq("status", "ACTIVE")
+        .limit(1000);
+      if (membershipError || !memberships || memberships.length === 1000) {
+        return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });
+      }
+      visible = page.filter(account => memberships.every(membership => membership.user_id !== account.id ||
+        authorizeAction(manager.context, account.primary_role_code.toLowerCase() + "s.manage", {
+          organizationId: membership.organization_id,
+        }).allowed));
+    }
+    return NextResponse.json({
+      accounts: visible,
+      manageableRoles: manager.allowed,
+      nextOffset: data.length > pageSize ? offset + pageSize : null,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const email = params.get("email")?.trim().toLowerCase();
   if (!email || !z.string().email().safeParse(email).success)

@@ -139,43 +139,52 @@ export async function loadServerAuthContext(): Promise<{
     profile = data;
   }
 
-  const { data: userRoles, error: rolesError } = await db
-    .from("user_roles")
-    .select(
-      `
-      organization_id,
-      starts_at,
-      expires_at,
-      revoked_at,
-      roles!inner (
-        id,
-        code,
-        name,
-        base_role,
-        is_system,
-        archived_at,
-        role_permissions (
-          permissions ( key )
-        ),
-        role_permission_overrides (
+  const [
+    { data: userRoles, error: rolesError },
+    { data: memberships, error: membershipError },
+    { data: userOverrides, error: overrideError },
+  ] = await Promise.all([
+    db
+        .from("user_roles")
+        .select(
+          `
           organization_id,
-          effect,
+          starts_at,
           expires_at,
-          permissions ( key )
+          revoked_at,
+          roles!inner (
+            id,
+            code,
+            name,
+            base_role,
+            is_system,
+            archived_at,
+            role_permissions (
+              permissions ( key )
+            ),
+            role_permission_overrides (
+              organization_id,
+              effect,
+              expires_at,
+              permissions ( key )
+            )
+          ),
+          organizations ( name, status, archived_at )
+        `
         )
-      ),
-      organizations ( name, status, archived_at )
-    `
-    )
-    .eq("user_id", user.id)
-    .eq("is_active", true);
-
-  const { data: memberships, error: membershipError } = await db
-    .from("organization_memberships")
-    .select("organization_id,membership_role,organizations!inner(status,archived_at)")
-    .eq("organizations.status","ACTIVE").is("organizations.archived_at",null)
-    .eq("user_id", user.id)
-    .eq("status", "ACTIVE");
+        .eq("user_id", user.id)
+        .eq("is_active", true),
+    db
+        .from("organization_memberships")
+        .select("organization_id,membership_role,organizations!inner(status,archived_at)")
+        .eq("organizations.status","ACTIVE").is("organizations.archived_at",null)
+        .eq("user_id", user.id)
+        .eq("status", "ACTIVE"),
+    db
+        .from("user_permission_overrides")
+        .select("organization_id, effect, expires_at, permissions ( key )")
+        .eq("user_id", user.id),
+  ]);
 
   const activeOrgMemberships = (memberships ?? []).map((m) => m.organization_id as string);
 
@@ -185,11 +194,6 @@ export async function loadServerAuthContext(): Promise<{
         .select("organization_id, effect, permissions ( key )")
         .in("organization_id", activeOrgMemberships)
     : { data: [], error: null };
-
-  const { data: userOverrides, error: overrideError } = await db
-    .from("user_permission_overrides")
-    .select("organization_id, effect, expires_at, permissions ( key )")
-    .eq("user_id", user.id);
 
   if (rolesError || membershipError || orgError || overrideError) return { context: null, errorCode: "NOT_CONFIGURED" };
   const roleGrants: RoleGrant[] = [];

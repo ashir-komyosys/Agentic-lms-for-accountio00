@@ -1,5 +1,9 @@
 # Presentation recovery
 
+## V3 rollback
+
+Retain the stabilization release `dpl_FXux5u4a6wBaoittbdZebN5VLB4q` before publishing V3. The first V3 slice uses migrations 001–024. The app rollback consists of restoring the previous approved Vercel deployment to the stable alias. Verify the alias, health, sign-in and Supabase scope afterward. Any hosted data repair is a separate reviewed operation.
+
 ## Preserve state
 
 The active stabilization deployment is `dpl_FXux5u4a6wBaoittbdZebN5VLB4q`. The previous verified release `dpl_9r5G8YVxEqbwJ9Hi9oMfgQymZQkt` is the application rollback target. The local checkpoint `checkpoint/pre-presentation-a884728` preserves the earlier Git revision. Preserve the [release snapshots](VERCEL_DEPLOYMENT_PLAN.md) and working tree.

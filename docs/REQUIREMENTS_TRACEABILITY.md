@@ -1,3 +1,7 @@
+# V3 traceability
+
+See the [interaction audit](FUNCTIONAL_INTERACTION_AUDIT.md) for the reported defects, [V3 release notes](V3_RELEASE_NOTES.md) for implemented scope, and [performance report](PERFORMANCE_OPTIMIZATION_REPORT.md) for the measured comparison. The Tutor has guarded routes and an honest unavailable state. Provider-backed chat and institution-wide acceptance remain open.
+
 # Stabilization traceability · 2026-12-21
 
 | Requested outcome | Current implementation | Verification and open work |

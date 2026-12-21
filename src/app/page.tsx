@@ -134,7 +134,7 @@ export default function LandingPage() {
                 className="absolute inset-0 bg-gradient-to-r from-[#211712] via-[#211712]/90 to-[#211712]/25 sm:via-[#211712]/80 lg:to-transparent"
               />
 
-              <div className="relative z-10 flex h-full max-w-2xl flex-col justify-center px-6 py-12 sm:px-10 sm:py-16 lg:px-14 lg:py-20">
+              <div className="acc-hero-enter relative z-10 flex h-full max-w-2xl flex-col justify-center px-6 py-12 sm:px-10 sm:py-16 lg:px-14 lg:py-20">
                 <div className="inline-flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-[0.16em] text-orange-200">
                   <span className="h-0.5 w-6 rounded-full bg-[#EA5003]" aria-hidden="true" />
                   Accountio AI Academy
@@ -224,11 +224,11 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="mt-8 grid gap-5 lg:grid-cols-3">
+            <div className="mt-8 grid snap-x snap-mandatory auto-cols-[min(85%,24rem)] grid-flow-col gap-4 overflow-x-auto pb-3 lg:grid-flow-row lg:grid-cols-3 lg:overflow-visible">
               {programs.map((program) => (
                 <article
                   key={program.title}
-                  className="flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--background)] p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-md)]"
+                  className="snap-start flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--background)] p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-md)]"
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -341,7 +341,7 @@ export default function LandingPage() {
             </div>
 
             <div className="mt-8 grid gap-6 lg:grid-cols-2">
-              <article className="rounded-3xl border border-[var(--border)] bg-[var(--background)] p-6 sm:p-8">
+              <article className="acc-research-card rounded-3xl border border-[var(--border)] bg-[var(--background)] p-6 sm:p-8">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)]">
@@ -375,7 +375,7 @@ export default function LandingPage() {
                 </div>
               </article>
 
-              <article className="rounded-3xl border border-[var(--border)] bg-[var(--background)] p-6 sm:p-8">
+              <article className="acc-research-card rounded-3xl border border-[var(--border)] bg-[var(--background)] p-6 sm:p-8">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--ai-accent-bg)] text-[var(--ai-accent)]">
@@ -511,6 +511,28 @@ export default function LandingPage() {
               >
                 Sign in
               </Link>
+            </div>
+          </div>
+        </section>
+        <section id="tutor" className="mx-auto max-w-[1380px] px-4 pb-14 sm:px-6 lg:px-10">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
+              <h2 className="text-2xl font-bold">Munshi Tutor</h2>
+              <p className="mt-2 text-sm text-[var(--text-secondary)]">Open the tutor from your workspace. Chat availability depends on the platform’s AI configuration.</p>
+              <Link href="/auth/signin" className="mt-4 inline-flex font-semibold text-[var(--primary-accessible)] hover:underline">Sign in to your workspace</Link>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
+              <h2 className="text-2xl font-bold">Account access</h2>
+              <div className="mt-3 divide-y divide-[var(--border)]">
+                <details className="py-3">
+                  <summary className="cursor-pointer font-semibold">Who can create an account?</summary>
+                  <p className="mt-2 text-sm text-[var(--text-secondary)]">Students and teachers can apply. University coordinators and platform staff are invited.</p>
+                </details>
+                <details className="py-3">
+                  <summary className="cursor-pointer font-semibold">How do I verify a certificate?</summary>
+                  <p className="mt-2 text-sm text-[var(--text-secondary)]">Enter the certificate code on the <Link href="/verify" className="underline">verification page</Link>.</p>
+                </details>
+              </div>
             </div>
           </div>
         </section>

@@ -1,5 +1,7 @@
 # Accountio Agentic LMS — UI Route Inventory
 
+V3 adds guarded `/dashboard/super-admin/users` and `/dashboard/admin/users` directories. The five existing `/ai` role routes are the dedicated Munshi Tutor pages. The owner retains Super Admin navigation on `/dashboard/admin`. The layout at `src/app/dashboard/loading.tsx` supplies pending feedback for workspace navigation. The counts below document the earlier V2 inspection.
+
 **Baseline inspected:** 2026-12-20  
 **Repository:** `D:\NEW_LMS`  
 **Stack:** Next.js 15.3.1 (App Router), React 19.1.0, TypeScript 5.8.3, Tailwind CSS v4.1.4, Lucide React 0.503.0, Recharts 2.15.3, TanStack React Query 5.74.3, Vitest 4.1.12, Playwright 1.65.2.  

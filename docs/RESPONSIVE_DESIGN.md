@@ -1,4 +1,6 @@
-# Accountio Agentic LMS — Responsive Design Architecture
+# Accountio Agentic LMS — Responsive Design
+
+V3 uses a viewport-height shell. The main and sidebar have independent scroll containers and the header stays outside the main pane. Below the desktop breakpoint, navigation opens as a native modal drawer. Tables retain horizontal scrolling within their card. The public program showcase changes to native swipe and scroll snapping on smaller screens. See [browser results](UI_TEST_RESULTS.md) for verified widths. Architecture
 
 ## 1. Breakpoint Strategy
 

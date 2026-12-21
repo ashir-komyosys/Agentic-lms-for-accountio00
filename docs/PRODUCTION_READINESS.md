@@ -1,3 +1,7 @@
+# V3 release gate
+
+The verified hosted deployment is still the stabilization release `dpl_FXux5u4a6wBaoittbdZebN5VLB4q`. All 24 applied migrations and existing live grants passed a read-only check. V3 is being verified locally. It uses the same schema and needs a preview and publishing approval. Hosted role acceptance, a real Tutor provider and institutional readiness remain open. [V3 release notes](V3_RELEASE_NOTES.md).
+
 # Stabilization release gate · 2026-12-21
 
 The approved stabilization release is live at https://accountio-lms-presentation.vercel.app. Deployment `dpl_FXux5u4a6wBaoittbdZebN5VLB4q` is ready on the stable alias. Public pages passed in Edge at desktop and mobile widths. Read-only checks confirmed Supabase mode, disabled demos, migration history 001–024, owner state, restricted functions, audit protection, private buckets and 11 owner-scoped data reads.

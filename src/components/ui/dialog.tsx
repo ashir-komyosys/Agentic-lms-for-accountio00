@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/primitives";
@@ -20,47 +20,30 @@ export function Dialog({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
-    if (!open) return;
-    const prevFocused = document.activeElement as HTMLElement | null;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    panelRef.current?.focus();
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      prevFocused?.focus?.();
-    };
-  }, [open, onClose]);
+    const dialog = panelRef.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="acc-dialog-title"
+    <dialog
+      ref={panelRef}
+      aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className={cn("m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto overscroll-contain rounded-[22px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)] backdrop:bg-black/50 acc-animate-scale-in", maxWidth)}
     >
-      <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        className={cn(
-          "relative z-10 w-full rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text-primary)] shadow-[var(--shadow-float)] acc-animate-scale-in focus:outline-none sm:p-6",
-          maxWidth
-        )}
-      >
+      <div className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="acc-dialog-title" className="text-lg font-bold tracking-tight">
+            <h2 id={titleId} className="text-lg font-bold tracking-tight">
               {title}
             </h2>
             {description && (
@@ -78,7 +61,7 @@ export function Dialog({
         </div>
         <div className="mt-4">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

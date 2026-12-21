@@ -37,7 +37,7 @@ import { GET as getAccounts, PATCH as patchAccount, POST as recoverAccount } fro
 
 function thenableQuery(result: typeof mocks.adminResult | typeof mocks.serverResult) {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "is", "in", "order", "range", "limit"]) query[method] = vi.fn(() => query);
+  for (const method of ["select", "eq", "is", "in", "order", "range", "ilike", "limit"]) query[method] = vi.fn(() => query);
   query.maybeSingle = vi.fn(() => Promise.resolve(result));
   query.limit = vi.fn(() => Promise.resolve(result));
   query.then = (resolve: (value: typeof result) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(result).then(resolve, reject);
@@ -265,7 +265,23 @@ describe("organization management with Supabase and development data", () => {
     expect(response.status).toBe(200);
     expect((await response.json()).accounts).toEqual([account]);
     expect(query.in).toHaveBeenCalledWith("primary_role_code", ["STUDENT", "TEACHER", "ADMIN", "ORGANIZATION_COORDINATOR"]);
-    expect(query.limit).toHaveBeenCalledWith(20);
+    expect(query.range).toHaveBeenCalledWith(0, 20);
+  });
+
+  it("bounds and filters search on the server and provides the next page offset", async () => {
+    useContext("supabase");
+    mocks.adminResult = { data: Array.from({ length: 21 }, () => ({ id: crypto.randomUUID() })), error: null };
+    const query = thenableQuery(mocks.adminResult);
+    mocks.adminFrom.mockReturnValue(query);
+    const response = await getAccounts(new Request("http://localhost/api/v1/accounts?list=true&offset=20&q=Local&verified=true"));
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.accounts).toHaveLength(20);
+    expect(data.nextOffset).toBe(40);
+    expect(query.ilike).toHaveBeenCalledWith("full_name", "%Local%");
+    expect(query.eq).toHaveBeenCalledWith("email_verified", true);
+    expect(query.range).toHaveBeenCalledWith(20, 40);
+    expect((await getAccounts(new Request("http://localhost/api/v1/accounts?list=true&offset=-1"))).status).toBe(400);
   });
 
   it("denies the broad account directory to an Admin without account management authority", async () => {

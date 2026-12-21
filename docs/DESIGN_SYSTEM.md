@@ -1,5 +1,9 @@
 # Accountio Agentic LMS — Design System
 
+## V3 shared controls
+
+AppShell establishes one vertical scroll area for each workspace and one for the navigation. The logo, profile, header and compact mobile navigation retain their fixed positions. Native Dialog provides modal focus, Escape and accessible titles. Use it for focused editing and reserve the existing primary tokens for actions. The public landing retains Accountio orange and existing imagery. See [motion rules](ANIMATION_SYSTEM.md).
+
 **Source of Truth:** `D:\NEW_LMS\src\app\globals.css`, `D:\NEW_LMS\src\app\layout.tsx`, `D:\NEW_LMS\src\components\providers\ThemeProvider.tsx`, `D:\NEW_LMS\src\components\brand\AccountioLogo.tsx`
 
 ## 1. Brand Identity

@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
-import { QueryProvider } from "@/components/providers/QueryProvider";
-import { FloatingAgentPanel } from "@/components/agents/FloatingAgentPanel";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -57,10 +55,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-dvh bg-[var(--background)] font-sans text-[var(--text-primary)] antialiased selection:bg-[var(--primary-subtle)] selection:text-[var(--primary-accessible)]">
         <ThemeProvider>
-          <QueryProvider>
-            {children}
-            <FloatingAgentPanel />
-          </QueryProvider>
+          {children}
         </ThemeProvider>
       </body>
     </html>

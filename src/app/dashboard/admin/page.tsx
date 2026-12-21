@@ -5,7 +5,7 @@ import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
 import Link from "next/link";
 import { Award, BookOpen, Building2, CheckSquare, RotateCcw, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { ADMIN_NAV } from "@/components/layout/RoleNav";
+import { ADMIN_NAV, SUPER_ADMIN_NAV } from "@/components/layout/RoleNav";
 import {
   Card,
   KpiCard,
@@ -24,6 +24,7 @@ export default async function AdminDashboardPage() {
   const { context } = guard;
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
+  const isOwner = context.primaryRole === "SUPER_ADMIN";
 
   const canReadOrganizations = canReadOrganizationDirectory(context);
   const [{ data, error }, organizations] = await Promise.all([
@@ -38,16 +39,16 @@ export default async function AdminDashboardPage() {
 
   return (
     <AppShell
-      roleLabel="Accountio Admin · Operations"
-      roleCode="ADMIN"
+      roleLabel={isOwner ? "Super Admin · Academic operations" : "Accountio Admin · Operations"}
+      roleCode={context.primaryRole}
       userName={context.fullName}
       userEmail={context.email}
-      navGroups={ADMIN_NAV}
-      breadcrumbs={[{ label: "Accountio Admin" }, { label: "Operations" }]}
+      navGroups={isOwner ? SUPER_ADMIN_NAV : ADMIN_NAV}
+      breadcrumbs={[{ label: isOwner ? "Super Admin" : "Accountio Admin" }, { label: "Operations" }]}
     >
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Accountio Admin · Operations"
+          eyebrow={isOwner ? "Super Admin" : "Accountio Admin"}
           title="Academic operations"
           description="Manage courses, batches, enrollments, operational approvals, quiz resets, and certificate preparation within assigned scope."
           actions={
@@ -62,7 +63,7 @@ export default async function AdminDashboardPage() {
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {canReadOrganizations && (
-            <Link href="/dashboard/admin/organizations" className="rounded-xl focus-visible:outline outline-offset-2">
+            <Link href={isOwner ? "/dashboard/super-admin/organizations" : "/dashboard/admin/organizations"} className="rounded-xl focus-visible:outline outline-offset-2">
               <KpiCard label="Active Organizations" value={organizations?.filter(row => row.status === "ACTIVE").length ?? "Unavailable"}
                 icon={<Building2 className="h-4 w-4" />} />
             </Link>

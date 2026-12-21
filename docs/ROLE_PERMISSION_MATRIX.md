@@ -1,3 +1,7 @@
+# V3 navigation and access
+
+The shared academic overview displays the signed-in role. Policy Engine requires the owner role and policies.manage. Tutor requires agents.execute at the server. Its page and floating link use the authenticated workspace. The Users directory accepts owner and global system Admin access according to existing manageable roles. The Admin listing batches membership reads and applies target organization denials before returning account rows. Direct APIs continue to enforce access independently.
+
 # Stabilization permissions · 2026-12-21
 
 | Role | Organization directory | User operations | Academic boundary |

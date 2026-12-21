@@ -99,16 +99,16 @@ export default async function SuperAdminDashboardPage() {
               sublabel={activeOrgs.error ? "Active count unavailable" : `${countValue(activeOrgs)} active`}
               icon={<Building2 className="h-4 w-4" />} />
           </Link>
-          <Link href="/dashboard/admin/action-center?role=ADMIN#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/super-admin/users?role=ADMIN" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard label="Administrators" value={countValue(administrators)} icon={<Shield className="h-4 w-4" />} />
           </Link>
-          <Link href="/dashboard/admin/action-center?role=ORGANIZATION_COORDINATOR#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/super-admin/users?role=ORGANIZATION_COORDINATOR" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard label="Coordinators" value={countValue(coordinators)} icon={<Users className="h-4 w-4" />} />
           </Link>
-          <Link href="/dashboard/admin/action-center?role=STUDENT#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/super-admin/users?role=STUDENT" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard label="Total Students" value={countValue(students)} icon={<GraduationCap className="h-4 w-4" />} />
           </Link>
-          <Link href="/dashboard/admin/action-center?role=TEACHER#accounts" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/super-admin/users?role=TEACHER" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard label="Teachers" value={countValue(teachers)} icon={<Users className="h-4 w-4" />} />
           </Link>
           <Link href="/dashboard/admin#courses" className="rounded-xl focus-visible:outline outline-offset-2">

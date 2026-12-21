@@ -1,10 +1,10 @@
 # PowerShell 7. Use a new process so the caller never inherits local service keys.
-param([ValidateSet('Build','Start','Check','Present')][string]$Action = 'Check', [switch]$Stabilization)
+param([ValidateSet('Build','Start','Check','Present')][string]$Action = 'Check', [switch]$Stabilization, [switch]$V3)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $root
 $stack = '.data/presentation-rehearsal'
-$folder = if ($Stabilization) { 'local-stabilization-release' } else { 'local-presentation-app' }
+$folder = if ($V3) { 'local-v3-release' } elseif ($Stabilization) { 'local-stabilization-release' } else { 'local-presentation-app' }
 $app = Join-Path $root ".data/$folder"
 if ((Test-Path "$stack/supabase/.temp/project-ref") -or
     !(Select-String -LiteralPath "$stack/supabase/config.toml" -Pattern '^project_id = "accountio-rehearsal"$' -Quiet) -or
@@ -37,7 +37,8 @@ if ($Action -eq 'Build') {
   Set-Location -LiteralPath $app
   & $next start --hostname 127.0.0.1 --port 3187
 } else {
-  if ($Stabilization) { $env:ACCOUNTIO_CHECK_STABILIZATION='1' }
+  if ($Stabilization -or $V3) { $env:ACCOUNTIO_CHECK_STABILIZATION='1' }
+  if ($V3) { $env:ACCOUNTIO_CHECK_V3='1' }
   if ($Action -eq 'Present') { $env:ACCOUNTIO_OPEN_REHEARSAL='1' }
   node scripts/rehearse-local.cjs
 }

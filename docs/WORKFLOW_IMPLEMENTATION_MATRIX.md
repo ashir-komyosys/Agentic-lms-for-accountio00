@@ -1,3 +1,15 @@
+# V3 workflow additions
+
+| Workflow | Implementation | Open work |
+| --- | --- | --- |
+| Common shell | Independent scroll panes and accessible mobile modal on each role workspace | Hosted role and responsive acceptance |
+| Owner identity | Shared academic overview keeps owner navigation. Policy Engine reads the verified profile | Broad identity audit |
+| Accounts | Separate search and paginated lists for authorized staff. Existing status and recovery actions | Full profile, membership, role, archive and export CRUD |
+| Organizations | Table-first owner form and accurate loading state. Existing Supabase lifecycle operations | Server pagination and advanced institutional operations |
+| Tutor | Dedicated role route and one floating action | Approved provider and persistent hosted messages |
+
+[V3 verification](UI_TEST_RESULTS.md) and [implementation status](IMPLEMENTATION_STATUS.md) record the tests.
+
 # Stabilization verification matrix · 2026-12-21
 
 | Workflow | Scope | What the evidence establishes | Still pending |

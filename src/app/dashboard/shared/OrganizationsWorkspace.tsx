@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Dialog } from "@/components/ui/dialog";
 import { Building2, Plus, RefreshCw, Search, UserPlus } from "lucide-react";
 import {
   AlertBanner,
@@ -29,6 +30,7 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
   const request = useRef<AbortController | null>(null);
   const [archived, setArchived] = useState(false);
   const [editing, setEditing] = useState<Organization | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -106,6 +108,7 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
       applySaved(data.organization);
       setMessage(`${data.organization.name} was ${editing ? "updated" : "created"}.`);
       edit(null);
+      setEditorOpen(false);
       if (archived && data.organization.status !== "ARCHIVED") setArchived(false);
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : "Could not create organization.");
@@ -181,6 +184,10 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
         eyebrow="Platform Governance"
         title="Organization Management"
         description={readOnly ? "View institutions within your authorized scope." : "Onboard institutions and manage their access."}
+        actions={!readOnly && <button type="button" disabled={busy || loading} onClick={() => { edit(null); setErrorMsg(""); setEditorOpen(true); }}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">
+          <Plus aria-hidden="true" className="h-4 w-4" /> Add institution
+        </button>}
         badge={
           <StatusBadge tone={mode === "supabase" ? "success" : "warning"}>
             {mode === "supabase" ? "SUPABASE DATABASE" : "PERSISTENT DEMO DATA"}
@@ -189,15 +196,16 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
       />
 
       {message && <AlertBanner tone="success">{message}</AlertBanner>}
-      {errorMsg && (
+      {errorMsg && !editorOpen && (
         <AlertBanner tone="error" role="alert">
           {errorMsg}
         </AlertBanner>
       )}
 
-      <div className={readOnly ? "" : "grid gap-5 xl:grid-cols-[360px_1fr]"}>
-        {!readOnly && <Card className="p-5 h-fit">
-          <SectionHeader icon={<Plus className="h-4 w-4" />} title={editing ? "Edit institution" : "Add institution"} />
+      <div>
+        {!readOnly && <Dialog open={editorOpen} title={editing ? "Edit institution" : "Add institution"}
+          onClose={() => { if (!busy) setEditorOpen(false); }}>
+          {errorMsg && <AlertBanner tone="error" role="alert">{errorMsg}</AlertBanner>}
           <form onSubmit={(event) => void save(event)} className="mt-4 space-y-3.5">
             <label className="acc-form-field">
               Organization name
@@ -253,9 +261,9 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
             >
               {busy ? "Saving…" : editing ? "Save changes" : "Create organization"}
             </button>
-            {editing && <button type="button" disabled={busy} onClick={() => edit(null)} className="text-xs font-semibold">Cancel edit</button>}
+            <button type="button" disabled={busy} onClick={() => setEditorOpen(false)} className="text-xs font-semibold">Cancel</button>
           </form>
-        </Card>}
+        </Dialog>}
 
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-4 sm:p-5">
@@ -266,7 +274,7 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
               <h2 className="text-sm font-bold text-[var(--text-primary)]">
                 Institutions{" "}
                 <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-                  ({organizations.length})
+                  {loading ? "Loading…" : errorMsg ? "" : `(${organizations.length})`}
                 </span>
               </h2>
             </div>
@@ -335,7 +343,7 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
                       {!readOnly && (
                         <div className="flex justify-end gap-3 font-semibold text-[var(--primary-accessible)]">
                           {organization.status !== "ARCHIVED" &&
-                            <button type="button" disabled={busy || loading} onClick={() => edit(organization)}>Edit</button>}
+                            <button type="button" disabled={busy || loading} onClick={() => { edit(organization); setErrorMsg(""); setEditorOpen(true); }}>Edit</button>}
                           {organization.status === "ACTIVE" &&
                             <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "SUSPENDED")}>Suspend</button>}
                           {organization.status === "SUSPENDED" &&

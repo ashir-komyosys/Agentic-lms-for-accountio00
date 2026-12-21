@@ -119,6 +119,7 @@ async function main() {
       await fixture(role, role === "ADMIN" ? null : org.id);
       await signIn(browser,role);
     }
+    if (env.ACCOUNTIO_CHECK_V3 === "1") await verifyV3(browser);
     if (env.ACCOUNTIO_CHECK_STABILIZATION === "1") {
       await organizationAndTheme(browser);
       await accountRecovery(browser);
@@ -133,6 +134,68 @@ main().catch(err => {
     err.stack?.split("\n").find(line => line.includes("rehearse-local.cjs:"))?.match(/:\d+:\d+/)?.[0]);
   process.exitCode=1;
 });
+async function verifyV3(browser) {
+  for (const [role, account] of Object.entries(accounts)) {
+    stage = "independent shell " + role;
+    const page = account.page;
+    await page.setViewportSize({ width: 1280, height: 540 });
+    const nav = page.getByRole("navigation", { name: "Primary Workspace Navigation" });
+    const main = page.getByRole("main", { name: "Workspace content" });
+    await nav.getByRole("link", { name: "Munshi Tutor", exact: true }).waitFor();
+    await main.evaluate(node => {
+      const spacer = document.createElement("div");
+      spacer.style.height = "120vh";
+      node.appendChild(spacer);
+    });
+    const logo = page.locator("aside").getByRole("link").first();
+    const logoBefore = await logo.boundingBox();
+    const headerBefore = await page.locator("header").first().boundingBox();
+    await main.evaluate(node => { node.scrollTop = 160; });
+    assert.equal(await nav.evaluate(node => node.scrollTop), 0);
+    assert.equal(await main.evaluate(node => node.scrollTop), 160);
+    await nav.evaluate(node => { node.scrollTop = 120; });
+    assert.ok(await nav.evaluate(node => node.scrollTop > 0));
+    assert.equal(await main.evaluate(node => node.scrollTop), 160);
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    assert.deepEqual(await logo.boundingBox(), logoBefore);
+    assert.deepEqual(await page.locator("header").first().boundingBox(), headerBefore);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const toggle = page.getByRole("button", { name: "Open navigation menu" });
+    await toggle.click();
+    const drawer = page.getByRole("dialog", { name: "Workspace navigation" });
+    await drawer.waitFor();
+    for (let press = 0; press < 8; press++) await page.keyboard.press("Tab");
+    assert.ok(await drawer.evaluate(node => node.contains(document.activeElement) || document.activeElement === document.body));
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.ok(await toggle.evaluate(node => document.activeElement === node));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    console.log("PASS independent shell, fixed logo/header and mobile keyboard drawer", role);
+  }
+  const owner = accounts.SUPER_ADMIN.page;
+  stage = "shared owner navigation and policy identity";
+  await owner.goto("/dashboard/admin");
+  await owner.getByRole("link", { name: "Users & Access" }).first().waitFor();
+  assert.ok(await owner.getByRole("link", { name: "Users & Access" }).first().getAttribute("href") === "/dashboard/super-admin/users");
+  await owner.goto("/dashboard/super-admin/policies");
+  const profile = await api("SUPER_ADMIN", "auth/session");
+  await owner.locator("aside").getByText(profile.user.fullName, { exact: true }).waitFor();
+  stage = "user directory and Tutor";
+  const admin = accounts.ADMIN.page;
+  await admin.goto("/dashboard/admin/users");
+  await admin.getByRole("heading", { name: "Users & Access" }).waitFor();
+  await admin.getByLabel("Search by name or email").fill(accounts.TEACHER.email);
+  await admin.getByRole("button", { name: "Apply filters" }).click();
+  await admin.getByRole("cell", { name: accounts.TEACHER.email, exact: true }).waitFor();
+  const student = accounts.STUDENT.page;
+  await student.getByRole("link", { name: "Ask Munshi Tutor", exact: true }).click();
+  await student.getByRole("heading", { name: "Munshi Tutor" }).waitFor();
+  await student.getByText(/Chat is unavailable/).waitFor();
+  assert.equal(await student.getByRole("link", { name: "Ask Munshi Tutor", exact: true }).count(), 0);
+  console.log("PASS owner navigation and identity, searchable accounts and dedicated Tutor entry");
+}
+
 async function organizationAndTheme(browser) {
   const owner = accounts.SUPER_ADMIN.page;
   const admin = accounts.ADMIN.page;
@@ -140,6 +203,8 @@ async function organizationAndTheme(browser) {
   const code = "DIR" + randomBytes(3).toString("hex").toUpperCase();
   stage = "owner organization browser creation";
   await owner.goto("/dashboard/super-admin/organizations");
+  const add = owner.getByRole("button", { name: "Add institution", exact: true });
+  if (await add.count()) await add.click();
   await owner.getByLabel("Organization name").fill(label);
   await owner.getByLabel("Short code").fill(code);
   await owner.getByLabel("City").fill("Local");
