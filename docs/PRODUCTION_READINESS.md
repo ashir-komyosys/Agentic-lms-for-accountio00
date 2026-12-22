@@ -1,6 +1,6 @@
-# V4 stabilization gate · 2026-12-22
+# V4 & Student V2 Final Stabilization Gate · 2026-12-23
 
-Local V4 stabilization is verified (`pnpm typecheck`, `pnpm lint`, `pnpm test` 170/170 across 31 files, `pnpm build` 147 routes, `node scripts/check-postgres.cjs` 001–025 in PostgreSQL 17, and `pnpm test:e2e` 12/12 Chrome journeys in development demo mode). See `docs/PERMISSION_TRACEABILITY_MATRIX.md` for the 58-permission audit.
+Local stabilization is verified (`pnpm typecheck`, `pnpm lint`, `pnpm test` 172/172 across 32 files, `node scripts/check-postgres.cjs` 001–025 in isolated PostgreSQL 17, `pnpm build` 150 routes, and 13/13 Chrome Playwright journeys across the main run + 3-spec cold-start rerun in development demo mode). See `docs/PERMISSION_TRACEABILITY_MATRIX.md` for the 58-permission audit.
 
 **Hosted rollout remains approval-gated** on:
 1. Reviewing and applying migration `20261222000025_super_admin_v4_governance.sql` to `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`) — rollback plan: drop added functions `super_admin_manage_account`, `super_admin_permissions`, `super_admin_permission_templates`, drop `account_deletion_jobs` / `permission_templates` / `permission_template_changes` (if no live template data needs retention, or export first), and restore `staff_invitation` from `017`.

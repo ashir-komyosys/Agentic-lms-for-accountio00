@@ -1,3 +1,20 @@
+# Final Production Stabilization & QA · 2026-12-23
+
+- **Baseline & Performance Fixes (on top of `dd6a722`)**:
+  - `src/app/dashboard/student/learning-path/LearningPathWorkspace.tsx`: Initialized `selectedLectureId` from `?lectureId=` query parameter so `Resume learning` deep-links preselect the target unlocked lecture.
+  - `src/components/dashboard/student/StudentAssessmentsHub.tsx`: Removed `activeAttempt` from `loadAll` dependencies via `activeAttemptRef` to eliminate duplicate `GET /api/v1/assignments` and `GET /api/v1/quizzes` roundtrips on quiz start/submit.
+  - `src/components/dashboard/student/StudentProgressHub.tsx`: Lazy-loaded `loadOverview()` only when the `Overview` tab is active, avoiding 4 unnecessary API calls when deep-linking directly to `Academic Results`, `Certificates`, or `Portfolio`.
+- **Verified Checks (after final edits)**:
+  - `pnpm typecheck`: PASS (`0` errors).
+  - `pnpm lint`: PASS (`No ESLint warnings or errors`).
+  - `pnpm test`: PASS (**32 files / 172 tests**).
+  - `node scripts/check-postgres.cjs`: PASS (all **25** migrations `001`–`025`, populated `017` upgrade, 14 protected academic functions, isolated PostgreSQL 17 restart persistence).
+  - `pnpm build`: PASS (**150/150 routes** compiled cleanly).
+  - `ACCOUNTIO_PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e`: **13 / 13 Chrome Playwright specs PASS** across the main run (`10/13`, 3 `next dev` cold-start timeouts) and targeted rerun (`3/3` PASS), in development demo mode.
+- **Hosted Status (Read-Only Check)**:
+  - `https://agentic-lms-for-accountio00.vercel.app/api/v1/health` reports `backendMode: "supabase"`, `mockDataEnabled: false`, `demoAccountsEnabled: false`, `supabaseConfigured: true`, `supabaseAdminConfigured: true`, `emailConfigured: false`, `aiConfigured: false`, `qrSigningConfigured: false`, `missingRequired: ["QR_SIGNING_SECRET"]`.
+  - Hosted migration `025`, Vercel env vars (`QR_SIGNING_SECRET`, `NEXT_PUBLIC_APP_URL`), Supabase Auth redirect URLs, Vercel deployment, and live 5-role hosted acceptance remain **approval-gated**.
+
 # Student Workspace V2 Consolidation & UI/UX Modernization · 2026-12-23
 
 - **5-Item Student Navigation (`src/components/layout/RoleNav.tsx` + `AppShell.tsx`)**: Consolidated the 18-item student sidebar into 5 primary workspaces (`Dashboard`, `My Learning`, `Assessments`, `Schedule & Attendance`, `My Progress`) with matching 5-tab mobile bottom navigation, `STUDENT_ROUTE_GROUPS` active-parent highlighting for legacy deep links, and `Notification preferences` + `Help & support` inside the profile menu.
