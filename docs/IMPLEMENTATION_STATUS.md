@@ -11,6 +11,22 @@ The approved replacement preview reached READY in Vercel with no hosted Supabase
 
 Next unfinished task is signed-in visual review in the protected preview. The five-role rehearsal used isolated Supabase. Hosted role acceptance and production rollout remain separate.
 
+### Sign-in on the protected preview
+
+The protected V3 preview has no Accountio database connection. Once Vercel grants access to the preview, its pages can be reviewed. Real sign-in and password reset use the [public LMS](https://accountio-lms-presentation.vercel.app/auth/signin), which returned HTTP 200 and reported Supabase configured.
+
+The next V3 build includes a notice in place of the email, password and recovery controls when a hosted deployment lacks the public Supabase configuration. TypeScript and ESLint passed. Edge verified the notice and absence of those controls in an isolated unconfigured copy. The existing hosted preview still runs its approved snapshot.
+
+
+### Real Supabase preview
+
+The approved [V3 preview](https://accountio-lms-presentation-bzlq46bs0-ashir-rehmans-projects.vercel.app/auth/signin) reached READY as `dpl_BpqonTVX1qEtEMHH7azm86D65yF2`. The allowlisted source manifest is `D6349C9C0AC5E4B2B339746165D3FDB2D856E0772AC118AA65BD842410D441C3`. It differs from the previous preview only in the missing-configuration notice on the sign-in page.
+
+The deployment uses the existing `accountio-lms-staging` Supabase project and Vercel Preview variables. The server keys use Vercel Secret storage. The health response, reached with an existing Vercel session, reported Supabase and its server key configured, no missing required settings, and demo accounts and mock data disabled. The signed-out LMS dashboard redirected to the real sign-in form. Anonymous requests to sign-in, the owner dashboard and health redirected to Vercel sign-in. The public stabilization release and its health check were verified separately.
+
+Existing users can sign in on this preview. It accesses real LMS records. Owner password entry and authenticated dashboard acceptance are pending. Password recovery should use the [public LMS](https://accountio-lms-presentation.vercel.app/auth/signin) because the Supabase email redirect settings were left as configured.
+
+
 # Stabilization release · 2026-12-21
 
 GitHub main is at `161daa1592d7be01888f56e101ca6e8bea6a7def`. The approved release incorporates a local recovery fix on top of that commit. The 240-file snapshot, manifest and production rollback target are recorded in the [deployment plan](VERCEL_DEPLOYMENT_PLAN.md).

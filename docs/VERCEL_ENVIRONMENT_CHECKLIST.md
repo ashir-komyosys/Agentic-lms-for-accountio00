@@ -1,6 +1,6 @@
 # Presentation environment
 
-The 10 entries below were configured and checked in Vercel Production for accountio-lms-presentation. Preview and Development were left unconfigured. Never share this database with an untrusted branch.
+The 10 entries below were configured and checked in Vercel Production for accountio-lms-presentation. Development remains unconfigured. The approved Preview settings are documented below. Never share this database with an untrusted branch.
 
 | Variable | Value or source |
 | --- | --- |
@@ -16,6 +16,11 @@ The 10 entries below were configured and checked in Vercel Production for accoun
 | ENABLE_EXPERIMENTAL_COREPACK | 1 for the pinned [package manager](https://vercel.com/docs/package-managers) |
 
 Vercel supplies NODE_ENV and VERCEL. Public settings require a rebuild. Do not copy .env.local, local TLS paths, owner setup inputs or database connection strings. The web runtime uses Supabase APIs. AI, separate application email and Redis were unconfigured at verification. Supabase Auth mail has separate provider settings.
+
+## Protected V3 Preview
+
+The real-mode [V3 preview](https://accountio-lms-presentation-bzlq46bs0-ashir-rehmans-projects.vercel.app/auth/signin) uses nine Preview-scoped variables. The backend mode, disabled mock and demo flags, canonical app and company URLs, and Supabase project and publishable key match Production. Vercel stores the server and QR keys as Secrets. Corepack is enabled for the build. Existing recovery and invitation email links use the public LMS. Keep authenticated preview access limited to authorized people because it works with real Accountio data.
+
 
 All seven private buckets were verified by name and visibility. The first three serve this academic flow.
 

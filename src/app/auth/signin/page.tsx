@@ -84,6 +84,27 @@ export default function SignInPage() {
     setPassword(roleAccount.password);
   }, [demoAccounts, demoEnabled, role]);
 
+  if (process.env.NEXT_PUBLIC_ACCOUNTIO_HOSTED === "true" && !isSupabaseBrowserConfigured()) {
+    return (
+      <AuthSplitShell
+        headline="Your next lesson starts here."
+        description="Find your classes, assignments, attendance check-ins, and project feedback in one place."
+      >
+        <div className="space-y-3">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            Sign-in is unavailable on this deployment
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            This deployment has no account connection. Open your institution’s live LMS to sign in or reset your password.
+          </p>
+          <Link href="/" className="text-sm font-semibold text-[var(--primary-accessible)] hover:underline">
+            Back to home
+          </Link>
+        </div>
+      </AuthSplitShell>
+    );
+  }
+
   const handleSignIn = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
