@@ -17,11 +17,14 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
 });
 
 import { GET as searchGet } from "@/app/api/v1/search/route";
-import { GET as accountsGet, PATCH as accountsPatch, POST as accountsPost } from "@/app/api/v1/accounts/route";
+import { GET as accountsGet, PATCH as accountsPatch, POST as accountsPost, DELETE as accountsDelete } from "@/app/api/v1/accounts/route";
+import { POST as overridesPost } from "@/app/api/v1/permissions/overrides/route";
+import { evaluatePermission } from "@/lib/rbac/engine";
 
-function useDemoUser(role: "SUPER_ADMIN" | "ADMIN" | "STUDENT") {
+function useDemoUser(role: "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "STUDENT", orgIndex = 0) {
   const store = getDemoStore();
-  const user = store.users.find((u) => u.primaryRole === role && u.accountStatus === "ACTIVE")!;
+  const candidates = store.users.filter((u) => u.primaryRole === role && u.accountStatus === "ACTIVE");
+  const user = candidates[orgIndex] ?? candidates[0]!;
   activeContext = {
     mode: "demo_mock",
     userId: user.id,
@@ -147,5 +150,80 @@ describe("Super Admin consolidation & API contracts", () => {
     }));
     expect(archiveRes.status).toBe(200);
     expect(getDemoStore().users.find((u) => u.id === userId)?.accountStatus).toBe("ARCHIVED");
+
+    // Restore archived account works
+    const restoreRes = await accountsPatch(new Request("http://localhost/api/v1/accounts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "restore_archived", target: userId, reason: "Re-hired for Spring term" }),
+    }));
+    expect(restoreRes.status).toBe(200);
+    expect(getDemoStore().users.find((u) => u.id === userId)?.accountStatus).toBe("ACTIVE");
+
+    // Permanent deletion preview + mismatch rejection + clean deletion
+    const previewRes = await accountsGet(new Request(`http://localhost/api/v1/accounts?deletePreview=${userId}`));
+    expect(previewRes.status).toBe(200);
+    const previewJson = await previewRes.json();
+    expect(previewJson.hasRetainedAcademicHistory).toBe(false);
+
+    const badDelete = await accountsDelete(new Request("http://localhost/api/v1/accounts", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: userId, confirmEmail: "wrong@accountio.ai", reason: "Clean up test" }),
+    }));
+    expect(badDelete.status).toBe(422);
+
+    const okDelete = await accountsDelete(new Request("http://localhost/api/v1/accounts", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: userId, confirmEmail: "faculty.test@accountio.ai", reason: "Clean up test account" }),
+    }));
+    expect(okDelete.status).toBe(200);
+    expect(getDemoStore().users.some((u) => u.id === userId)).toBe(false);
+  });
+
+  it("enforces cross-organization isolation in search and batch permission overrides with explicit DENY precedence", async () => {
+    const store = getDemoStore();
+    const coordUaf = useDemoUser("ORGANIZATION_COORDINATOR", 0);
+    const gcufStudent = store.users.find((u) => u.primaryRole === "STUDENT" && u.organizationId !== coordUaf.organizationId)!;
+
+    // Coordinator search must never return students from another organization
+    const coordSearch = await searchGet(new Request(`http://localhost/api/v1/search?q=${encodeURIComponent(gcufStudent.email)}`));
+    expect(coordSearch.status).toBe(200);
+    expect((await coordSearch.json()).results.some((r: { category: string; title: string }) => r.category === "User" && r.title === gcufStudent.fullName)).toBe(false);
+
+    // Super Admin batch authority save protects owner-only keys & enforces explicit DENY
+    useDemoUser("SUPER_ADMIN");
+    const adminUser = store.users.find((u) => u.primaryRole === "ADMIN" && u.accountStatus === "ACTIVE")!;
+
+    const protectedAttempt = await overridesPost(new Request("http://localhost/api/v1/permissions/overrides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_user_batch",
+        userId: adminUser.id,
+        organizationId: null,
+        reason: "Should fail protected permission check",
+        changes: [{ permissionKey: "permissions.manage", effect: "ALLOW" }],
+      }),
+    }));
+    expect(protectedAttempt.status).toBe(403);
+
+    const denyBatch = await overridesPost(new Request("http://localhost/api/v1/permissions/overrides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_user_batch",
+        userId: adminUser.id,
+        organizationId: null,
+        reason: "Restrict course publishing for audit review",
+        changes: [{ permissionKey: "courses.publish", effect: "DENY" }],
+      }),
+    }));
+    expect(denyBatch.status).toBe(200);
+
+    const subject = buildDemoAuthorizationSubject(store, adminUser);
+    expect(evaluatePermission(subject, "courses.publish").allowed).toBe(false);
+    expect(evaluatePermission(subject, "courses.publish").matchedRule).toBe("USER_EXPLICIT_DENY");
   });
 });

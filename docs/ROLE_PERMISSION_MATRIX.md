@@ -1,3 +1,10 @@
+# V4 Super Admin Dynamic Authorities · 2026-12-22
+
+- **Central Permission Catalog**: `src/lib/rbac/permissions.ts` registers 58 granular permissions organized across 20 expandable categories (`User management` through `Policies and system governance`).
+- **Protected Owner Invariants**: `permissions.manage`, `policies.manage`, `settings.manage`, and `system.settings.manage` remain owner-only and cannot be delegated via user/role batch overrides or templates.
+- **Global Search Authorization**: `/api/v1/search` now enforces role, permission, active organization membership, course enrollment, and batch teaching scope across both `demo_mock` and `supabase` modes.
+- **Supabase Persistence**: Migration `025` (`20261222000025_super_admin_v4_governance.sql`) provides transactional `super_admin_permissions` and `super_admin_permission_templates` RPCs; it awaits approval before hosted deployment.
+
 # V3 navigation and access
 
 The shared academic overview displays the signed-in role. Policy Engine requires the owner role and policies.manage. Tutor requires agents.execute at the server. Its page and floating link use the authenticated workspace. The Users directory accepts owner and global system Admin access according to existing manageable roles. The Admin listing batches membership reads and applies target organization denials before returning account rows. Direct APIs continue to enforce access independently.

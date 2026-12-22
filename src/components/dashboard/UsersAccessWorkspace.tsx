@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Search,
   Shield,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -168,6 +169,8 @@ export function UsersAccessWorkspace({
     | { kind: "recovery"; user: ManagedUserSummary; reason: string }
     | { kind: "suspend"; user: ManagedUserSummary; suspend: boolean; reason: string }
     | { kind: "archive"; user: ManagedUserSummary; reason: string }
+    | { kind: "restore_archived"; user: ManagedUserSummary; reason: string }
+    | { kind: "delete_account"; user: ManagedUserSummary; confirmEmail: string; reason: string; previewLoading: boolean; dependencies: Record<string, number> | null; hasHistory: boolean }
     | null
   >(null);
 
@@ -427,6 +430,36 @@ export function UsersAccessWorkspace({
         const data = await res.json();
         if (!res.ok) throw new Error(data.message ?? data.error ?? "Archive failed.");
         setNoticeMsg(`Archived ${actionModal.user.full_name} while preserving historical records.`);
+      } else if (actionModal.kind === "restore_archived") {
+        const res = await fetch("/api/v1/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "restore_archived",
+            target: actionModal.user.id,
+            reason: actionModal.reason,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message ?? data.error ?? "Restore failed.");
+        setNoticeMsg(`Restored archived account for ${actionModal.user.full_name}.`);
+      } else if (actionModal.kind === "delete_account") {
+        const res = await fetch("/api/v1/accounts", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            target: actionModal.user.id,
+            confirmEmail: actionModal.confirmEmail.trim(),
+            reason: actionModal.reason,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message ?? data.error ?? "Account deletion failed.");
+        setNoticeMsg(
+          data.anonymizedHistory
+            ? `Permanently removed personal access for ${actionModal.user.full_name} while anonymizing retained academic records.`
+            : `Permanently deleted ${actionModal.user.full_name} and revoked all sessions.`
+        );
       }
 
       setActionModal(null);
@@ -814,6 +847,56 @@ export function UsersAccessWorkspace({
                                       </button>
                                     </>
                                   )}
+                                  {!isOwner && u.account_status === "ARCHIVED" && (
+                                    <>
+                                      <div className="my-1 border-t border-[var(--border)]" />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenMenuUserId(null);
+                                          setModalError(null);
+                                          setActionModal({ kind: "restore_archived", user: u, reason: "" });
+                                        }}
+                                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-[var(--success-bg)]"
+                                      >
+                                        <RotateCcw className="h-3.5 w-3.5 text-[var(--success)]" /> Restore archived
+                                      </button>
+                                    </>
+                                  )}
+                                  {!isOwner && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        setOpenMenuUserId(null);
+                                        setModalError(null);
+                                        setActionModal({
+                                          kind: "delete_account",
+                                          user: u,
+                                          confirmEmail: "",
+                                          reason: "",
+                                          previewLoading: true,
+                                          dependencies: null,
+                                          hasHistory: false,
+                                        });
+                                        try {
+                                          const r = await fetch(`/api/v1/accounts?deletePreview=${encodeURIComponent(u.id)}`, { cache: "no-store" });
+                                          const d = await r.json();
+                                          if (!r.ok) throw new Error(d.message ?? "Could not inspect dependencies.");
+                                          setActionModal((curr) =>
+                                            curr?.kind === "delete_account"
+                                              ? { ...curr, previewLoading: false, dependencies: d.dependencies, hasHistory: Boolean(d.hasRetainedAcademicHistory) }
+                                              : curr
+                                          );
+                                        } catch (err) {
+                                          setModalError(err instanceof Error ? err.message : "Could not inspect dependencies.");
+                                          setActionModal((curr) => (curr?.kind === "delete_account" ? { ...curr, previewLoading: false } : curr));
+                                        }
+                                      }}
+                                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" /> Permanently delete
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1157,6 +1240,10 @@ export function UsersAccessWorkspace({
             ? `${actionModal.suspend ? "Suspend" : "Restore"} ${actionModal.user.full_name}`
             : actionModal?.kind === "archive"
             ? `Archive ${actionModal.user.full_name}`
+            : actionModal?.kind === "restore_archived"
+            ? `Restore archived account: ${actionModal.user.full_name}`
+            : actionModal?.kind === "delete_account"
+            ? `Permanently delete ${actionModal.user.full_name}`
             : "Account action"
         }
       >
@@ -1231,6 +1318,39 @@ export function UsersAccessWorkspace({
               </AlertBanner>
             )}
 
+            {actionModal.kind === "delete_account" && (
+              <div className="space-y-3">
+                <AlertBanner tone="error">
+                  Permanent deletion revokes Auth identity, sessions, and permission overrides.
+                  {actionModal.hasHistory
+                    ? " Retained academic records (enrollments, grades, submissions, attendance, research, certificates) will be anonymized to preserve academic audit history."
+                    : " No dependent academic history was found; the profile will be permanently removed."}
+                </AlertBanner>
+                {actionModal.previewLoading ? (
+                  <p className="text-[var(--text-muted)]">Calculating dependent records…</p>
+                ) : actionModal.dependencies ? (
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
+                    {Object.entries(actionModal.dependencies).map(([k, v]) => (
+                      <div key={k} className="flex justify-between">
+                        <span className="capitalize text-[var(--text-secondary)]">{k.replace(/([A-Z])/g, " $1")}</span>
+                        <b className="tabular-nums">{v}</b>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <label className="acc-form-field">
+                  Type {actionModal.user.email} to confirm permanent deletion
+                  <input
+                    required
+                    type="email"
+                    value={actionModal.confirmEmail}
+                    onChange={(e) => setActionModal({ ...actionModal, confirmEmail: e.target.value })}
+                    placeholder={actionModal.user.email}
+                  />
+                </label>
+              </div>
+            )}
+
             <label className="acc-form-field">
               Audit reason (minimum 5 characters)
               <textarea
@@ -1253,12 +1373,18 @@ export function UsersAccessWorkspace({
                 disabled={modalBusy}
                 className={cn(
                   "rounded-xl px-4 py-2 font-semibold text-white disabled:opacity-50",
-                  actionModal.kind === "archive" || (actionModal.kind === "suspend" && actionModal.suspend)
+                  actionModal.kind === "archive" ||
+                    actionModal.kind === "delete_account" ||
+                    (actionModal.kind === "suspend" && actionModal.suspend)
                     ? "bg-[var(--danger)] hover:opacity-90"
                     : "bg-[var(--primary)] hover:bg-[var(--primary-hover)]"
                 )}
               >
-                {modalBusy ? "Applying…" : "Confirm change"}
+                {modalBusy
+                  ? "Applying…"
+                  : actionModal.kind === "delete_account"
+                  ? "Permanently delete"
+                  : "Confirm change"}
               </button>
             </div>
           </form>

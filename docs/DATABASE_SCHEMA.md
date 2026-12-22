@@ -1,3 +1,13 @@
+## Schema delta, local only, 2026-12-22 (V4)
+
+Migration `20261222000025_super_admin_v4_governance.sql` is authored locally and verified against isolated PostgreSQL 17 (`node scripts/check-postgres.cjs` passed). It has **not** been applied to the hosted Supabase project (`accountio-lms-staging`).
+
+- Seeds the remaining registered permission keys (`curriculum.manage`, `resources.manage`, `assignments.submit`, `quizzes.grade`, `research.*`, `portfolios.review`, `group_projects.*`, `discussions.*`, `announcements.manage`, `support.manage`) non-destructively via `ON CONFLICT (key) DO NOTHING`.
+- Extends `staff_invitations` and `public.staff_invitation(...)` so Super Admin can securely invite `TEACHER` and `STUDENT` accounts via Supabase Auth without plaintext passwords.
+- Adds `public.permission_templates` and `public.permission_template_changes` tables with owner-only RLS and `service_role` execution grants.
+- Adds `public.super_admin_manage_account(actor, payload)` (`edit_profile`, `change_role`, `change_organization`, `add_membership`, `remove_membership`, `archive`, `restore_archived`, `delete_preview`, `delete_account` preserving academic history by anonymizing PII or deleting clean profiles while protecting `SUPER_ADMIN`).
+- Adds `public.super_admin_permissions(actor, payload)` (`list_user`, `save_user_batch` with optimistic concurrency, `list_role`, `save_role_batch`) and `public.super_admin_permission_templates(actor, payload)` (`list`, `create`, `update`, `archive`, `apply`, `rollback`).
+
 ## Schema delta, local only, 2026-12-20
 
 Latest confirmed hosted history ends at 017. The six new migrations and per-file recovery notes are listed in [the approval packet](BACKEND_COMPLETION_PLAN.md). [Course ownership](COURSE_OWNERSHIP.md) defines platform masters, institutional copies and mixed deliveries.

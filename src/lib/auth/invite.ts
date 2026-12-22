@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 type StaffInvite = {
   actor: string | null;
   organization: string | null;
-  role: "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR";
+  role: "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "TEACHER" | "STUDENT";
   name: string;
   email: string;
   phone?: string;

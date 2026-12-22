@@ -49,6 +49,57 @@ export async function GET(request: Request) {
   if (!manager) return forbidden();
   const params = new URL(request.url).searchParams;
 
+  // Permanent deletion dependency preview (Super Admin only)
+  const deletePreviewId = params.get("deletePreview");
+  if (deletePreviewId) {
+    if (manager.context.primaryRole !== "SUPER_ADMIN") return forbidden();
+    if (!z.string().uuid().safeParse(deletePreviewId).success) {
+      return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
+    }
+    if (manager.context.mode === "demo_mock") {
+      const store = getDemoStore();
+      const target = store.users.find((u) => u.id === deletePreviewId);
+      if (!target) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      if (target.primaryRole === "SUPER_ADMIN") return forbidden();
+      const enrollments = store.enrollments.filter((e) => e.studentId === target.id).length;
+      const submissions = store.submissions.filter((s) => s.studentId === target.id).length;
+      const gradesIssued = store.submissions.filter((s) => s.gradedBy === target.id).length;
+      const attendanceRecords = store.attendanceRecords.filter((a) => a.studentId === target.id).length;
+      const researchContributions = store.researchContributions.filter((r) => r.contributorId === target.id).length;
+      const certificates = store.certificates.filter((c) => c.studentId === target.id).length;
+      const organizationMemberships = target.organizationId ? 1 : 0;
+      return NextResponse.json({
+        userId: target.id,
+        email: target.email,
+        fullName: target.fullName,
+        role: target.primaryRole,
+        dependencies: {
+          enrollments,
+          submissions,
+          gradesIssued,
+          attendanceRecords,
+          researchContributions,
+          certificates,
+          organizationMemberships,
+        },
+        hasRetainedAcademicHistory:
+          enrollments + submissions + gradesIssued + attendanceRecords + researchContributions + certificates > 0,
+      }, { headers: noStore });
+    }
+
+    const { data, error } = await manager.db!.rpc("super_admin_manage_account", {
+      actor: manager.actor,
+      payload: { action: "delete_preview", target: deletePreviewId },
+    });
+    if (error) {
+      return NextResponse.json(
+        { error: "PREVIEW_FAILED", message: "Could not inspect account dependencies." },
+        { status: error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 503 }
+      );
+    }
+    return NextResponse.json(data, { headers: noStore });
+  }
+
   // User profile, activity & academic progress detail view
   const detailId = params.get("detail");
   if (detailId) {
@@ -105,11 +156,11 @@ export async function GET(request: Request) {
     }
 
     const [{ data: memberships }, { data: audits }, { data: enrollments }] = await Promise.all([
-      db.from("organization_memberships").select("organization_id, organizations(name)").eq("user_id", detailId).eq("status", "ACTIVE").limit(5),
+      db.from("organization_memberships").select("organization_id, membership_role, is_primary, organizations(name)").eq("user_id", detailId).eq("status", "ACTIVE").limit(10),
       db.from("audit_logs").select("id, action, resource_type, outcome, created_at").or(`actor_user_id.eq.${detailId},resource_id.eq.${detailId}`).order("created_at", { ascending: false }).limit(15),
       db.from("enrollments").select("id, status, enrolled_at, courses(title), batches(name)").eq("student_id", detailId).limit(20),
     ]);
-    const primaryMem = memberships?.[0] as { organization_id?: string; organizations?: { name?: string } | Array<{ name?: string }> } | undefined;
+    const primaryMem = (memberships ?? []).find((m) => m.is_primary) ?? memberships?.[0] as { organization_id?: string; organizations?: { name?: string } | Array<{ name?: string }> } | undefined;
     const orgRel = primaryMem?.organizations;
     const orgName = Array.isArray(orgRel) ? orgRel[0]?.name : orgRel?.name;
 
@@ -119,6 +170,15 @@ export async function GET(request: Request) {
         organization_id: primaryMem?.organization_id ?? null,
         organization_name: orgName ?? "Accountio (Platform)",
       },
+      memberships: (memberships ?? []).map((m: Record<string, unknown>) => {
+        const rel = Array.isArray(m.organizations) ? m.organizations[0] : m.organizations;
+        return {
+          organizationId: String(m.organization_id),
+          organizationName: String((rel as { name?: string } | null)?.name ?? "Institution"),
+          membershipRole: String(m.membership_role ?? ""),
+          isPrimary: Boolean(m.is_primary),
+        };
+      }),
       activity: (audits ?? []).map((a) => ({
         id: a.id,
         action: a.action,
@@ -308,7 +368,6 @@ export async function POST(request: Request) {
   if (!manager) return forbidden();
   const body = await request.json().catch(() => null);
 
-  // Create/invite user action
   if (body && typeof body === "object" && body.action === "create_user") {
     if (manager.context.primaryRole !== "SUPER_ADMIN") return forbidden();
     const createUserSchema = z.object({
@@ -357,31 +416,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: `${input.fullName} added to the workspace.`, userId }, { status: 201 });
     }
 
-    // Live Supabase: staff_invitation handles ADMIN & ORGANIZATION_COORDINATOR securely without plaintext passwords
-    if (input.role === "ADMIN" || input.role === "ORGANIZATION_COORDINATOR") {
-      if (input.role === "ORGANIZATION_COORDINATOR" && !input.organizationId) {
-        return NextResponse.json({ error: "ORGANIZATION_REQUIRED", message: "Select an active organization for Organization Coordinator invites." }, { status: 400 });
-      }
-      const result = await inviteStaff(manager.db!, getServerEnv().NEXT_PUBLIC_APP_URL, {
-        actor: manager.actor,
-        organization: input.role === "ADMIN" ? null : (input.organizationId ?? null),
-        role: input.role,
-        email: input.email,
-        name: input.fullName,
-        phone: input.phone || undefined,
-      });
-      if (result === "sent") return NextResponse.json({ message: `Invitation sent to ${input.email}.` }, { status: 201 });
-      if (result === "existing") return NextResponse.json({ message: "This account is already provisioned." }, { status: 200 });
-      return NextResponse.json({ error: "INVITE_FAILED", message: `Staff invitation ${result}. Check the details before retrying.` }, { status: result === "conflict" ? 409 : 503 });
+    if (input.role === "ORGANIZATION_COORDINATOR" && !input.organizationId) {
+      return NextResponse.json({ error: "ORGANIZATION_REQUIRED", message: "Select an active organization for Organization Coordinator invites." }, { status: 400 });
     }
-
-    return NextResponse.json({
-      error: "REGISTRATION_FLOW_REQUIRED",
-      message: "Teachers and students register via /auth/register with email verification and approval in Approvals, keeping Supabase Auth and RLS consistent.",
-    }, { status: 501 });
+    const result = await inviteStaff(manager.db!, getServerEnv().NEXT_PUBLIC_APP_URL, {
+      actor: manager.actor,
+      organization: input.role === "ADMIN" ? null : (input.organizationId ?? null),
+      role: input.role,
+      email: input.email,
+      name: input.fullName,
+      phone: input.phone || undefined,
+    });
+    if (result === "sent") return NextResponse.json({ message: `Secure invitation email sent to ${input.email}.` }, { status: 201 });
+    if (result === "existing") return NextResponse.json({ message: "This account is already provisioned." }, { status: 200 });
+    return NextResponse.json(
+      { error: "INVITE_FAILED", message: `Account invitation ${result}. Check the details or email configuration before retrying.` },
+      { status: result === "conflict" ? 409 : 503 }
+    );
   }
 
-  // Password recovery action (existing contract)
+  // Password recovery action
   const input = z.object({
     target: z.string().uuid(),
     reason: z.string().trim().min(5).max(500),
@@ -444,13 +498,15 @@ export async function PATCH(request: Request) {
   if (!manager) return forbidden();
   const raw = await request.json().catch(() => null);
 
-  // Extended account management actions (edit profile, change role/org in demo, archive)
   if (raw && typeof raw === "object" && "action" in raw) {
     const extSchema = z.discriminatedUnion("action", [
       z.object({ action: z.literal("edit_profile"), target: z.string().uuid(), fullName: z.string().trim().min(2).max(255), phone: z.string().trim().max(40).default(""), reason: z.string().trim().min(5).max(500) }),
-      z.object({ action: z.literal("change_role"), target: z.string().uuid(), role: z.enum(["ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT"]), reason: z.string().trim().min(5).max(500) }),
+      z.object({ action: z.literal("change_role"), target: z.string().uuid(), role: z.enum(["ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT"]), organizationId: z.string().uuid().nullable().optional(), reason: z.string().trim().min(5).max(500) }),
       z.object({ action: z.literal("change_organization"), target: z.string().uuid(), organizationId: z.string().uuid().nullable(), reason: z.string().trim().min(5).max(500) }),
+      z.object({ action: z.literal("add_membership"), target: z.string().uuid(), organizationId: z.string().uuid(), reason: z.string().trim().min(5).max(500) }),
+      z.object({ action: z.literal("remove_membership"), target: z.string().uuid(), organizationId: z.string().uuid(), reason: z.string().trim().min(5).max(500) }),
       z.object({ action: z.literal("archive"), target: z.string().uuid(), reason: z.string().trim().min(5).max(500) }),
+      z.object({ action: z.literal("restore_archived"), target: z.string().uuid(), reason: z.string().trim().min(5).max(500) }),
     ]);
     const parsed = extSchema.safeParse(raw);
     if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
@@ -468,14 +524,22 @@ export async function PATCH(request: Request) {
         user.fullName = data.fullName;
         user.phone = data.phone;
       } else if (data.action === "change_role") {
+        if (data.role === "ORGANIZATION_COORDINATOR" && !user.organizationId && !data.organizationId) {
+          return NextResponse.json({ error: "ORGANIZATION_REQUIRED", message: "Select an organization for Organization Coordinator." }, { status: 400 });
+        }
         user.primaryRole = data.role as AppRoleCode;
-      } else if (data.action === "change_organization") {
+        if (data.organizationId) user.organizationId = data.organizationId;
+      } else if (data.action === "change_organization" || data.action === "add_membership") {
         if (data.organizationId && !store.organizations.some((o) => o.id === data.organizationId)) {
           return NextResponse.json({ error: "ORGANIZATION_NOT_FOUND" }, { status: 404 });
         }
         user.organizationId = data.organizationId;
+      } else if (data.action === "remove_membership") {
+        if (user.organizationId === data.organizationId) user.organizationId = null;
       } else if (data.action === "archive") {
         user.accountStatus = "ARCHIVED";
+      } else if (data.action === "restore_archived") {
+        user.accountStatus = "ACTIVE";
       }
       appendDemoAuditLog(store, {
         actorUserId: manager.actor,
@@ -489,43 +553,20 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ updated: true });
     }
 
-    const db = manager.db!;
-    const { data: targetProf } = await db.from("user_profiles").select("primary_role_code").eq("id", data.target).maybeSingle();
-    if (!targetProf || targetProf.primary_role_code === "SUPER_ADMIN") return forbidden();
-
-    if (data.action === "edit_profile") {
-      const { error: updErr } = await db.from("user_profiles")
-        .update({ full_name: data.fullName, display_name: data.fullName, phone: data.phone || null })
-        .eq("id", data.target)
-        .neq("primary_role_code", "SUPER_ADMIN");
-      if (updErr) return NextResponse.json({ error: "UPDATE_FAILED" }, { status: 503 });
-      await recordAuditEvent({
-        actorUserId: manager.actor, actorRole: manager.context.primaryRole, action: "ACCOUNT_PROFILE_UPDATED",
-        resourceType: "user_profiles", resourceId: data.target, details: { reason: data.reason },
-      });
-      return NextResponse.json({ updated: true });
+    const { data: rpcData, error: rpcErr } = await manager.db!.rpc("super_admin_manage_account", {
+      actor: manager.actor,
+      payload: data,
+    });
+    if (rpcErr) {
+      return NextResponse.json(
+        { error: "ACCOUNT_MUTATION_FAILED", message: rpcErr.message || "Could not update account." },
+        { status: rpcErr.code === "42501" ? 403 : rpcErr.code === "P0002" ? 404 : 422 }
+      );
     }
-
-    if (data.action === "archive") {
-      const { error: archErr } = await db.from("user_profiles")
-        .update({ account_status: "ARCHIVED", archived_at: new Date().toISOString(), suspended_reason: data.reason })
-        .eq("id", data.target)
-        .neq("primary_role_code", "SUPER_ADMIN");
-      if (archErr) return NextResponse.json({ error: "ARCHIVE_FAILED" }, { status: 503 });
-      await recordAuditEvent({
-        actorUserId: manager.actor, actorRole: manager.context.primaryRole, action: "ACCOUNT_ARCHIVED",
-        resourceType: "user_profiles", resourceId: data.target, details: { reason: data.reason },
-      });
-      return NextResponse.json({ updated: true });
-    }
-
-    return NextResponse.json({
-      error: "RPC_NOT_PROVISIONED",
-      message: "Live Supabase role and primary-organization reassignments require dedicated SQL migration support.",
-    }, { status: 501 });
+    return NextResponse.json(rpcData ?? { updated: true });
   }
 
-  // Existing suspend / restore action
+  // Suspend / restore active/suspended accounts
   const input = z.object({ target: z.string().uuid(), suspend: z.boolean(), reason: z.string().trim().min(5).max(500) })
     .strict().safeParse(raw);
   if (!input.success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
@@ -556,4 +597,87 @@ export async function PATCH(request: Request) {
   if (result.error) return NextResponse.json({ error: "CHANGE_FAILED" },
     { status: result.error.code === "42501" ? 403 : result.error.code === "P0002" ? 409 : 503 });
   return NextResponse.json({ updated: true });
+}
+
+export async function DELETE(request: Request) {
+  const manager = await management();
+  if (!manager || manager.context.primaryRole !== "SUPER_ADMIN") return forbidden();
+
+  const parsed = z.object({
+    target: z.string().uuid(),
+    confirmEmail: z.string().trim().email(),
+    reason: z.string().trim().min(5).max(500),
+  }).strict().safeParse(await request.json().catch(() => null));
+
+  if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
+  const { target, confirmEmail, reason } = parsed.data;
+  if (target === manager.actor) return forbidden();
+
+  if (manager.context.mode === "demo_mock") {
+    const store = getDemoStore();
+    const idx = store.users.findIndex((u) => u.id === target);
+    if (idx === -1) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    const user = store.users[idx];
+    if (user.primaryRole === "SUPER_ADMIN") {
+      return NextResponse.json({ error: "PROTECTED_OWNER", message: "The Super Admin owner account cannot be deleted." }, { status: 403 });
+    }
+    if (user.email.toLowerCase() !== confirmEmail.toLowerCase()) {
+      return NextResponse.json({ error: "CONFIRMATION_MISMATCH", message: "Confirmation email does not match target account." }, { status: 422 });
+    }
+    const hasHistory =
+      store.enrollments.some((e) => e.studentId === target) ||
+      store.submissions.some((s) => s.studentId === target || s.gradedBy === target) ||
+      store.attendanceRecords.some((a) => a.studentId === target) ||
+      store.researchContributions.some((r) => r.contributorId === target) ||
+      store.certificates.some((c) => c.studentId === target);
+
+    appendDemoAuditLog(store, {
+      actorUserId: manager.actor,
+      actorRole: manager.context.primaryRole,
+      organizationId: user.organizationId,
+      action: "ACCOUNT_PERMANENTLY_DELETED",
+      resourceType: "user_profiles",
+      resourceId: target,
+      details: { retainedAcademicHistory: hasHistory, reason, simulated: true },
+    });
+
+    store.userPermissionOverrides = store.userPermissionOverrides.filter((o) => o.userId !== target);
+    if (hasHistory) {
+      user.fullName = "Deleted Account";
+      user.email = `deleted-${target.slice(0, 8)}@deleted.invalid`;
+      user.phone = "";
+      user.accountStatus = "ARCHIVED";
+      user.emailVerified = false;
+    } else {
+      store.users.splice(idx, 1);
+    }
+    return NextResponse.json({ deleted: true, anonymizedHistory: hasHistory });
+  }
+
+  const { data: rpcData, error: rpcErr } = await manager.db!.rpc("super_admin_manage_account", {
+    actor: manager.actor,
+    payload: { action: "delete_account", target, confirmEmail, reason },
+  });
+  if (rpcErr) {
+    return NextResponse.json(
+      { error: "DELETE_FAILED", message: rpcErr.message || "Could not delete account." },
+      { status: rpcErr.code === "42501" ? 403 : rpcErr.code === "P0002" ? 404 : 422 }
+    );
+  }
+
+  // Remove Supabase Auth identity so sessions & credentials are permanently revoked
+  const { error: authDelErr } = await manager.db!.auth.admin.deleteUser(target);
+  if (authDelErr) {
+    await recordAuditEvent({
+      actorUserId: manager.actor,
+      actorRole: manager.context.primaryRole,
+      action: "AUTH_DELETE_CLEANUP_PENDING",
+      resourceType: "auth.users",
+      resourceId: target,
+      outcome: "ERROR",
+      details: { message: authDelErr.message },
+    });
+  }
+
+  return NextResponse.json(rpcData ?? { deleted: true });
 }

@@ -1,3 +1,13 @@
+# V4 stabilization gate · 2026-12-22
+
+Local V4 stabilization is verified (`pnpm typecheck`, `pnpm lint`, `pnpm test` 169/169, `pnpm build` 147 routes, `node scripts/check-postgres.cjs` 001–025 in PostgreSQL 17, and `pnpm test:e2e` 12/12 Chrome journeys).
+
+**Hosted rollout remains approval-gated** on:
+1. Reviewing and applying migration `20261222000025_super_admin_v4_governance.sql` to `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`) — rollback plan: drop added functions `super_admin_manage_account`, `super_admin_permissions`, `super_admin_permission_templates` and restore `staff_invitation` from `017`.
+2. Setting `QR_SIGNING_SECRET` (64-char random hex) and confirming `NEXT_PUBLIC_APP_URL=https://agentic-lms-for-accountio00.vercel.app` in Vercel Environment Variables (currently `/api/v1/health` reports `missingRequired: ["QR_SIGNING_SECRET"]`).
+3. Confirming Supabase Auth Site URL & Redirect URLs (`https://agentic-lms-for-accountio00.vercel.app/auth/callback`, `https://agentic-lms-for-accountio00.vercel.app/auth/set-password`) and SMTP (`emailConfigured: false`).
+4. Executing live 5-role hosted acceptance after deployment.
+
 # V3 release gate
 
 The verified hosted deployment is still the stabilization release `dpl_FXux5u4a6wBaoittbdZebN5VLB4q`. All 24 applied migrations and existing live grants passed a read-only check. V3 is being verified locally. It uses the same schema and needs a preview and publishing approval. Hosted role acceptance, a real Tutor provider and institutional readiness remain open. [V3 release notes](V3_RELEASE_NOTES.md).

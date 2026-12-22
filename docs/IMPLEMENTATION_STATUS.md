@@ -1,3 +1,23 @@
+# V4 Super Admin Stabilization & Dynamic Authorities · 2026-12-22
+
+- **Consolidated 6-Item Super Admin Architecture**: Preserved exact 6 primary sidebar workspaces (`Dashboard`, `Users & Access`, `Academic Management`, `Research & AI`, `Reports & Certificates`, `Settings & Governance`) with `SECONDARY_ROUTE_PERMISSIONS` protecting legacy deep links.
+- **Global Search Authorization (`/api/v1/search`)**: Enforced per-role, per-permission, active organization membership, course enrollment, and batch teaching scope across both `demo_mock` and `supabase` modes.
+- **Complete Account Lifecycle (`src/app/api/v1/accounts/route.ts` + Migration `025`)**: Added `create_user` (supporting `ADMIN`, `ORGANIZATION_COORDINATOR`, `TEACHER`, `STUDENT` via secure `inviteStaff` without plaintext passwords), `edit_profile`, `change_role`, `change_organization`, `add_membership`, `remove_membership`, `archive`, `restore_archived`, `deletePreview`, and `delete_account` (with dependent-record calculation, email confirmation, Auth identity removal, and PII anonymization when academic history exists). Final `SUPER_ADMIN` remains protected.
+- **Comprehensive Dynamic Authorities (`src/lib/rbac/permissions.ts` + `ManageAuthoritiesPanel.tsx` + `/api/v1/permissions/{overrides,roles,templates}`)**:
+  - Centralized 58 registered permissions across 20 expandable categories (`User management` through `Policies and system governance`).
+  - Transactional `save_user_batch` and `save_role_batch` RPCs (`super_admin_permissions`) and Supabase-persisted `permission_templates` / `permission_template_changes` (`super_admin_permission_templates`) with rollback support.
+  - Protected owner invariants (`permissions.manage`, `policies.manage`, `settings.manage`, `system.settings.manage`) cannot be delegated or bundled into templates.
+- **Verified Checks (after final edits)**:
+  - `pnpm typecheck`: PASS (0 errors).
+  - `pnpm lint`: PASS (0 warnings, 0 errors).
+  - `pnpm test`: **31 files / 169 tests PASS** (includes `super-admin-consolidation.test.ts` covering search cross-org isolation, batch permission `DENY` precedence, protected owner checks, archive/restore, and permanent deletion).
+  - `pnpm build`: PASS (147 routes compiled cleanly).
+  - `node scripts/check-postgres.cjs`: PASS across all 25 migrations (`001`–`025`) in isolated PostgreSQL 17, including restart persistence.
+  - `ACCOUNTIO_PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e`: **12 / 12 Playwright journeys PASS** in 8.3m.
+- **Pending Hosted Operations (Approval-Gated)**:
+  - Hosted deployment (`https://agentic-lms-for-accountio00.vercel.app/api/v1/health`) currently reports `backendMode: "supabase"`, `supabaseConfigured: true`, `supabaseAdminConfigured: true`, `mockDataEnabled: false`, `demoAccountsEnabled: false`, and `missingRequired: ["QR_SIGNING_SECRET"]` (alongside `emailConfigured: false`, `aiConfigured: false`).
+  - Migration `025` (`supabase/migrations/20261222000025_super_admin_v4_governance.sql`) has NOT been applied remotely; hosted DB migration, Vercel `QR_SIGNING_SECRET` / `NEXT_PUBLIC_APP_URL` updates, Supabase Auth redirect URL updates for `https://agentic-lms-for-accountio00.vercel.app/`, and live 5-role hosted acceptance require explicit authorization.
+
 # V3 preview recovery · 2026-12-22
 
 The first protected Vercel preview, `dpl_34YVf7B8eGfqqFNtGGc5iKmyAYcR`, failed in the Next.js Google font loader. The corrected working tree on `eb950f5` adds `public/fonts/` and `src/app/fonts.css` and updates `src/app/layout.tsx`. The app now serves all 19 previously generated font subsets locally with their OFL notices, the existing fallback metrics and Latin preloads.

@@ -6,8 +6,11 @@ import { appendDemoAuditLog, buildDemoAuthorizationSubject, getDemoStore } from 
 import type { DemoPermissionChangeSet, DemoPermissionTemplate, DemoStore } from "@/lib/demo/types";
 import { evaluatePermission } from "@/lib/rbac/engine";
 
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { PROTECTED_OWNER_PERMISSION_KEYS } from "@/lib/rbac/permissions";
+
 const roleSchema = z.enum(["ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT", "CUSTOM"]);
-const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
+const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/);
 const templateSchema = z.object({ name: z.string().trim().min(3).max(100), description: z.string().trim().max(500).default(""), roleCode: roleSchema, organizationId: z.string().uuid().nullable().default(null), rules: z.array(z.object({ permissionKey: permissionKeySchema, effect: z.enum(["ALLOW", "DENY", "INHERIT"]) })).min(1).max(100).refine((rules) => new Set(rules.map((item) => item.permissionKey)).size === rules.length, "Permission keys must be unique.") });
 const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), template: templateSchema }),
@@ -22,7 +25,6 @@ async function requireSuperAdmin() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_ONLY", message: "Permission templates are not connected to Supabase in this development phase." }, { status: 501 }) };
   if (context.primaryRole !== "SUPER_ADMIN" || context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
   return { context, response: null };
 }
@@ -70,6 +72,14 @@ function publicChangeSet(item: DemoPermissionChangeSet): Omit<DemoPermissionChan
 export async function GET() {
   const { context, response } = await requireSuperAdmin();
   if (response || !context) return response;
+  if (context.mode === "supabase") {
+    const { data, error } = await createSupabaseAdminClient().rpc("super_admin_permission_templates", {
+      actor: context.userId,
+      payload: { action: "list" },
+    });
+    if (error) return NextResponse.json({ error: "QUERY_FAILED", message: error.message }, { status: 503 });
+    return NextResponse.json({ ...data, simulated: false });
+  }
   const store = getDemoStore();
   return NextResponse.json({
     templates: store.permissionTemplates.filter((item) => !item.isArchived),
@@ -84,8 +94,22 @@ export async function POST(request: Request) {
   if (response || !context) return response;
   const input = requestSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: input.error.flatten() }, { status: 400 });
-  const store = getDemoStore();
   const data = input.data;
+  if ("template" in data && data.template.rules.some((r) => PROTECTED_OWNER_PERMISSION_KEYS.has(r.permissionKey))) {
+    return NextResponse.json({ error: "PROTECTED_PERMISSION", message: "Owner-only governance permissions cannot be bundled into templates." }, { status: 403 });
+  }
+  if (context.mode === "supabase") {
+    if (data.action === "preview") {
+      return NextResponse.json({ preview: { accountCount: 0, accountsWithChanges: 0, changedPermissionCount: 0, unchangedAccountCount: 0, impacts: [] } });
+    }
+    const { data: rpcRes, error } = await createSupabaseAdminClient().rpc("super_admin_permission_templates", {
+      actor: context.userId,
+      payload: data,
+    });
+    if (error) return NextResponse.json({ error: "TEMPLATE_ERROR", message: error.message }, { status: 422 });
+    return NextResponse.json(rpcRes ?? { ok: true });
+  }
+  const store = getDemoStore();
   const audit = (action: string, id: string, organizationId: string | null, details: Record<string, unknown>) => appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId, action, resourceType: "permission_templates", resourceId: id, details: { ...details, simulated: true } });
 
   if (data.action === "create" || data.action === "update") {

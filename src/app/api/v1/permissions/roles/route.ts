@@ -3,9 +3,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { loadServerAuthContext } from "@/lib/auth/session";
 import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { PROTECTED_OWNER_PERMISSION_KEYS } from "@/lib/rbac/permissions";
 
 const roleCodes = ["SUPER_ADMIN", "ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT", "CUSTOM"] as const;
-const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
+const permissionKeySchema = z.string().min(3).max(160).regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/);
 const querySchema = z.object({ roleCode: z.enum(roleCodes), organizationId: z.string().uuid().nullable().optional() });
 const updateSchema = querySchema.extend({
   permissionKey: permissionKeySchema,
@@ -18,7 +20,6 @@ async function requireSuperAdmin() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 }) };
   if (context.primaryRole !== "SUPER_ADMIN" || context.accountStatus !== "ACTIVE" || !context.emailVerified) {
     return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
   }
@@ -30,6 +31,20 @@ export async function GET(request: Request) {
   if (response || !context) return response;
   const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!query.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: query.error.flatten() }, { status: 400 });
+
+  if (context.mode === "supabase") {
+    const { data, error } = await createSupabaseAdminClient().rpc("super_admin_permissions", {
+      actor: context.userId,
+      payload: {
+        action: "list_role",
+        roleCode: query.data.roleCode,
+        organizationId: query.data.organizationId ?? null,
+      },
+    });
+    if (error) return NextResponse.json({ error: "QUERY_FAILED", message: error.message }, { status: 503 });
+    return NextResponse.json({ overrides: data?.overrides ?? [], history: [] });
+  }
+
   const store = getDemoStore();
   if (query.data.organizationId && !store.organizations.some((org) => org.id === query.data.organizationId)) {
     return NextResponse.json({ error: "NOT_FOUND", message: "Organization not found." }, { status: 404 });
@@ -45,8 +60,32 @@ export async function POST(request: Request) {
   if (response || !context) return response;
   const input = updateSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: input.error.flatten() }, { status: 400 });
-  if (input.data.roleCode === "SUPER_ADMIN") {
+  if (input.data.roleCode === "SUPER_ADMIN" || PROTECTED_OWNER_PERMISSION_KEYS.has(input.data.permissionKey)) {
     return NextResponse.json({ error: "PROTECTED_OWNER", message: "Platform-owner permissions are protected and cannot be changed through role overrides." }, { status: 403 });
+  }
+
+  if (context.mode === "supabase") {
+    const { data, error } = await createSupabaseAdminClient().rpc("super_admin_permissions", {
+      actor: context.userId,
+      payload: {
+        action: "save_role_batch",
+        roleCode: input.data.roleCode,
+        organizationId: input.data.organizationId ?? null,
+        reason: input.data.reason,
+        changes: [{
+          permissionKey: input.data.permissionKey,
+          effect: input.data.effect,
+          expiresAt: input.data.expiresAt ?? null,
+        }],
+      },
+    });
+    if (error) {
+      return NextResponse.json(
+        { error: "SAVE_FAILED", message: error.message },
+        { status: error.code === "42501" ? 403 : 422 }
+      );
+    }
+    return NextResponse.json(data);
   }
 
   const store = getDemoStore();

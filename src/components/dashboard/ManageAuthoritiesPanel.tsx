@@ -7,12 +7,18 @@ import {
   ChevronDown,
   ChevronRight,
   Eye,
+  RotateCcw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { AlertBanner, StatusBadge } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/dialog";
+import {
+  PERMISSION_CATEGORIES,
+  REGISTERED_PERMISSIONS,
+} from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
 
 export type ManagedUserSummary = {
@@ -27,72 +33,6 @@ export type ManagedUserSummary = {
 
 type OrgOption = { id: string; name: string; shortCode?: string };
 type Effect = "ALLOW" | "DENY" | "INHERIT";
-
-type CategoryDef = {
-  id: string;
-  title: string;
-  subtitle: string;
-  keys: string[];
-};
-
-const CATEGORIES: CategoryDef[] = [
-  {
-    id: "users",
-    title: "User management",
-    subtitle: "Create, approve, edit, and oversee accounts.",
-    keys: ["users.manage", "users.approve", "students.approve", "students.manage", "teachers.approve", "teachers.manage", "support.manage", "announcements.manage"],
-  },
-  {
-    id: "academics",
-    title: "Academic management",
-    subtitle: "Courses, curriculum, batches, enrollments, schedules & resources.",
-    keys: ["courses.read", "courses.create", "courses.publish", "curriculum.manage", "batches.manage", "enrollments.manage", "schedules.manage", "resources.manage"],
-  },
-  {
-    id: "assessments",
-    title: "Assessments & attendance",
-    subtitle: "Assignments, grading, quizzes, reset approvals & attendance.",
-    keys: ["assignments.create", "assignments.grade", "assignments.submit", "submissions.download", "quizzes.create", "quizzes.grade", "quizzes.reset.approve", "attendance.start", "attendance.correct", "discussions.view", "discussions.moderate", "group_projects.view", "group_projects.manage", "group_projects.grade", "portfolios.review"],
-  },
-  {
-    id: "research",
-    title: "Research & AI",
-    subtitle: "Manage AI Munshi, OfficeSight research & Munshi Tutor.",
-    keys: ["research.manage", "research.recommend", "research.review", "research.usage.authorize", "agents.execute"],
-  },
-  {
-    id: "reports",
-    title: "Reports & certificates",
-    subtitle: "View, export reports, and manage certificates.",
-    keys: ["reports.export", "certificates.recommend", "certificates.prepare", "certificates.distribute"],
-  },
-  {
-    id: "orgs",
-    title: "Organization management",
-    subtitle: "Manage universities, partner institutes & coordinators.",
-    keys: ["organizations.manage", "organizations.approve"],
-  },
-  {
-    id: "governance",
-    title: "Settings & governance",
-    subtitle: "Platform policies, permissions & protected settings.",
-    keys: ["permissions.manage", "policies.manage", "system.settings.manage"],
-  },
-];
-
-const SUPABASE_ACADEMIC_KEYS = new Set([
-  "courses.read", "courses.create", "courses.publish", "curriculum.manage", "batches.manage",
-  "enrollments.manage", "schedules.manage", "resources.manage", "assignments.create",
-  "assignments.grade", "assignments.submit", "submissions.download", "quizzes.create",
-  "attendance.start", "attendance.correct", "reports.export",
-]);
-
-function formatPermissionName(key: string) {
-  return key
-    .replaceAll(".", " · ")
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 export function ManageAuthoritiesPanel({
   user,
@@ -110,16 +50,18 @@ export function ManageAuthoritiesPanel({
   onSaved?: () => void;
 }) {
   const [scopeOrgId, setScopeOrgId] = useState<string>(user.organization_id ?? "");
+  const [permSearch, setPermSearch] = useState("");
   const [expandedCat, setExpandedCat] = useState<Record<string, boolean>>({
     users: true,
-    academics: true,
+    courses: true,
     research: true,
     reports: true,
   });
   const [loadedEffects, setLoadedEffects] = useState<Record<string, Effect>>({});
   const [draftEffects, setDraftEffects] = useState<Record<string, Effect>>({});
-  const [previousVersions, setPreviousVersions] = useState<Record<string, string | null>>({});
+  const [previousVersion, setPreviousVersion] = useState<string | null>(null);
   const [effectiveAllowed, setEffectiveAllowed] = useState<Record<string, boolean>>({});
+  const [effectiveSources, setEffectiveSources] = useState<Record<string, string>>({});
   const [expiresAt, setExpiresAt] = useState("");
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(true);
@@ -131,17 +73,24 @@ export function ManageAuthoritiesPanel({
 
   const isProtectedOwner = user.primary_role_code === "SUPER_ADMIN";
 
-  const visibleCategories = useMemo(() => {
-    if (mode === "supabase") {
-      return CATEGORIES.map((cat) => ({
-        ...cat,
-        keys: cat.keys.filter((k) => SUPABASE_ACADEMIC_KEYS.has(k)),
-      })).filter((cat) => cat.keys.length > 0);
-    }
-    return CATEGORIES;
-  }, [mode]);
+  const editablePermissions = useMemo(
+    () => REGISTERED_PERMISSIONS.filter((p) => !p.protectedOwnerOnly),
+    []
+  );
 
-  const allKeys = useMemo(() => visibleCategories.flatMap((c) => c.keys), [visibleCategories]);
+  const allKeys = useMemo(() => editablePermissions.map((p) => p.key), [editablePermissions]);
+
+  const groupedCategories = useMemo(() => {
+    const q = permSearch.trim().toLowerCase();
+    return PERMISSION_CATEGORIES.map((cat) => ({
+      ...cat,
+      items: editablePermissions.filter(
+        (p) =>
+          p.categoryId === cat.id &&
+          (!q || `${p.key} ${p.label} ${p.description}`.toLowerCase().includes(q))
+      ),
+    })).filter((cat) => cat.items.length > 0);
+  }, [editablePermissions, permSearch]);
 
   const loadAuthorities = useCallback(async () => {
     if (isProtectedOwner) {
@@ -153,74 +102,45 @@ export function ManageAuthoritiesPanel({
     setNotice(null);
 
     try {
-      if (mode === "demo_mock") {
-        const [ovRes, simRes] = await Promise.all([
-          fetch(`/api/v1/permissions/overrides?userId=${encodeURIComponent(user.id)}`, { cache: "no-store" }),
-          fetch("/api/v1/permissions/simulate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ userId: user.id, organizationId: scopeOrgId || null }),
-          }),
-        ]);
-        const ovData = await ovRes.json();
-        const simData = simRes.ok ? await simRes.json() : null;
-        if (!ovRes.ok) throw new Error(ovData.message ?? "Could not load permission overrides.");
+      const ovUrl =
+        mode === "supabase"
+          ? `/api/v1/permissions/overrides?mode=all&userId=${encodeURIComponent(user.id)}${scopeOrgId ? `&organizationId=${encodeURIComponent(scopeOrgId)}` : ""}`
+          : `/api/v1/permissions/overrides?userId=${encodeURIComponent(user.id)}`;
 
-        const effMap: Record<string, Effect> = {};
-        const allowMap: Record<string, boolean> = {};
-        for (const k of allKeys) effMap[k] = "INHERIT";
+      const [ovRes, simRes] = await Promise.all([
+        fetch(ovUrl, { cache: "no-store" }),
+        fetch("/api/v1/permissions/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.id, organizationId: scopeOrgId || null }),
+        }),
+      ]);
 
-        for (const ov of ovData.overrides ?? []) {
-          if ((ov.organizationId ?? "") === scopeOrgId) {
-            effMap[ov.permissionKey] = ov.effect;
-          }
-        }
-        for (const eff of simData?.simulation?.effectivePermissions ?? []) {
-          allowMap[eff.key] = Boolean(eff.allowed);
-        }
-        setLoadedEffects(effMap);
-        setDraftEffects(effMap);
-        setEffectiveAllowed(allowMap);
-        setPreviewPages(simData?.simulation?.accessiblePages ?? []);
-      } else {
-        // Supabase mode: inspect scoped academic permissions via academic_permissions RPC
-        const effMap: Record<string, Effect> = {};
-        const prevMap: Record<string, string | null> = {};
-        const allowMap: Record<string, boolean> = {};
+      const ovData = await ovRes.json();
+      const simData = simRes.ok ? await simRes.json() : null;
+      if (!ovRes.ok) throw new Error(ovData.message ?? "Could not load permission overrides.");
 
-        const results = await Promise.all(
-          allKeys.map(async (key) => {
-            const q = new URLSearchParams({ userId: user.id, permissionKey: key });
-            if (scopeOrgId) q.set("organizationId", scopeOrgId);
-            const res = await fetch(`/api/v1/permissions/overrides?${q}`, { cache: "no-store" });
-            if (!res.ok) return null;
-            return (await res.json()) as {
-              permissionKey: string;
-              effect: Effect;
-              allowed: boolean;
-              previousVersion: string | null;
-            };
-          })
-        );
+      const effMap: Record<string, Effect> = {};
+      const allowMap: Record<string, boolean> = {};
+      const sourceMap: Record<string, string> = {};
+      for (const k of allKeys) effMap[k] = "INHERIT";
 
-        let anySuccess = false;
-        for (const r of results) {
-          if (!r) continue;
-          anySuccess = true;
-          effMap[r.permissionKey] = r.effect ?? "INHERIT";
-          prevMap[r.permissionKey] = r.previousVersion ?? null;
-          allowMap[r.permissionKey] = Boolean(r.allowed);
+      for (const ov of ovData.overrides ?? []) {
+        if ((ov.organizationId ?? "") === scopeOrgId) {
+          effMap[ov.permissionKey] = ov.effect;
         }
-        if (!anySuccess) {
-          throw new Error(
-            "This user scope does not have active organization membership or editable academic overrides in Supabase."
-          );
-        }
-        setLoadedEffects(effMap);
-        setDraftEffects(effMap);
-        setPreviousVersions(prevMap);
-        setEffectiveAllowed(allowMap);
       }
+      for (const eff of simData?.simulation?.effectivePermissions ?? []) {
+        allowMap[eff.key] = Boolean(eff.allowed);
+        sourceMap[eff.key] = String(eff.matchedRule ?? "").replaceAll("_", " ");
+      }
+
+      setLoadedEffects(effMap);
+      setDraftEffects(effMap);
+      setPreviousVersion(ovData.previousVersion ?? null);
+      setEffectiveAllowed(allowMap);
+      setEffectiveSources(sourceMap);
+      setPreviewPages(simData?.simulation?.accessiblePages ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load authorities.");
     } finally {
@@ -259,32 +179,32 @@ export function ManageAuthoritiesPanel({
     const expiryIso = expiresAt ? new Date(`${expiresAt}T23:59:59`).toISOString() : null;
 
     try {
-      for (const permissionKey of changedKeys) {
-        const effect = draftEffects[permissionKey] ?? "INHERIT";
-        const body: Record<string, unknown> = {
+      const res = await fetch("/api/v1/permissions/overrides", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_user_batch",
           userId: user.id,
           organizationId: scopeOrgId || null,
-          permissionKey,
-          effect,
+          previousVersion,
           reason: reason.trim(),
-          expiresAt: effect === "INHERIT" ? null : expiryIso,
-        };
-        if (mode === "supabase") {
-          body.previousVersion = previousVersions[permissionKey] ?? null;
-        }
-        const res = await fetch("/api/v1/permissions/overrides", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.message ?? data.error ?? `Failed updating ${permissionKey}.`);
-        }
+          changes: changedKeys.map((permissionKey) => {
+            const effect = draftEffects[permissionKey] ?? "INHERIT";
+            return {
+              permissionKey,
+              effect,
+              expiresAt: effect === "INHERIT" ? null : expiryIso,
+            };
+          }),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message ?? data.error ?? "Failed to save authority changes.");
       }
 
       setNotice(
-        `Saved ${changedKeys.length} authority override${changedKeys.length === 1 ? "" : "s"} with immutable audit log.`
+        `Saved ${changedKeys.length} authority override${changedKeys.length === 1 ? "" : "s"} transactionally with audit logging.`
       );
       setReason("");
       await loadAuthorities();
@@ -322,7 +242,7 @@ export function ManageAuthoritiesPanel({
       </div>
 
       {/* Scrollable Body */}
-      <div className="acc-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4">
+      <div className="acc-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {/* Selected User Summary */}
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -364,22 +284,41 @@ export function ManageAuthoritiesPanel({
                   ))}
                 </select>
               </div>
-              {mode === "supabase" && (
-                <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-                  Live Supabase mode manages the 16 database-verified academic permissions (`academic_permissions`).
-                </p>
-              )}
             </div>
 
             {error && <AlertBanner tone="error" role="alert">{error}</AlertBanner>}
             {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
 
+            {/* Search Permissions */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                type="search"
+                value={permSearch}
+                onChange={(e) => setPermSearch(e.target.value)}
+                placeholder="Search 20 permission categories..."
+                aria-label="Search permissions"
+                className="h-9 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] pl-8 pr-3 text-xs focus:border-[var(--primary)] focus:outline-none"
+              />
+            </div>
+
             {/* Expandable Permissions */}
             <div>
               <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-[var(--text-primary)]">Permissions</p>
+                <p className="text-xs font-bold text-[var(--text-primary)]">
+                  Permissions ({allKeys.length} registered)
+                </p>
                 {changedKeys.length > 0 && (
-                  <StatusBadge tone="brand">{changedKeys.length} pending change(s)</StatusBadge>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge tone="brand">{changedKeys.length} pending</StatusBadge>
+                    <button
+                      type="button"
+                      onClick={() => setDraftEffects(loadedEffects)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Reset
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -389,10 +328,10 @@ export function ManageAuthoritiesPanel({
                 </div>
               ) : (
                 <div className="mt-2.5 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-                  {visibleCategories.map((cat) => {
-                    const isOpen = Boolean(expandedCat[cat.id]);
-                    const catChangedCount = cat.keys.filter(
-                      (k) => (draftEffects[k] ?? "INHERIT") !== (loadedEffects[k] ?? "INHERIT")
+                  {groupedCategories.map((cat) => {
+                    const isOpen = Boolean(permSearch.trim()) || Boolean(expandedCat[cat.id]);
+                    const catChangedCount = cat.items.filter(
+                      (p) => (draftEffects[p.key] ?? "INHERIT") !== (loadedEffects[p.key] ?? "INHERIT")
                     ).length;
 
                     return (
@@ -425,17 +364,19 @@ export function ManageAuthoritiesPanel({
 
                         {isOpen && (
                           <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-2.5">
-                            {cat.keys.map((key) => {
-                              const current = draftEffects[key] ?? "INHERIT";
-                              const effective = effectiveAllowed[key];
+                            {cat.items.map((perm) => {
+                              const current = draftEffects[perm.key] ?? "INHERIT";
+                              const effective = effectiveAllowed[perm.key];
+                              const source = effectiveSources[perm.key];
                               return (
-                                <div key={key} className="flex items-center justify-between gap-2 py-1">
+                                <div key={perm.key} className="flex items-center justify-between gap-2 py-1">
                                   <div className="min-w-0">
                                     <p className="truncate text-xs font-medium text-[var(--text-primary)]">
-                                      {formatPermissionName(key)}
+                                      {perm.label}
                                     </p>
-                                    <p className="font-mono text-[10px] text-[var(--text-muted)]">
-                                      {key} · {effective === undefined ? "Inherited" : effective ? "Currently allowed" : "Currently denied"}
+                                    <p className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                                      {perm.key} · {effective ? "Allowed" : "Denied"}
+                                      {source ? ` (${source})` : ""}
                                     </p>
                                   </div>
                                   <div className="inline-flex shrink-0 rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-[11px] font-semibold">
@@ -446,7 +387,7 @@ export function ManageAuthoritiesPanel({
                                           key={opt}
                                           type="button"
                                           onClick={() =>
-                                            setDraftEffects((prev) => ({ ...prev, [key]: opt }))
+                                            setDraftEffects((prev) => ({ ...prev, [perm.key]: opt }))
                                           }
                                           className={cn(
                                             "rounded-md px-2 py-1 transition",
@@ -511,7 +452,7 @@ export function ManageAuthoritiesPanel({
                 Reason <span className="text-[var(--danger)]">*</span>
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 maxLength={500}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -519,7 +460,7 @@ export function ManageAuthoritiesPanel({
                 className="mt-1.5 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
               />
               <div className="mt-1 flex justify-between text-[11px] text-[var(--text-muted)]">
-                <span>Minimum 5 characters required for immutable audit trail.</span>
+                <span>Min 5 characters for audit trail.</span>
                 <span className="tabular-nums">{reason.length} / 500</span>
               </div>
             </div>
@@ -549,7 +490,7 @@ export function ManageAuthoritiesPanel({
         </div>
       )}
 
-      {/* Preview Impact Dialog (Zero DB write) */}
+      {/* Preview Impact Dialog */}
       <Dialog
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
