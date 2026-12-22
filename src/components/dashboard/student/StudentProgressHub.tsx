@@ -210,8 +210,10 @@ export function StudentProgressHub({
   }, []);
 
   useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
+    if (activeTab === "overview" && !metrics) {
+      void loadOverview();
+    }
+  }, [activeTab, loadOverview, metrics]);
 
   const selectTab = (tab: ProgressTab) => {
     setActiveTab(tab);

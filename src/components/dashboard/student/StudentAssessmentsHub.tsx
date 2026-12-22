@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -174,6 +174,8 @@ export function StudentAssessmentsHub() {
   // Quiz taking state
   const [pendingStartQuiz, setPendingStartQuiz] = useState<Quiz | null>(null);
   const [activeAttempt, setActiveAttempt] = useState<Attempt | null>(null);
+  const activeAttemptRef = useRef<Attempt | null>(null);
+  activeAttemptRef.current = activeAttempt;
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [remaining, setRemaining] = useState(0);
@@ -225,7 +227,7 @@ export function StudentAssessmentsHub() {
       });
 
       const inProgress = nextAttempts.find((item) => item.status === "IN_PROGRESS");
-      if (inProgress && !activeAttempt) {
+      if (inProgress && !activeAttemptRef.current) {
         const resume = await fetch("/api/v1/quizzes", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -244,7 +246,7 @@ export function StudentAssessmentsHub() {
     } finally {
       setLoading(false);
     }
-  }, [activeAttempt]);
+  }, []);
 
   useEffect(() => {
     void loadAll();

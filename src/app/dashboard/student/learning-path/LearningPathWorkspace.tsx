@@ -53,7 +53,11 @@ export function LearningPathWorkspace() {
       ? ""
       : new URLSearchParams(window.location.search).get("courseId") ?? ""
   );
-  const [selectedLectureId, setSelectedLectureId] = useState("");
+  const [selectedLectureId, setSelectedLectureId] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : new URLSearchParams(window.location.search).get("lectureId") ?? ""
+  );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
