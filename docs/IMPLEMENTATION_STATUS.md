@@ -1,3 +1,14 @@
+# V3 preview recovery · 2026-12-22
+
+The first protected Vercel preview, `dpl_34YVf7B8eGfqqFNtGGc5iKmyAYcR`, failed in the Next.js Google font loader. The corrected working tree on `eb950f5` adds `public/fonts/` and `src/app/fonts.css` and updates `src/app/layout.tsx`. The app now serves all 19 previously generated font subsets locally with their OFL notices, the existing fallback metrics and Latin preloads.
+
+- TypeScript, ESLint and 165 Vitest tests across 30 files passed. An isolated production-mode build without hosted credentials generated 145 routes.
+- Edge loaded the local fonts on the landing, sign-in and registration pages at 390 and 1366 px with no page errors or horizontal overflow. The credential-free build showed the configuration guard on the owner dashboard and the account directory stayed inaccessible. The accounts and demo APIs returned 403.
+- The earlier five-role isolated Supabase rehearsal passed. All 12 V3 demo Edge journeys passed across the original run and focused reruns. The announcement-to-support workflow passed on the corrected build's source in 60 seconds after the earlier timeout.
+- The corrected 268-file source snapshot is `346FE59FBF9431EEFBA7BBB38BDE778DEDFA4C8B9C26AD23E07BAAB4432BA96B`. The preview project uses Vercel Authentication and has no hosted database credentials in Preview. The public alias still serves the stabilization deployment. [V3 release notes](V3_RELEASE_NOTES.md).
+
+Next unfinished task: Publish the corrected protected preview after exact-snapshot approval and verify hosted rendering and anonymous access denial. Hosted role acceptance and production rollout require separate verification.
+
 # Stabilization release · 2026-12-21
 
 GitHub main is at `161daa1592d7be01888f56e101ca6e8bea6a7def`. The approved release incorporates a local recovery fix on top of that commit. The 240-file snapshot, manifest and production rollback target are recorded in the [deployment plan](VERCEL_DEPLOYMENT_PLAN.md).

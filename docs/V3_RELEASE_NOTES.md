@@ -9,6 +9,14 @@ This local milestone builds on the stabilization release and preserves the Accou
 - Munshi Tutor has a dedicated route for each role and one floating workspace entry. Supabase-mode chat shows its provider requirement. AI Munshi research branding remains unchanged.
 - The public landing uses native course snapping, a short hero reveal and restrained research hover. The main shell no longer loads a global chat overlay.
 
+## Protected preview recovery · 2026-12-22
+
+The approved 245-file preview failed during the Next.js Google font loader step. V3 now serves the same 19 font files and Unicode ranges from `public/fonts/` with OFL notices, CSS fallback metrics and Latin preloads. The corrected 268-file snapshot is in ignored `.data/release-v3-eb950f5-fonts`. Its manifest SHA-256 is `346FE59FBF9431EEFBA7BBB38BDE778DEDFA4C8B9C26AD23E07BAAB4432BA96B`. The source is byte-for-byte identical to the previous snapshot outside `src/app/layout.tsx`, `src/app/fonts.css` and `public/fonts/`. The four configured private values scanned were absent.
+
+The local preview-equivalent build generated 145 routes without Supabase credentials. TypeScript, ESLint and 165 Vitest tests passed. Edge rendered the three public entry pages at 390 and 1366 px with local fonts, including a Greek subset check. The owner workspace showed the missing-configuration guard. Demo and accounts APIs returned 403. The demo announcement-to-support journey passed on the focused retry.
+
+Vercel returned `ERROR` for `dpl_34YVf7B8eGfqqFNtGGc5iKmyAYcR`. Preview remains protected by Vercel Authentication and the public alias serves `dpl_FXux5u4a6wBaoittbdZebN5VLB4q`. The corrected package awaits approval. Next, verify the exact manifest and Preview environment, publish, and confirm anonymous denial and rendered pages. [Failed build](https://vercel.com/ashir-rehmans-projects/accountio-lms-presentation/34YVf7B8eGfqqFNtGGc5iKmyAYcR).
+
 ## Release boundary
 
 The review snapshot is in ignored `.data/release-v3-68d9127`. It includes 245 application and build files based on `68d9127` plus the local V3 edits. The manifest SHA-256 is `20FF1F4D4CD43442431F85EDF5AECEC42AB596F3DB0FC037A608B3F5245A4ACC`. The source scan found no matches for the four checked private environment values.
