@@ -606,14 +606,28 @@ export async function DELETE(request: Request) {
   const parsed = z.object({
     target: z.string().uuid(),
     confirmEmail: z.string().trim().email(),
+    reauthPassword: z.string().min(8).max(200),
     reason: z.string().trim().min(5).max(500),
   }).strict().safeParse(await request.json().catch(() => null));
 
-  if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
-  const { target, confirmEmail, reason } = parsed.data;
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "INVALID_INPUT", message: "Provide target, matching confirmation email, your current password, and a reason.", issues: parsed.error.flatten() },
+      { status: 400 }
+    );
+  }
+  const { target, confirmEmail, reauthPassword, reason } = parsed.data;
   if (target === manager.actor) return forbidden();
 
   if (manager.context.mode === "demo_mock") {
+    const expectedDemoPassword = process.env.DEV_DEMO_PASSWORD || "AccountioDev#2026!";
+    if (reauthPassword !== expectedDemoPassword) {
+      return NextResponse.json(
+        { error: "REAUTH_REQUIRED", message: "Recent reauthentication failed. Enter your current demo password." },
+        { status: 401 }
+      );
+    }
+
     const store = getDemoStore();
     const idx = store.users.findIndex((u) => u.id === target);
     if (idx === -1) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
@@ -651,7 +665,32 @@ export async function DELETE(request: Request) {
     } else {
       store.users.splice(idx, 1);
     }
-    return NextResponse.json({ deleted: true, anonymizedHistory: hasHistory });
+    return NextResponse.json({ deleted: true, anonymizedHistory: hasHistory, state: "COMPLETED" });
+  }
+
+  // Live Supabase: verify actor's current password via non-persisting Auth client
+  const env = getServerEnv();
+  const reauthClient = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { error: reauthErr } = await reauthClient.auth.signInWithPassword({
+    email: manager.context.email,
+    password: reauthPassword,
+  });
+  if (reauthErr) {
+    await recordAuditEvent({
+      actorUserId: manager.actor,
+      actorRole: manager.context.primaryRole,
+      action: "ACCOUNT_DELETE_REAUTH_FAILED",
+      resourceType: "user_profiles",
+      resourceId: target,
+      outcome: "DENIED",
+      details: { reason: "Invalid reauthentication credential" },
+    });
+    return NextResponse.json(
+      { error: "REAUTH_REQUIRED", message: "Recent reauthentication failed. Verify your Super Admin password and retry." },
+      { status: 401 }
+    );
   }
 
   const { data: rpcData, error: rpcErr } = await manager.db!.rpc("super_admin_manage_account", {
@@ -668,6 +707,10 @@ export async function DELETE(request: Request) {
   // Remove Supabase Auth identity so sessions & credentials are permanently revoked
   const { error: authDelErr } = await manager.db!.auth.admin.deleteUser(target);
   if (authDelErr) {
+    await manager.db!.rpc("super_admin_manage_account", {
+      actor: manager.actor,
+      payload: { action: "delete_mark_state", target, state: "FAILED", lastError: authDelErr.message },
+    });
     await recordAuditEvent({
       actorUserId: manager.actor,
       actorRole: manager.context.primaryRole,
@@ -677,7 +720,16 @@ export async function DELETE(request: Request) {
       outcome: "ERROR",
       details: { message: authDelErr.message },
     });
+    return NextResponse.json(
+      { error: "PARTIAL_DELETE", message: "Database access was revoked, but Auth cleanup failed and was recorded for retry.", state: "FAILED" },
+      { status: 503 }
+    );
   }
 
-  return NextResponse.json(rpcData ?? { deleted: true });
+  await manager.db!.rpc("super_admin_manage_account", {
+    actor: manager.actor,
+    payload: { action: "delete_mark_state", target, state: "COMPLETED", lastError: "" },
+  });
+
+  return NextResponse.json({ ...(rpcData ?? {}), deleted: true, state: "COMPLETED" });
 }

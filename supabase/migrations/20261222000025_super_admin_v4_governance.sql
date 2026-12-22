@@ -186,6 +186,27 @@ CREATE POLICY "permission_template_changes_owner_only" ON public.permission_temp
 REVOKE ALL ON public.permission_templates, public.permission_template_changes FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.permission_templates, public.permission_template_changes TO service_role;
 
+-- 3b. Durable Cross-Service Account Deletion State (idempotent & resumable)
+CREATE TABLE IF NOT EXISTS public.account_deletion_jobs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_user_id uuid NOT NULL UNIQUE,
+  actor_user_id uuid REFERENCES public.user_profiles(id) ON DELETE SET NULL,
+  target_email text NOT NULL,
+  reason text NOT NULL,
+  has_retained_history boolean NOT NULL DEFAULT FALSE,
+  state text NOT NULL DEFAULT 'DB_CLEANED' CHECK (state IN ('DB_CLEANED', 'AUTH_DELETED', 'COMPLETED', 'FAILED')),
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.account_deletion_jobs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "account_deletion_jobs_owner_only" ON public.account_deletion_jobs;
+CREATE POLICY "account_deletion_jobs_owner_only" ON public.account_deletion_jobs
+  FOR ALL TO authenticated USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+REVOKE ALL ON public.account_deletion_jobs FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.account_deletion_jobs TO service_role;
+
 -- 4. Super Admin Complete Account Lifecycle RPC
 CREATE FUNCTION public.super_admin_manage_account(actor uuid, payload jsonb)
 RETURNS jsonb
@@ -367,6 +388,10 @@ BEGIN
     SELECT count(*) INTO dep_certificates FROM public.certificates WHERE student_id = target;
     has_history := (dep_enrollments + dep_submissions + dep_grades + dep_attendance + dep_research + dep_certificates) > 0;
 
+    INSERT INTO public.account_deletion_jobs(target_user_id, actor_user_id, target_email, reason, has_retained_history, state)
+    VALUES (target, actor, prof.email::text, reason_text, has_history, 'DB_CLEANED')
+    ON CONFLICT (target_user_id) DO UPDATE SET state = 'DB_CLEANED', last_error = NULL, updated_at = now();
+
     INSERT INTO public.audit_logs(actor_user_id, actor_role, action, resource_type, resource_id, details)
     VALUES (actor, 'SUPER_ADMIN', 'ACCOUNT_PERMANENTLY_DELETED', 'user_profiles', target,
       jsonb_build_object('retainedAcademicHistory', has_history, 'reason', reason_text));
@@ -395,7 +420,15 @@ BEGIN
       DELETE FROM public.user_profiles WHERE id = target;
     END IF;
 
-    RETURN jsonb_build_object('deleted', true, 'anonymizedHistory', has_history);
+    RETURN jsonb_build_object('deleted', true, 'anonymizedHistory', has_history, 'state', 'DB_CLEANED');
+
+  ELSIF act = 'delete_mark_state' THEN
+    UPDATE public.account_deletion_jobs
+    SET state = coalesce(nullif(payload->>'state', ''), 'COMPLETED'),
+        last_error = nullif(payload->>'lastError', ''),
+        updated_at = now()
+    WHERE target_user_id = target;
+    RETURN jsonb_build_object('updated', true);
   END IF;
 
   RAISE check_violation;

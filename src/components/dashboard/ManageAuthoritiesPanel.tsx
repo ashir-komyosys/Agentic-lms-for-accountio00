@@ -67,6 +67,12 @@ export function ManageAuthoritiesPanel({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [impactSummary, setImpactSummary] = useState<{
+    newlyGranted: string[];
+    newlyRevoked: string[];
+    proposedAccessiblePages: Array<{ route: string; label: string }>;
+  } | null>(null);
   const [previewPages, setPreviewPages] = useState<Array<{ route: string; label: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -165,6 +171,39 @@ export function ManageAuthoritiesPanel({
       .map((s) => s[0])
       .join("")
       .toUpperCase() || "AC";
+
+  async function handlePreviewImpact() {
+    if (!changedKeys.length) return;
+    setPreviewLoading(true);
+    setPreviewOpen(true);
+    setImpactSummary(null);
+    const expiryIso = expiresAt ? new Date(`${expiresAt}T23:59:59`).toISOString() : null;
+    try {
+      const res = await fetch("/api/v1/permissions/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.id,
+          organizationId: scopeOrgId || null,
+          proposedOverrides: changedKeys.map((permissionKey) => {
+            const effect = draftEffects[permissionKey] ?? "INHERIT";
+            return {
+              permissionKey,
+              organizationId: scopeOrgId || null,
+              effect,
+              expiresAt: effect === "INHERIT" ? null : expiryIso,
+            };
+          }),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.impactPreview) setImpactSummary(data.impactPreview);
+      }
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
 
   async function handleSave() {
     if (isProtectedOwner || !changedKeys.length || saving) return;
@@ -474,7 +513,7 @@ export function ManageAuthoritiesPanel({
           <button
             type="button"
             disabled={loading || !changedKeys.length}
-            onClick={() => setPreviewOpen(true)}
+            onClick={() => void handlePreviewImpact()}
             className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] disabled:opacity-50"
           >
             <Eye className="h-3.5 w-3.5" /> Preview impact
@@ -534,11 +573,37 @@ export function ManageAuthoritiesPanel({
             })}
           </div>
 
-          {previewPages.length > 0 && (
+          {previewLoading && (
+            <p className="text-[var(--text-muted)]">Computing effective permission impact…</p>
+          )}
+          {impactSummary && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl border border-[var(--success)]/30 bg-[var(--success-bg)] p-3">
+                <p className="font-bold text-[var(--success)]">
+                  Newly Granted ({impactSummary.newlyGranted.length})
+                </p>
+                <p className="mt-1 font-mono text-[11px]">
+                  {impactSummary.newlyGranted.length ? impactSummary.newlyGranted.join(", ") : "None"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-bg)] p-3">
+                <p className="font-bold text-[var(--danger)]">
+                  Newly Revoked ({impactSummary.newlyRevoked.length})
+                </p>
+                <p className="mt-1 font-mono text-[11px]">
+                  {impactSummary.newlyRevoked.length ? impactSummary.newlyRevoked.join(", ") : "None"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {(impactSummary?.proposedAccessiblePages ?? previewPages).length > 0 && (
             <div className="space-y-1.5">
-              <p className="font-bold text-[var(--text-primary)]">Currently accessible workspace pages</p>
+              <p className="font-bold text-[var(--text-primary)]">
+                {impactSummary ? "Resulting accessible workspace pages" : "Currently accessible workspace pages"}
+              </p>
               <div className="flex flex-wrap gap-1.5">
-                {previewPages.slice(0, 8).map((p) => (
+                {(impactSummary?.proposedAccessiblePages ?? previewPages).slice(0, 8).map((p) => (
                   <StatusBadge key={p.route} tone="neutral">{p.label}</StatusBadge>
                 ))}
               </div>

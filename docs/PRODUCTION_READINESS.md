@@ -1,9 +1,9 @@
 # V4 stabilization gate · 2026-12-22
 
-Local V4 stabilization is verified (`pnpm typecheck`, `pnpm lint`, `pnpm test` 169/169, `pnpm build` 147 routes, `node scripts/check-postgres.cjs` 001–025 in PostgreSQL 17, and `pnpm test:e2e` 12/12 Chrome journeys).
+Local V4 stabilization is verified (`pnpm typecheck`, `pnpm lint`, `pnpm test` 170/170 across 31 files, `pnpm build` 147 routes, `node scripts/check-postgres.cjs` 001–025 in PostgreSQL 17, and `pnpm test:e2e` 12/12 Chrome journeys in development demo mode). See `docs/PERMISSION_TRACEABILITY_MATRIX.md` for the 58-permission audit.
 
 **Hosted rollout remains approval-gated** on:
-1. Reviewing and applying migration `20261222000025_super_admin_v4_governance.sql` to `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`) — rollback plan: drop added functions `super_admin_manage_account`, `super_admin_permissions`, `super_admin_permission_templates` and restore `staff_invitation` from `017`.
+1. Reviewing and applying migration `20261222000025_super_admin_v4_governance.sql` to `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`) — rollback plan: drop added functions `super_admin_manage_account`, `super_admin_permissions`, `super_admin_permission_templates`, drop `account_deletion_jobs` / `permission_templates` / `permission_template_changes` (if no live template data needs retention, or export first), and restore `staff_invitation` from `017`.
 2. Setting `QR_SIGNING_SECRET` (64-char random hex) and confirming `NEXT_PUBLIC_APP_URL=https://agentic-lms-for-accountio00.vercel.app` in Vercel Environment Variables (currently `/api/v1/health` reports `missingRequired: ["QR_SIGNING_SECRET"]`).
 3. Confirming Supabase Auth Site URL & Redirect URLs (`https://agentic-lms-for-accountio00.vercel.app/auth/callback`, `https://agentic-lms-for-accountio00.vercel.app/auth/set-password`) and SMTP (`emailConfigured: false`).
 4. Executing live 5-role hosted acceptance after deployment.

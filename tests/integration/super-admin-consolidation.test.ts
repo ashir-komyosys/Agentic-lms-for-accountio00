@@ -19,6 +19,7 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
 import { GET as searchGet } from "@/app/api/v1/search/route";
 import { GET as accountsGet, PATCH as accountsPatch, POST as accountsPost, DELETE as accountsDelete } from "@/app/api/v1/accounts/route";
 import { POST as overridesPost } from "@/app/api/v1/permissions/overrides/route";
+import { POST as simulatePost } from "@/app/api/v1/permissions/simulate/route";
 import { evaluatePermission } from "@/lib/rbac/engine";
 
 function useDemoUser(role: "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "STUDENT", orgIndex = 0) {
@@ -166,20 +167,57 @@ describe("Super Admin consolidation & API contracts", () => {
     const previewJson = await previewRes.json();
     expect(previewJson.hasRetainedAcademicHistory).toBe(false);
 
+    const badReauth = await accountsDelete(new Request("http://localhost/api/v1/accounts", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: userId, confirmEmail: "faculty.test@accountio.ai", reauthPassword: "WrongPassword123", reason: "Clean up test" }),
+    }));
+    expect(badReauth.status).toBe(401);
+
     const badDelete = await accountsDelete(new Request("http://localhost/api/v1/accounts", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: userId, confirmEmail: "wrong@accountio.ai", reason: "Clean up test" }),
+      body: JSON.stringify({ target: userId, confirmEmail: "wrong@accountio.ai", reauthPassword: process.env.DEV_DEMO_PASSWORD || "AccountioDev#2026!", reason: "Clean up test" }),
     }));
     expect(badDelete.status).toBe(422);
 
     const okDelete = await accountsDelete(new Request("http://localhost/api/v1/accounts", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: userId, confirmEmail: "faculty.test@accountio.ai", reason: "Clean up test account" }),
+      body: JSON.stringify({ target: userId, confirmEmail: "faculty.test@accountio.ai", reauthPassword: process.env.DEV_DEMO_PASSWORD || "AccountioDev#2026!", reason: "Clean up test account" }),
     }));
     expect(okDelete.status).toBe(200);
     expect(getDemoStore().users.some((u) => u.id === userId)).toBe(false);
+  });
+
+  it("computes backend dry-run impactPreview and expires temporary permissions automatically", async () => {
+    const store = getDemoStore();
+    useDemoUser("SUPER_ADMIN");
+    const adminUser = store.users.find((u) => u.primaryRole === "ADMIN" && u.accountStatus === "ACTIVE")!;
+
+    const simRes = await simulatePost(new Request("http://localhost/api/v1/permissions/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: adminUser.id,
+        organizationId: null,
+        proposedOverrides: [{ permissionKey: "courses.publish", organizationId: null, effect: "DENY" }],
+      }),
+    }));
+    expect(simRes.status).toBe(200);
+    const simJson = await simRes.json();
+    expect(simJson.impactPreview.newlyRevoked).toContain("courses.publish");
+
+    // Expired temporary ALLOW does not grant access
+    store.userPermissionOverrides.push({
+      userId: adminUser.id,
+      permissionKey: "certificates.issue",
+      organizationId: null,
+      effect: "ALLOW",
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const subject = buildDemoAuthorizationSubject(store, adminUser);
+    expect(evaluatePermission(subject, "certificates.issue").allowed).toBe(false);
   });
 
   it("enforces cross-organization isolation in search and batch permission overrides with explicit DENY precedence", async () => {

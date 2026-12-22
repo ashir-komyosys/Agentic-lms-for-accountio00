@@ -170,7 +170,7 @@ export function UsersAccessWorkspace({
     | { kind: "suspend"; user: ManagedUserSummary; suspend: boolean; reason: string }
     | { kind: "archive"; user: ManagedUserSummary; reason: string }
     | { kind: "restore_archived"; user: ManagedUserSummary; reason: string }
-    | { kind: "delete_account"; user: ManagedUserSummary; confirmEmail: string; reason: string; previewLoading: boolean; dependencies: Record<string, number> | null; hasHistory: boolean }
+    | { kind: "delete_account"; user: ManagedUserSummary; confirmEmail: string; reauthPassword: string; reason: string; previewLoading: boolean; dependencies: Record<string, number> | null; hasHistory: boolean }
     | null
   >(null);
 
@@ -450,6 +450,7 @@ export function UsersAccessWorkspace({
           body: JSON.stringify({
             target: actionModal.user.id,
             confirmEmail: actionModal.confirmEmail.trim(),
+            reauthPassword: actionModal.reauthPassword,
             reason: actionModal.reason,
           }),
         });
@@ -873,6 +874,7 @@ export function UsersAccessWorkspace({
                                           kind: "delete_account",
                                           user: u,
                                           confirmEmail: "",
+                                          reauthPassword: "",
                                           reason: "",
                                           previewLoading: true,
                                           dependencies: null,
@@ -1346,6 +1348,18 @@ export function UsersAccessWorkspace({
                     value={actionModal.confirmEmail}
                     onChange={(e) => setActionModal({ ...actionModal, confirmEmail: e.target.value })}
                     placeholder={actionModal.user.email}
+                  />
+                </label>
+                <label className="acc-form-field">
+                  Reauthenticate: Enter your current Super Admin password
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    autoComplete="current-password"
+                    value={actionModal.reauthPassword}
+                    onChange={(e) => setActionModal({ ...actionModal, reauthPassword: e.target.value })}
+                    placeholder="Current Super Admin password"
                   />
                 </label>
               </div>
