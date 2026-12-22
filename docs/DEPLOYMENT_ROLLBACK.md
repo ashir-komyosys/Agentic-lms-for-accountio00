@@ -1,3 +1,13 @@
+# V4 & Student V2 Rollback & Recovery Procedure
+
+## V4 Database Rollback (Migration `025`)
+Before applying `supabase/migrations/20261222000025_super_admin_v4_governance.sql` to `accountio-lms-staging` (`vyunvwgtnoluwcygfwua`), capture a verified pre-migration `pg_dump` over verified TLS. If rollback is required after `025`:
+1. Export any newly created rows in `public.permission_templates`, `public.permission_template_changes`, and `public.account_deletion_jobs`.
+2. Drop added functions `public.super_admin_manage_account`, `public.super_admin_permissions`, and `public.super_admin_permission_templates`.
+3. Drop added tables `public.account_deletion_jobs`, `public.permission_template_changes`, and `public.permission_templates` (only if no live template/deletion state must be retained; otherwise restore from the pre-`025` snapshot into an isolated instance first).
+4. Restore `public.staff_invitation` from migration `017` (`20261218000017_staff_invitation_hardening.sql`).
+5. Revert the Vercel deployment to the prior ready deployment for `agentic-lms-for-accountio00.vercel.app`. Application rollback alone does not revert SQL or Auth configuration.
+
 # Presentation recovery
 
 ## V3 rollback
