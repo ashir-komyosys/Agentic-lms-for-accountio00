@@ -13,19 +13,15 @@ import {
   ChevronRight,
   CircleHelp,
   ClipboardCheck,
-  Clock3,
   Download,
   FileText,
   FlaskConical,
   GraduationCap,
   Layers3,
-  LockKeyhole,
-  PlayCircle,
   QrCode,
   RotateCcw,
   Settings2,
   ShieldCheck,
-  Sparkles,
   Users,
   UserRoundCheck,
 } from "lucide-react";
@@ -41,12 +37,11 @@ import { BatchManager } from "@/components/dashboard/BatchManager";
 import { CourseManager } from "@/components/dashboard/CourseManager";
 import { EnrollmentManager } from "@/components/dashboard/EnrollmentManager";
 import { EnrollmentTrendChart, WeeklyBarChart } from "@/components/ui/charts";
+import { StudentDashboardView } from "@/components/dashboard/student/StudentDashboardView";
 import {
   Card,
   KpiCard,
   PageHeader,
-  ProgressBar,
-  ProgressRing,
   SectionHeader,
   StatusBadge,
 } from "@/components/ui/primitives";
@@ -218,6 +213,140 @@ export function DemoRoleDashboard({ context }: { context: ServerAuthContext }) {
     ? Math.round((studentAttendedCount / studentTotalRecords) * 100)
     : 0;
 
+  if (role === "STUDENT") {
+    const firstCourse = course;
+    const nextLec = currentLecture?.lecture;
+    const activeStudentQr = store.attendanceSessions.find(
+      (s) => s.status === "ACTIVE" && enrollments.some((e) => e.batchId === s.batchId)
+    );
+    const upcomingScheduled = store.scheduledClasses
+      .filter(
+        (c) =>
+          c.status !== "CANCELLED" &&
+          enrollments.some((e) => e.batchId === c.batchId) &&
+          new Date(c.endsAt).getTime() >= Date.now()
+      )
+      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+
+    const submittedIds = new Set(
+      store.submissions
+        .filter((s) => s.studentId === context.userId && s.status !== "REVISION_REQUESTED")
+        .map((s) => s.assignmentId)
+    );
+    const passedQuizIds = new Set(
+      attempts.filter((a) => a.passed).map((a) => a.quizId)
+    );
+    const studentQuizzes = store.quizzes.filter((q) =>
+      enrollments.some((e) => e.courseId === q.courseId)
+    );
+    const courseNameById = new Map(store.courses.map((c) => [c.id, c.title]));
+    const tasks = [
+      ...studentAssignments
+        .filter((a) => !submittedIds.has(a.id))
+        .map((a) => ({
+          id: `a-${a.id}`,
+          kind: "assignment" as const,
+          title: a.title,
+          courseName: courseNameById.get(a.courseId) ?? "Course Assignment",
+          dueLabel: `Due ${new Date(a.dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+          href: `/dashboard/student/assessments?tab=assignments&assignmentId=${encodeURIComponent(a.id)}`,
+        })),
+      ...studentQuizzes
+        .filter((q) => !passedQuizIds.has(q.id))
+        .map((q) => ({
+          id: `q-${q.id}`,
+          kind: "quiz" as const,
+          title: q.title,
+          courseName: courseNameById.get(q.courseId) ?? "Course Quiz",
+          dueLabel: "Available",
+          href: `/dashboard/student/assessments?tab=quizzes&quizId=${encodeURIComponent(q.id)}`,
+        })),
+    ];
+
+    const classesList = upcomingScheduled.map((c) => {
+      const teacher = store.users.find((u) => u.id === c.teacherId);
+      return {
+        id: c.id,
+        title: c.title,
+        courseName: courseNameById.get(c.courseId) ?? "Course Session",
+        instructorName: teacher?.fullName ?? "Course Instructor",
+        dateLabel: new Date(c.startsAt).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }),
+        timeLabel: `${new Date(c.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} – ${new Date(c.endsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+        isLiveSession: Boolean(activeStudentQr),
+        href: "/dashboard/student/schedule-attendance?tab=timetable",
+      };
+    });
+
+    const nextClassCard = activeStudentQr
+      ? {
+          id: activeStudentQr.id,
+          title: "Live Attendance Session",
+          courseName: courseNameById.get(activeStudentQr.courseId) ?? firstCourse?.title ?? "Active Class",
+          instructorName: classesList[0]?.instructorName ?? "Course Instructor",
+          dateLabel: new Date(activeStudentQr.startedAt).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }),
+          timeLabel: `Open until ${new Date(activeStudentQr.expiresAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+          isLiveSession: true,
+          href: "/dashboard/student/schedule-attendance?tab=attendance&scan=1",
+        }
+      : classesList[0] ?? null;
+
+    const studentAnnouncements = store.announcements
+      .filter((a) => !a.courseId || enrollments.some((e) => e.courseId === a.courseId))
+      .slice(0, 5)
+      .map((a) => ({
+        id: a.id,
+        title: a.title,
+        body: a.body,
+        courseName: a.courseId ? courseNameById.get(a.courseId) ?? "Course" : "Accountio Academy",
+        dateLabel: new Date(a.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      }));
+
+    return (
+      <AppShell
+        roleLabel="Student"
+        roleCode="STUDENT"
+        userName={context.fullName}
+        userEmail={context.email}
+        organizationName={organization?.name}
+        isDemoMode
+        navGroups={STUDENT_NAV}
+        breadcrumbs={[{ label: "Dashboard" }, { label: "Dashboard" }]}
+      >
+        <StudentDashboardView
+          firstName={context.fullName.split(" ")[0] || "Student"}
+          todayLabel={new Date().toLocaleDateString("en-US", {
+            weekday: "long",
+            day: "numeric",
+            month: "short",
+          })}
+          enrolledCoursesCount={enrollments.length}
+          pendingTasksCount={tasks.length}
+          attendancePercentLabel={`${studentAttendancePct}%`}
+          progressPercent={progressPercent}
+          activeCourse={
+            firstCourse
+              ? {
+                  id: firstCourse.id,
+                  title: firstCourse.title,
+                  completedLectures: completed,
+                  totalLectures: progress.length,
+                  currentLectureId: nextLec?.id,
+                  currentLectureLabel: nextLec
+                    ? `Lecture ${String(nextLec.lectureNumber).padStart(2, "0")}: ${nextLec.title}`
+                    : undefined,
+                  allCompleted: progress.length > 0 && completed === progress.length,
+                }
+              : null
+          }
+          nextClass={nextClassCard}
+          upcomingTasks={tasks}
+          announcements={studentAnnouncements}
+          upcomingClasses={classesList}
+        />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell
       roleLabel={`${roleLabel} Workspace`}
@@ -285,50 +414,7 @@ export function DemoRoleDashboard({ context }: { context: ServerAuthContext }) {
           }
         />
 
-        {/* Featured Student / Teacher Action Hero */}
-        {role === "STUDENT" && (
-          <div className="relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[#1F1A17] text-white shadow-[var(--shadow-md)]">
-            <div className="grid items-center gap-6 p-5 sm:p-7 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="relative z-10 space-y-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FF8747]">
-                  <Sparkles className="h-3 w-3" /> Continue learning
-                </span>
-                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                  {currentLecture
-                    ? `Lecture ${String(currentLecture.lecture.lectureNumber).padStart(2, "0")} · ${currentLecture.lecture.title}`
-                    : course?.title ?? "Start your enrolled course"}
-                </h2>
-                <p className="text-xs leading-relaxed text-zinc-300 sm:text-sm">
-                  {course?.title ?? "Enrolled course"} · {completed} of {progress.length} lectures completed ({progressPercent}%)
-                </p>
-                <div className="pt-1 flex flex-wrap gap-2.5">
-                  <Link
-                    href="/dashboard/student/learning-path"
-                    className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#191817] transition hover:bg-orange-50"
-                  >
-                    <PlayCircle className="h-4 w-4 text-[#EA5003]" /> Resume lecture
-                  </Link>
-                  <Link
-                    href="/dashboard/student/assignments"
-                    className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
-                  >
-                    View assignments
-                  </Link>
-                </div>
-              </div>
-              <div className="relative hidden h-40 overflow-hidden rounded-2xl lg:block">
-                <Image
-                  src="/images/hero-students.jpg"
-                  alt="Students studying AI and Python together"
-                  fill
-                  sizes="400px"
-                  className="object-cover opacity-85"
-                />
-                <div className="absolute inset-0 bg-gradient-to-l from-transparent to-[#1F1A17]/60" />
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Featured Teacher Action Hero */}
 
         {role === "TEACHER" && (
           <div className="relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[#1F1A17] text-white shadow-[var(--shadow-md)]">
@@ -410,14 +496,7 @@ export function DemoRoleDashboard({ context }: { context: ServerAuthContext }) {
                 ["Live QR", activeQr.length, <QrCode key="r" className="h-4 w-4" />],
                 ["Classes", teacherClasses.length, <CalendarDays key="c" className="h-4 w-4" />],
               ]
-            : [
-                ["Enrolled courses", enrollments.length, <BookOpen key="c" className="h-4 w-4" />],
-                ["Course progress", `${progressPercent}%`, <Layers3 key="p" className="h-4 w-4" />],
-                ["Attendance", `${studentAttendedCount}`, <CalendarDays key="a" className="h-4 w-4" />],
-                ["Assignments", studentAssignments.length, <ClipboardCheck key="w" className="h-4 w-4" />],
-                ["Quiz attempts", attempts.length, <CircleHelp key="q" className="h-4 w-4" />],
-                ["Certificates", store.certificates.filter((c) => c.studentId === context.userId).length, <Award key="f" className="h-4 w-4" />],
-              ]
+            : []
           ).map(([label, value, icon]) => (
             <KpiCard
               key={String(label)}
@@ -864,158 +943,6 @@ export function DemoRoleDashboard({ context }: { context: ServerAuthContext }) {
                   ))}
                 </div>
               </Card>
-            </div>
-          </>
-        )}
-
-        {/* STUDENT WORKSPACE */}
-        {role === "STUDENT" && (
-          <>
-            <div className="grid gap-5 xl:grid-cols-12">
-              <Card id="roadmap" className="p-5 xl:col-span-7">
-                <SectionHeader
-                  icon={<Layers3 className="h-4 w-4" />}
-                  title="Course Learning Path"
-                  description={course?.title ?? "Your sequential learning roadmap"}
-                  action={
-                    <Link
-                      href="/dashboard/student/learning-path"
-                      className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
-                    >
-                      Open full roadmap →
-                    </Link>
-                  }
-                />
-                {course ? (
-                  <div className="mt-4 space-y-2.5">
-                    {progress.slice(0, 6).map((item) => (
-                      <Link
-                        key={item.lecture.id}
-                        href={
-                          item.unlocked
-                            ? `/dashboard/student/learning-path?courseId=${course.id}`
-                            : "/dashboard/student/learning-path"
-                        }
-                        className={`flex items-center gap-3 rounded-xl border p-3 transition ${
-                          item.isCompleted
-                            ? "border-[var(--success)]/25 bg-[var(--success-bg)]/50"
-                            : item.unlocked
-                            ? "border-[var(--primary)]/30 bg-[var(--primary-soft)]"
-                            : "border-[var(--border)] bg-[var(--background)] opacity-85"
-                        }`}
-                      >
-                        <span
-                          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${
-                            item.isCompleted
-                              ? "bg-[var(--success)] text-white"
-                              : item.unlocked
-                              ? "bg-[var(--primary)] text-white"
-                              : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
-                          }`}
-                        >
-                          {item.isCompleted ? (
-                            <CheckCircle2 className="h-4 w-4" />
-                          ) : item.unlocked ? (
-                            <PlayCircle className="h-4 w-4" />
-                          ) : (
-                            <LockKeyhole className="h-4 w-4" />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                            Lecture {String(item.lecture.lectureNumber).padStart(2, "0")} ·{" "}
-                            {item.lecture.title}
-                          </p>
-                          {!item.unlocked && item.lockReasons.length > 0 && (
-                            <p className="mt-0.5 truncate text-[11px] text-[var(--warning)]">
-                              {item.lockReasons.join(" ")}
-                            </p>
-                          )}
-                        </div>
-                        <StatusBadge
-                          tone={item.isCompleted ? "success" : item.unlocked ? "brand" : "neutral"}
-                        >
-                          {item.isCompleted ? "Completed" : item.unlocked ? "In Progress" : "Locked"}
-                        </StatusBadge>
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-4 py-6 text-center text-xs text-[var(--text-muted)]">
-                    No published learning path is available yet.
-                  </p>
-                )}
-              </Card>
-
-              <div className="space-y-5 xl:col-span-5">
-                <Card className="p-5">
-                  <SectionHeader
-                    icon={<Clock3 className="h-4 w-4" />}
-                    title="Up next"
-                    description="Actionable coursework and checks"
-                  />
-                  <div className="mt-4 space-y-2.5">
-                    {studentAssignments.slice(0, 3).map((item) => (
-                      <AttentionRow
-                        key={item.id}
-                        href="/dashboard/student/assignments"
-                        icon={<ClipboardCheck className="h-4 w-4" />}
-                        title={item.title}
-                        meta={`Due ${new Date(item.dueAt).toLocaleDateString()}`}
-                        tone="brand"
-                      />
-                    ))}
-                    <AttentionRow
-                      href="/dashboard/student/quizzes"
-                      icon={<CircleHelp className="h-4 w-4" />}
-                      title="Quizzes & practice checks"
-                      meta={`${attempts.length} attempt(s) recorded`}
-                      tone="info"
-                    />
-                    <AttentionRow
-                      href="/dashboard/student/research"
-                      icon={<FlaskConical className="h-4 w-4" />}
-                      title="Research projects"
-                      meta="AI Munshi & OfficeSight tasks"
-                      tone="ai"
-                    />
-                  </div>
-                </Card>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Card id="attendance" className="p-5">
-                    <div className="flex items-center gap-4">
-                      <ProgressRing value={studentAttendancePct} label="Attend" />
-                      <div>
-                        <p className="text-xs font-bold text-[var(--text-primary)]">Attendance</p>
-                        <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
-                          {studentAttendedCount} check-ins
-                        </p>
-                        <Link
-                          href="/dashboard/student/attendance"
-                          className="mt-1.5 inline-block text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
-                        >
-                          Open scanner →
-                        </Link>
-                      </div>
-                    </div>
-                  </Card>
-
-                  <Card id="certificates" className="p-5">
-                    <p className="text-xs font-bold text-[var(--text-primary)]">
-                      Certificate progress
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                      {progressPercent === 100
-                        ? "Course lectures complete."
-                        : "Follow your roadmap to become eligible."}
-                    </p>
-                    <div className="mt-3">
-                      <ProgressBar value={progressPercent} label="Completion" />
-                    </div>
-                  </Card>
-                </div>
-              </div>
             </div>
           </>
         )}

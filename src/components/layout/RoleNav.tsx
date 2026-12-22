@@ -169,36 +169,31 @@ export const TEACHER_NAV: NavGroup[] = [
 
 export const STUDENT_NAV: NavGroup[] = [
   {
-    title: "Learning Workspace",
+    title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/student", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "Learning Roadmap", href: "/dashboard/student/learning-path", icon: <BookOpen className="h-4 w-4" />, permissionKey: "courses.read" },
-      { label: "Assignments", href: "/dashboard/student/assignments", icon: <ClipboardList className="h-4 w-4" /> },
-      { label: "Quizzes & Attempts", href: "/dashboard/student/quizzes", icon: <HelpCircle className="h-4 w-4" /> },
-      { label: "QR Attendance", href: "/dashboard/student/attendance", icon: <QrCode className="h-4 w-4" /> },
-      { label: "My Timetable", href: "/dashboard/student/schedules", icon: <Calendar className="h-4 w-4" /> },
-      { label: "Learning Resources", href: "/dashboard/student/resources", icon: <FileCheck2 className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Projects & Community",
-    items: [
-      { label: "Research Contributions", href: "/dashboard/student/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.contribute" },
-      { label: "Group Projects", href: "/dashboard/student/group-projects", icon: <Users className="h-4 w-4" />, permissionKey: "group_projects.view" },
-      { label: "Course Discussions", href: "/dashboard/student/discussions", icon: <MessageSquareText className="h-4 w-4" />, permissionKey: "discussions.view" },
-      { label: "My Portfolio", href: "/dashboard/student/portfolio", icon: <Award className="h-4 w-4" />, permissionKey: "portfolios.manage" },
-    ],
-  },
-  {
-    title: "Progress & Support",
-    items: [
-      { label: "My Certificates", href: "/dashboard/student/certificates", icon: <Award className="h-4 w-4" /> },
-      { label: "My Learning Reports", href: "/dashboard/student/reports", icon: <Download className="h-4 w-4" />, permissionKey: "reports.export" },
-      { label: "Munshi Tutor", href: "/dashboard/student/ai", icon: <Sparkles className="h-4 w-4" />, permissionKey: "agents.execute" },
-      { label: "Announcements", href: "/dashboard/student/announcements", icon: <Megaphone className="h-4 w-4" /> },
-      { label: "Notifications", href: "/dashboard/student/notifications", icon: <Bell className="h-4 w-4" /> },
-      { label: "Support Center", href: "/dashboard/student/support", icon: <LifeBuoy className="h-4 w-4" /> },
-      { label: "Profile & Settings", href: "/dashboard/student/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "My Learning", href: "/dashboard/student/learning-path", icon: <BookOpen className="h-4 w-4" />, permissionKey: "courses.read" },
+      { label: "Assessments", href: "/dashboard/student/assessments", icon: <ClipboardList className="h-4 w-4" /> },
+      { label: "Schedule & Attendance", href: "/dashboard/student/schedule-attendance", icon: <Calendar className="h-4 w-4" /> },
+      { label: "My Progress", href: "/dashboard/student/progress", icon: <BarChart3 className="h-4 w-4" /> },
     ],
   },
 ];
+
+export const STUDENT_ROUTE_GROUPS: Record<string, string> = {
+  "/dashboard/student/learning-path": "/dashboard/student/learning-path",
+  "/dashboard/student/resources": "/dashboard/student/learning-path",
+  "/dashboard/student/research": "/dashboard/student/learning-path",
+  "/dashboard/student/group-projects": "/dashboard/student/learning-path",
+  "/dashboard/student/discussions": "/dashboard/student/learning-path",
+  "/dashboard/student/assessments": "/dashboard/student/assessments",
+  "/dashboard/student/assignments": "/dashboard/student/assessments",
+  "/dashboard/student/quizzes": "/dashboard/student/assessments",
+  "/dashboard/student/schedule-attendance": "/dashboard/student/schedule-attendance",
+  "/dashboard/student/schedules": "/dashboard/student/schedule-attendance",
+  "/dashboard/student/attendance": "/dashboard/student/schedule-attendance",
+  "/dashboard/student/progress": "/dashboard/student/progress",
+  "/dashboard/student/reports": "/dashboard/student/progress",
+  "/dashboard/student/certificates": "/dashboard/student/progress",
+  "/dashboard/student/portfolio": "/dashboard/student/progress",
+};

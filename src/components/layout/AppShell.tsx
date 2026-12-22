@@ -4,8 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   Bell,
   BookOpen,
+  Calendar,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
@@ -14,6 +16,7 @@ import {
   Home,
   KeyRound,
   LayoutGrid,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
@@ -29,7 +32,7 @@ import {
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { Dialog } from "@/components/ui/dialog";
-import { SECONDARY_ROUTE_PERMISSIONS } from "@/components/layout/RoleNav";
+import { SECONDARY_ROUTE_PERMISSIONS, STUDENT_ROUTE_GROUPS } from "@/components/layout/RoleNav";
 import { cn } from "@/lib/utils";
 import type { AppRoleCode } from "@/types/domain";
 
@@ -418,10 +421,11 @@ function WorkspaceShell({
         { label: "Grading", href: "/dashboard/teacher/assignments", icon: <ClipboardList className="h-4 w-4" /> },
       ],
       STUDENT: [
-        { label: "Home", href: "/dashboard/student", icon: <Home className="h-4 w-4" /> },
-        { label: "Roadmap", href: "/dashboard/student/learning-path", icon: <BookOpen className="h-4 w-4" /> },
-        { label: "Attendance", href: "/dashboard/student/attendance", icon: <QrCode className="h-4 w-4" /> },
-        { label: "Work", href: "/dashboard/student/assignments", icon: <ClipboardList className="h-4 w-4" /> },
+        { label: "Dashboard", href: "/dashboard/student", icon: <Home className="h-4 w-4" /> },
+        { label: "Learning", href: "/dashboard/student/learning-path", icon: <BookOpen className="h-4 w-4" /> },
+        { label: "Assessments", href: "/dashboard/student/assessments", icon: <ClipboardList className="h-4 w-4" /> },
+        { label: "Schedule", href: "/dashboard/student/schedule-attendance", icon: <Calendar className="h-4 w-4" /> },
+        { label: "Progress", href: "/dashboard/student/progress", icon: <BarChart3 className="h-4 w-4" /> },
       ],
       CUSTOM: [{ label: "Home", href: "/dashboard", icon: <Home className="h-4 w-4" /> }],
     };
@@ -464,8 +468,8 @@ function WorkspaceShell({
         )}
       </div>
 
-      {/* Role / Workspace Context (omitted for compact 6-item Super Admin unless multi-workspace) */}
-      {(!collapsed || isMobile) && (roleCode !== "SUPER_ADMIN" || Boolean(organizationName) || availableWorkspaces.length > 1) && (
+      {/* Role / Workspace Context (omitted for compact 6-item Super Admin & 5-item Student unless multi-workspace) */}
+      {(!collapsed || isMobile) && ((roleCode !== "SUPER_ADMIN" && roleCode !== "STUDENT") || Boolean(organizationName) || availableWorkspaces.length > 1) && (
         <div className="shrink-0 border-b border-[var(--border)] px-3.5 py-3">
           <div className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary-soft)] px-3 py-2 text-xs">
             <div className="truncate font-bold text-[var(--primary-accessible)]">{roleLabel}</div>
@@ -534,8 +538,10 @@ function WorkspaceShell({
               {!isGroupCollapsed && (
                 <ul className="space-y-0.5">
                   {group.items.map((item) => {
+                    const mappedStudentParent = roleCode === "STUDENT" ? STUDENT_ROUTE_GROUPS[pathname] : undefined;
                     const isActive =
                       pathname === item.href ||
+                      mappedStudentParent === item.href ||
                       (item.href.split("/").length > 3 && pathname.startsWith(item.href));
                     return (
                       <li key={item.href}>
@@ -912,6 +918,26 @@ function WorkspaceShell({
                       <KeyRound className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                       Change password
                     </Link>
+                    {roleCode === "STUDENT" && (
+                      <>
+                        <Link
+                          href={`${settingsHref}#notifications`}
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)]"
+                        >
+                          <Bell className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                          Notification preferences
+                        </Link>
+                        <Link
+                          href="/dashboard/student/support"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)]"
+                        >
+                          <LifeBuoy className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                          Help &amp; support
+                        </Link>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

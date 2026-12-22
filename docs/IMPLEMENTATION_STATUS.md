@@ -1,3 +1,15 @@
+# Student Workspace V2 Consolidation & UI/UX Modernization · 2026-12-23
+
+- **5-Item Student Navigation (`src/components/layout/RoleNav.tsx` + `AppShell.tsx`)**: Consolidated the 18-item student sidebar into 5 primary workspaces (`Dashboard`, `My Learning`, `Assessments`, `Schedule & Attendance`, `My Progress`) with matching 5-tab mobile bottom navigation, `STUDENT_ROUTE_GROUPS` active-parent highlighting for legacy deep links, and `Notification preferences` + `Help & support` inside the profile menu.
+- **Five Consolidated Student Workspaces**:
+  - `Dashboard` ([page.tsx](src/app/dashboard/student/page.tsx), [DemoRoleDashboard.tsx](src/components/dashboard/DemoRoleDashboard.tsx), [StudentDashboardView.tsx](src/components/dashboard/student/StudentDashboardView.tsx)): Greeting, `Continue learning` hero card with real completion progress, `Next Class` / live QR status card, 4 clickable KPI cards, `Upcoming tasks`, and tabbed `Announcements` (detail modal) / `Upcoming classes`.
+  - `My Learning` ([StudentLearningHub.tsx](src/components/dashboard/student/StudentLearningHub.tsx)): Consolidates `Lectures` (`LearningPathWorkspace`), `Resources` (`ResourcesWorkspace`), `Projects` (`GroupProjectWorkspace` + `ResearchWorkspace`), and `Discussions` (`DiscussionWorkspace`) behind permission-checked tabs.
+  - `Assessments` ([StudentAssessmentsHub.tsx](src/components/dashboard/student/StudentAssessmentsHub.tsx)): Consolidates `Assignments` (split table + rubric + drag-and-drop file upload), `Quizzes` (timed quiz engine + reset requests), and `Grades & Feedback` with clickable `Pending` / `Completed` / `Average Grade` KPI cards.
+  - `Schedule & Attendance` ([StudentScheduleAttendanceHub.tsx](src/components/dashboard/student/StudentScheduleAttendanceHub.tsx)): Consolidates `Timetable` (`ScheduleWorkspace` + `Attendance Summary` ring + `Recent Attendance`) and `Attendance` (`AttendanceWorkspace` QR scanner + history).
+  - `My Progress` ([StudentProgressHub.tsx](src/components/dashboard/student/StudentProgressHub.tsx)): Consolidates `Overview` (course completion, attendance, average grade, module milestones, academic performance bars, certificate eligibility), `Academic Results` (`ReportsWorkspace`), `Certificates` (`CertificatesWorkspace`), and `Portfolio` (`PortfolioWorkspace`).
+- **Backward Compatibility**: Preserved all existing `/dashboard/student/*` routes, APIs, and RLS/permission guards.
+- **Verified Checks**: `pnpm typecheck` (0 errors), `pnpm lint` (0 warnings/errors), `pnpm test` (**32 files / 172 tests PASS**, including `student-consolidation.test.ts`), `pnpm build` (**150 routes**), and Chrome Playwright E2E journeys (demo mode).
+
 # V4 Super Admin Stabilization & Dynamic Authorities · 2026-12-22
 
 - **Consolidated 6-Item Super Admin Architecture**: Preserved exact 6 primary sidebar workspaces (`Dashboard`, `Users & Access`, `Academic Management`, `Research & AI`, `Reports & Certificates`, `Settings & Governance`) with `SECONDARY_ROUTE_PERMISSIONS` protecting legacy deep links.

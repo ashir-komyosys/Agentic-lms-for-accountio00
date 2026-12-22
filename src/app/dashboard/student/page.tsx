@@ -1,17 +1,20 @@
-import Link from "next/link";
 import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
-import { Award, BookOpen, CheckCircle2, Lock, PlayCircle, QrCode, RotateCcw, Sparkles } from "lucide-react";
+import {
+  StudentDashboardView,
+  type StudentDashboardAnnouncement,
+  type StudentDashboardClass,
+  type StudentDashboardTask,
+} from "@/components/dashboard/student/StudentDashboardView";
 import { AppShell } from "@/components/layout/AppShell";
 import { STUDENT_NAV } from "@/components/layout/RoleNav";
-import {
-  Card,
-  KpiCard,
-  PageHeader,
-  SectionHeader,
-  StatusBadge,
-} from "@/components/ui/primitives";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
+
+function formatKarachiDate(iso: string | Date, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat("en-PK", { timeZone: "Asia/Karachi", ...options }).format(
+    typeof iso === "string" ? new Date(iso) : iso
+  );
+}
 
 export default async function StudentDashboardPage() {
   const guard = await requireRoleWorkspace(["STUDENT"]);
@@ -21,29 +24,184 @@ export default async function StudentDashboardPage() {
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
   const admin = createSupabaseAdminClient();
 
-  const [roadmap, quizAttempts, attendance] = await Promise.all([
-    admin.rpc("academic_roadmap", { actor: context.userId, payload: { action: "list" } }),
-    admin.rpc("academic_attendance", { actor: context.userId, payload: { action: "list" } }),
-    admin.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("student_id", context.userId),
-  ]);
-  const attendanceRecords = (attendance.data as { records?: unknown[] } | null)?.records;
-  type Lesson = { id: string; unlocked: boolean; completed: boolean; lockReasons: string[]; lectureNumber: number; title: string };
-  type Path = { enrollmentId: string; modules: { lectures: Lesson[] }[] };
-  const enrollments = { error: roadmap.error, data: (roadmap.data?.courses ?? []) as Path[] };
-  const lectureProgress = {
-    error: roadmap.error,
-    data: enrollments.data.flatMap(c => c.modules.flatMap(m => m.lectures.map(l => ({
-      lecture_id: c.enrollmentId + l.id, is_unlocked: l.unlocked, is_completed: l.completed,
-      lock_reasons: l.lockReasons, lectures: { lecture_number: l.lectureNumber, title: l.title },
-    })))),
+  const [roadmap, attendance, schedulesRes, announcementsRes, assignmentsRes, quizzesRes] =
+    await Promise.all([
+      admin.rpc("academic_roadmap", { actor: context.userId, payload: { action: "list" } }),
+      admin.rpc("academic_attendance", { actor: context.userId, payload: { action: "list" } }),
+      admin.rpc("academic_schedule", { actor: context.userId, payload: { action: "list" } }),
+      admin.rpc("academic_announcements", { actor: context.userId, payload: { action: "list" } }),
+      admin.rpc("academic_assignments", { actor: context.userId, payload: { action: "list" } }),
+      admin.rpc("academic_quizzes", { actor: context.userId, payload: { action: "list" } }),
+    ]);
+
+  type Lesson = {
+    id: string;
+    unlocked: boolean;
+    completed: boolean;
+    lectureNumber: number;
+    title: string;
   };
-  const completedLectures = { error: roadmap.error, count: lectureProgress.data.filter(l => l.is_completed).length };
-  const currentUnlocked = (lectureProgress.data ?? []).find((lp) => lp.is_unlocked && !lp.is_completed);
-  const currentLectureObj = currentUnlocked
-    ? Array.isArray(currentUnlocked.lectures)
-      ? currentUnlocked.lectures[0]
-      : currentUnlocked.lectures
-    : null;
+  type Path = {
+    enrollmentId: string;
+    id: string;
+    title: string;
+    nextLectureId?: string;
+    modules: { lectures: Lesson[] }[];
+  };
+
+  const courses = (roadmap.data?.courses ?? []) as Path[];
+  const firstCourse = courses[0] ?? null;
+  const courseLectures = firstCourse?.modules.flatMap((m) => m.lectures) ?? [];
+  const completedCount = courseLectures.filter((l) => l.completed).length;
+  const totalCount = courseLectures.length;
+  const progressPercent = roadmap.error
+    ? null
+    : totalCount > 0
+      ? Math.round((completedCount / totalCount) * 100)
+      : 0;
+  const nextLecture =
+    courseLectures.find((l) => l.unlocked && !l.completed) ??
+    courseLectures.find((l) => l.id === firstCourse?.nextLectureId) ??
+    null;
+
+  const attendancePayload = attendance.data as {
+    records?: Array<{ status: string }>;
+    sessions?: Array<{
+      id: string;
+      status: string;
+      courseName?: string;
+      lectureTitle?: string;
+      startsAt?: string;
+      startedAt?: string;
+      expiresAt?: string;
+    }>;
+  } | null;
+  const attRecords = attendancePayload?.records ?? [];
+  const attendedCount = attRecords.filter((r) =>
+    ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(r.status)
+  ).length;
+  const attendancePercentLabel = attendance.error
+    ? "Unavailable"
+    : attRecords.length > 0
+      ? `${Math.round((attendedCount / attRecords.length) * 100)}%`
+      : "0%";
+
+  const activeSession = (attendancePayload?.sessions ?? []).find((s) => s.status === "ACTIVE");
+
+  const schedulePayload = schedulesRes.data as {
+    classes?: Array<{
+      id: string;
+      title: string;
+      courseName: string;
+      teacherName: string;
+      startsAt: string;
+      endsAt: string;
+      status: string;
+    }>;
+  } | null;
+  const nowMs = Date.now();
+  const upcomingClassList: StudentDashboardClass[] = (schedulePayload?.classes ?? [])
+    .filter((c) => c.status !== "CANCELLED" && new Date(c.endsAt).getTime() >= nowMs)
+    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+    .map((c) => ({
+      id: c.id,
+      title: c.title,
+      courseName: c.courseName,
+      instructorName: c.teacherName,
+      dateLabel: formatKarachiDate(c.startsAt, { weekday: "short", day: "numeric", month: "short" }),
+      timeLabel: `${formatKarachiDate(c.startsAt, { hour: "numeric", minute: "2-digit" })} – ${formatKarachiDate(c.endsAt, { hour: "numeric", minute: "2-digit" })}`,
+      isLiveSession: Boolean(activeSession),
+      href: "/dashboard/student/schedule-attendance?tab=timetable",
+    }));
+
+  const nextClass: StudentDashboardClass | null = activeSession
+    ? {
+        id: activeSession.id,
+        title: activeSession.lectureTitle ?? "Live Attendance Session",
+        courseName: activeSession.courseName ?? firstCourse?.title ?? "Active Class",
+        instructorName: upcomingClassList[0]?.instructorName ?? "Course Instructor",
+        dateLabel: formatKarachiDate(activeSession.startedAt ?? new Date(), {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+        }),
+        timeLabel: activeSession.expiresAt
+          ? `Open until ${formatKarachiDate(activeSession.expiresAt, { hour: "numeric", minute: "2-digit" })}`
+          : "Active QR session",
+        isLiveSession: true,
+        href: "/dashboard/student/schedule-attendance?tab=attendance&scan=1",
+      }
+    : upcomingClassList[0] ?? null;
+
+  const assignmentsPayload = assignmentsRes.data as {
+    assignments?: Array<{ id: string; title: string; dueAt: string; courseId: string }>;
+    submissions?: Array<{ assignmentId: string; status: string }>;
+  } | null;
+  const submittedIds = new Set(
+    (assignmentsPayload?.submissions ?? [])
+      .filter((s) => s.status !== "REVISION_REQUIRED")
+      .map((s) => s.assignmentId)
+  );
+  const pendingAssignments = (assignmentsPayload?.assignments ?? []).filter(
+    (a) => !submittedIds.has(a.id)
+  );
+
+  const quizzesPayload = quizzesRes.data as {
+    quizzes?: Array<{ id: string; title: string; availableUntil?: string | null; courseId: string }>;
+    attempts?: Array<{ quizId: string; passed: boolean | null }>;
+  } | null;
+  const passedQuizIds = new Set(
+    (quizzesPayload?.attempts ?? []).filter((a) => a.passed).map((a) => a.quizId)
+  );
+  const pendingQuizzes = (quizzesPayload?.quizzes ?? []).filter((q) => !passedQuizIds.has(q.id));
+
+  const courseNameMap = new Map(courses.map((c) => [c.id, c.title]));
+  const upcomingTasks: StudentDashboardTask[] = [
+    ...pendingAssignments.map((a) => ({
+      id: `a-${a.id}`,
+      kind: "assignment" as const,
+      title: a.title,
+      courseName: courseNameMap.get(a.courseId) ?? "Course Assignment",
+      dueLabel: `Due ${formatKarachiDate(a.dueAt, { month: "short", day: "numeric" })}`,
+      href: `/dashboard/student/assessments?tab=assignments&assignmentId=${encodeURIComponent(a.id)}`,
+    })),
+    ...pendingQuizzes.map((q) => ({
+      id: `q-${q.id}`,
+      kind: "quiz" as const,
+      title: q.title,
+      courseName: courseNameMap.get(q.courseId) ?? "Course Quiz",
+      dueLabel: q.availableUntil
+        ? `Due ${formatKarachiDate(q.availableUntil, { month: "short", day: "numeric" })}`
+        : "Available",
+      href: `/dashboard/student/assessments?tab=quizzes&quizId=${encodeURIComponent(q.id)}`,
+    })),
+  ];
+
+  const announcementsPayload = announcementsRes.data as {
+    announcements?: Array<{
+      id: string;
+      title: string;
+      body: string;
+      courseTitle?: string | null;
+      publishedAt?: string;
+      createdAt?: string;
+    }>;
+  } | null;
+  const announcements: StudentDashboardAnnouncement[] = (announcementsPayload?.announcements ?? []).map(
+    (ann) => ({
+      id: ann.id,
+      title: ann.title,
+      body: ann.body,
+      courseName: ann.courseTitle || "Accountio Academy",
+      dateLabel: formatKarachiDate(ann.publishedAt ?? ann.createdAt ?? new Date(), {
+        month: "short",
+        day: "numeric",
+      }),
+    })
+  );
+
+  const pendingCount =
+    assignmentsRes.error || quizzesRes.error ? "Unavailable" : upcomingTasks.length;
 
   return (
     <AppShell
@@ -52,160 +210,42 @@ export default async function StudentDashboardPage() {
       userName={context.fullName}
       userEmail={context.email}
       navGroups={STUDENT_NAV}
-      breadcrumbs={[{ label: "Student" }, { label: "Learning Dashboard" }]}
+      breadcrumbs={[{ label: "Dashboard" }, { label: "Dashboard" }]}
     >
-      <div className="space-y-6">
-        <PageHeader
-          eyebrow="Student Learning Workspace"
-          title={`Welcome back, ${context.fullName.split(" ")[0]}`}
-          description="Follow your sequential course roadmap, complete assessments, and track attendance."
-        />
-
-        {/* Action-First Learning Banner */}
-        <Card className="border-[var(--primary)]/25 bg-[var(--primary-soft)] p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary-accessible)]">
-                Next Actionable Learning Task
-              </p>
-              <h2 className="mt-1 text-xl font-bold text-[var(--text-primary)]">
-                {currentLectureObj
-                  ? `Lecture ${String(currentLectureObj.lecture_number).padStart(2, "0")}: ${currentLectureObj.title}`
-                  : lectureProgress.error
-                  ? "Learning status unavailable"
-                  : "No unlocked lecture yet"}
-              </h2>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Complete required lecture activities, submit mandatory assignments, and pass quizzes according to your course policy to unlock the next lecture.
-              </p>
-            </div>
-            <Link
-              href="/dashboard/student/learning-path"
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
-            >
-              <PlayCircle className="h-4 w-4" /> Continue Learning
-            </Link>
-          </div>
-        </Card>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Link href="/dashboard/student/learning-path" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard
-              label="Enrolled Courses"
-              value={enrollments.error ? "Unavailable" : (enrollments.data ?? []).length}
-              icon={<BookOpen className="h-4 w-4" />}
-            />
-          </Link>
-          <Link href="/dashboard/student/learning-path" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard
-              label="Completed Lectures"
-              value={completedLectures.error ? "Unavailable" : completedLectures.count ?? "Unavailable"}
-              icon={<CheckCircle2 className="h-4 w-4" />}
-            />
-          </Link>
-          <Link href="/dashboard/student/quizzes" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard
-              label="Quiz Attempts"
-              value={quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
-              sublabel="Across enrolled quizzes"
-              icon={<RotateCcw className="h-4 w-4" />}
-            />
-          </Link>
-          <Link href="/dashboard/student/attendance" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard label="Attendance records"
-              value={!attendance.error && Array.isArray(attendanceRecords) ? attendanceRecords.length : "Unavailable"}
-              icon={<QrCode className="h-4 w-4" />} />
-          </Link>
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-12">
-          <Card id="roadmap" className="p-5 lg:col-span-7">
-            <SectionHeader
-              icon={<BookOpen className="h-4 w-4" />}
-              title="Course Learning Roadmap"
-              description="Lecture access follows your published course progression."
-            />
-            {lectureProgress.error ? (
-              <p className="py-6 text-xs text-[var(--danger)]">
-                Learning progress is temporarily unavailable.
-              </p>
-            ) : (lectureProgress.data ?? []).length === 0 ? (
-              <p className="py-6 text-xs text-[var(--text-muted)]">
-                No lecture progression records yet. Once enrolled in an active batch, unlocked lectures appear here.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-2.5 text-xs">
-                {(lectureProgress.data ?? []).map((lp) => {
-                  const lec = Array.isArray(lp.lectures) ? lp.lectures[0] : lp.lectures;
-                  const reasons = Array.isArray(lp.lock_reasons) ? (lp.lock_reasons as string[]) : [];
-                  return (
-                    <div
-                      key={lp.lecture_id}
-                      className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-                          {lp.is_completed ? (
-                            <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
-                          ) : lp.is_unlocked ? (
-                            <PlayCircle className="h-4 w-4 text-[var(--primary)]" />
-                          ) : (
-                            <Lock className="h-4 w-4 text-[var(--text-muted)]" />
-                          )}
-                          Lecture {String(lec?.lecture_number ?? 0).padStart(2, "0")} ·{" "}
-                          {lec?.title ?? "Lecture"}
-                        </span>
-                        <StatusBadge
-                          tone={lp.is_completed ? "success" : lp.is_unlocked ? "brand" : "neutral"}
-                        >
-                          {lp.is_completed ? "Completed" : lp.is_unlocked ? "Unlocked" : "Locked"}
-                        </StatusBadge>
-                      </div>
-                      {!lp.is_unlocked && reasons.length > 0 && (
-                        <p className="pl-6 text-[11px] text-[var(--warning)]">
-                          Locked: {reasons.join(" ")}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          <div className="space-y-5 lg:col-span-5">
-            <Card id="quizzes" className="p-5">
-              <SectionHeader
-                icon={<RotateCcw className="h-4 w-4" />}
-                title="Quiz Attempts"
-                description="Attempt limits and reset eligibility are evaluated for each quiz by policy."
-              />
-              <div className="mt-4 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
-                <span>Total attempts recorded</span>
-                <span className="font-bold tabular-nums">
-                  {quizAttempts.error ? "Unavailable" : quizAttempts.count ?? "Unavailable"}
-                </span>
-              </div>
-            </Card>
-
-            <Card id="tutor" className="p-5">
-              <SectionHeader
-                icon={<Sparkles className="h-4 w-4" />}
-                title="AI Learning Tutor"
-                description="The AI tutor becomes available after an approved provider and course-scoped controls are configured."
-              />
-            </Card>
-
-            <Card id="certificates" className="p-5">
-              <SectionHeader
-                icon={<Award className="h-4 w-4" />}
-                title="Certificate Eligibility"
-                description="Digital certificates become downloadable after Accountio issuance and authorized partner release."
-              />
-            </Card>
-          </div>
-        </div>
-      </div>
+      <StudentDashboardView
+        firstName={context.fullName.split(" ")[0] || "Student"}
+        todayLabel={formatKarachiDate(new Date(), {
+          weekday: "long",
+          day: "numeric",
+          month: "short",
+        })}
+        enrolledCoursesCount={roadmap.error ? "Unavailable" : courses.length}
+        pendingTasksCount={pendingCount}
+        attendancePercentLabel={attendancePercentLabel}
+        progressPercent={progressPercent}
+        activeCourse={
+          firstCourse
+            ? {
+                id: firstCourse.id,
+                title: firstCourse.title,
+                completedLectures: completedCount,
+                totalLectures: totalCount,
+                currentLectureId: nextLecture?.id,
+                currentLectureLabel: nextLecture
+                  ? `Lecture ${String(nextLecture.lectureNumber).padStart(2, "0")}: ${nextLecture.title}`
+                  : undefined,
+                allCompleted: totalCount > 0 && completedCount === totalCount,
+              }
+            : null
+        }
+        nextClass={nextClass}
+        upcomingTasks={upcomingTasks}
+        announcements={announcements}
+        upcomingClasses={upcomingClassList}
+        dataError={
+          roadmap.error ? "Some learning records could not be loaded. Please refresh." : null
+        }
+      />
     </AppShell>
   );
 }
