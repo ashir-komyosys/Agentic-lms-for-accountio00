@@ -26,14 +26,19 @@ interface ApprovalItem {
 export default function ActionCenter({
   manageAccounts,
   showAccountDirectory,
+  embedded = false,
+  initialTypeFilter = "",
 }: {
   manageAccounts: boolean;
   showAccountDirectory: boolean;
+  embedded?: boolean;
+  initialTypeFilter?: string;
 }) {
   const router = useRouter();
   const [requests, setRequests] = useState<ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("PENDING");
+  const [typeFilter, setTypeFilter] = useState(initialTypeFilter);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Record<string, string>>({});
@@ -46,7 +51,7 @@ export default function ActionCenter({
     setLoading(true);
     setRequests([]);
     setError(null);
-    fetch(`/api/v1/approvals?status=${encodeURIComponent(statusFilter)}`, {
+    fetch(`/api/v1/approvals?status=${encodeURIComponent(statusFilter)}${typeFilter ? `&type=${encodeURIComponent(typeFilter)}` : ""}`, {
       signal,
       cache: "no-store",
     })
@@ -65,7 +70,7 @@ export default function ActionCenter({
         if (!signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [statusFilter, revision]);
+  }, [statusFilter, typeFilter, revision]);
 
   const handleDecision = async (req: ApprovalItem, decision: "APPROVED" | "REJECTED" | "INFO_REQUESTED") => {
     setMessage(null);
@@ -96,25 +101,73 @@ export default function ActionCenter({
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Operational Review Queue"
-        title="Centralized Action Center"
-        description="Transactional approval queue preventing duplicate concurrent decisions across applications, quiz resets, and escalations."
-        actions={
-          <select
-            aria-label="Filter approval status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
-          >
-            <option value="PENDING">Pending</option>
-            <option value="INFO_REQUESTED">Info Requested</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-          </select>
-        }
-      />
+    <div className="space-y-5">
+      {!embedded ? (
+        <PageHeader
+          eyebrow="Operational Review Queue"
+          title="Centralized Action Center"
+          description="Transactional approval queue preventing duplicate concurrent decisions across applications, quiz resets, and escalations."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter request type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
+              >
+                <option value="">All types</option>
+                <option value="STUDENT_APPLICATION">Student Applications</option>
+                <option value="TEACHER_APPLICATION">Teacher Requests</option>
+                <option value="QUIZ_RESET">Quiz Resets</option>
+              </select>
+              <select
+                aria-label="Filter approval status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
+              >
+                <option value="PENDING">Pending</option>
+                <option value="INFO_REQUESTED">Info Requested</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+            </div>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">Approvals & Action Queue</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Review student registrations, teacher applications, and quiz reset requests transactionally.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter request type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
+            >
+              <option value="">All types</option>
+              <option value="STUDENT_APPLICATION">Student Applications</option>
+              <option value="TEACHER_APPLICATION">Teacher Requests</option>
+              <option value="QUIZ_RESET">Quiz Resets</option>
+            </select>
+            <select
+              aria-label="Filter approval status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
+            >
+              <option value="PENDING">Pending</option>
+              <option value="INFO_REQUESTED">Info Requested</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+        </div>
+      )}
 
       {error && (
         <AlertBanner tone="error" role="alert">

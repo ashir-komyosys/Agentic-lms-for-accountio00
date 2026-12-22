@@ -147,10 +147,12 @@ export function CustomRolesWorkspace({
   userName,
   userEmail,
   isDemoMode,
+  embedded = false,
 }: {
   userName: string;
   userEmail: string;
   isDemoMode: boolean;
+  embedded?: boolean;
 }) {
   const [data, setData] = useState<Payload>(emptyPayload);
   const [loading, setLoading] = useState(true);
@@ -395,26 +397,15 @@ export function CustomRolesWorkspace({
     }
   }
 
-  return (
-    <AppShell
-      roleLabel="Super Admin · Custom Roles"
-      roleCode="SUPER_ADMIN"
-      userName={userName}
-      userEmail={userEmail}
-      isDemoMode={isDemoMode}
-      navGroups={SUPER_ADMIN_NAV}
-      breadcrumbs={[
-        { label: "Super Admin", href: "/dashboard/super-admin" },
-        { label: "Permissions", href: "/dashboard/super-admin/permissions" },
-        { label: "Custom Roles" },
-      ]}
-    >
-      <div className="space-y-6">
+  const content = (
+    <div className="space-y-5">
+      {!embedded && (
         <PageHeader
           eyebrow="Governance · Organization-Scoped Roles"
           title="Custom role management"
           description="Create named permission bundles for Admin, Coordinator, Teacher, or Student accounts. Assignments are tenant-scoped, optionally time-bound, and audited."
         />
+      )}
 
         {!isDemoMode && (
           <AlertBanner tone="warning" role="alert">
@@ -979,7 +970,6 @@ export function CustomRolesWorkspace({
             )}
           </div>
         </Card>
-      </div>
 
       <PromptDialog
         open={Boolean(promptAction)}
@@ -1020,6 +1010,26 @@ export function CustomRolesWorkspace({
             : "Confirm"
         }
       />
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <AppShell
+      roleLabel="Super Admin · Custom Roles"
+      roleCode="SUPER_ADMIN"
+      userName={userName}
+      userEmail={userEmail}
+      isDemoMode={isDemoMode}
+      navGroups={SUPER_ADMIN_NAV}
+      breadcrumbs={[
+        { label: "Super Admin", href: "/dashboard/super-admin" },
+        { label: "Permissions", href: "/dashboard/super-admin/permissions" },
+        { label: "Custom Roles" },
+      ]}
+    >
+      {content}
     </AppShell>
   );
 }

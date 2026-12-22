@@ -23,9 +23,9 @@ type Organization = {
   permissions: Record<string, "ALLOW" | "DENY">;
 };
 
-type Props = { mode: "demo_mock" | "supabase"; readOnly?: boolean };
+type Props = { mode: "demo_mock" | "supabase"; readOnly?: boolean; embedded?: boolean; autoOpenCreate?: boolean };
 
-export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
+export function OrganizationsWorkspace({ mode, readOnly = false, embedded = false, autoOpenCreate = false }: Props) {
   const router = useRouter();
   const request = useRef<AbortController | null>(null);
   const [archived, setArchived] = useState(false);
@@ -71,6 +71,14 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
     void load();
     return () => request.current?.abort();
   }, [load]);
+
+  useEffect(() => {
+    if (autoOpenCreate && !readOnly) {
+      edit(null);
+      setErrorMsg("");
+      setEditorOpen(true);
+    }
+  }, [autoOpenCreate, readOnly]);
 
   function edit(organization: Organization | null) {
     setEditing(organization);
@@ -179,21 +187,38 @@ export function OrganizationsWorkspace({ mode, readOnly = false }: Props) {
   const activeOrganizations = organizations.filter((item) => item.status === "ACTIVE");
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Platform Governance"
-        title="Organization Management"
-        description={readOnly ? "View institutions within your authorized scope." : "Onboard institutions and manage their access."}
-        actions={!readOnly && <button type="button" disabled={busy || loading} onClick={() => { edit(null); setErrorMsg(""); setEditorOpen(true); }}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">
-          <Plus aria-hidden="true" className="h-4 w-4" /> Add institution
-        </button>}
-        badge={
-          <StatusBadge tone={mode === "supabase" ? "success" : "warning"}>
-            {mode === "supabase" ? "SUPABASE DATABASE" : "PERSISTENT DEMO DATA"}
-          </StatusBadge>
-        }
-      />
+    <div className="space-y-5">
+      {!embedded ? (
+        <PageHeader
+          eyebrow="Platform Governance"
+          title="Organization Management"
+          description={readOnly ? "View institutions within your authorized scope." : "Onboard institutions and manage their access."}
+          actions={!readOnly && <button type="button" disabled={busy || loading} onClick={() => { edit(null); setErrorMsg(""); setEditorOpen(true); }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">
+            <Plus aria-hidden="true" className="h-4 w-4" /> Add institution
+          </button>}
+          badge={
+            <StatusBadge tone={mode === "supabase" ? "success" : "warning"}>
+              {mode === "supabase" ? "SUPABASE DATABASE" : "PERSISTENT DEMO DATA"}
+            </StatusBadge>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">Partner Organizations</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Onboard universities and partner institutes, assign coordinators, and control status.
+            </p>
+          </div>
+          {!readOnly && (
+            <button type="button" disabled={busy || loading} onClick={() => { edit(null); setErrorMsg(""); setEditorOpen(true); }}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-white hover:bg-[var(--primary-hover)]">
+              <Plus aria-hidden="true" className="h-4 w-4" /> Create organization
+            </button>
+          )}
+        </div>
+      )}
 
       {message && <AlertBanner tone="success">{message}</AlertBanner>}
       {errorMsg && !editorOpen && (

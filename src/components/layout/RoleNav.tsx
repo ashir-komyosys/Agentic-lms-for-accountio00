@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  Activity,
   Award,
   BarChart3,
   Bell,
@@ -14,7 +13,6 @@ import {
   FlaskConical,
   GraduationCap,
   HelpCircle,
-  Layers,
   LayoutDashboard,
   LifeBuoy,
   Megaphone,
@@ -23,7 +21,6 @@ import {
   RotateCcw,
   Settings,
   Shield,
-  Sliders,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -31,50 +28,33 @@ import type { NavGroup } from "@/components/layout/AppShell";
 
 export const SUPER_ADMIN_NAV: NavGroup[] = [
   {
-    title: "Workspace",
+    title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/super-admin", icon: <LayoutDashboard className="h-4 w-4" /> },
       { label: "Users & Access", href: "/dashboard/super-admin/users", icon: <Users className="h-4 w-4" /> },
-      { label: "Organizations", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-4 w-4" />, permissionKey: "organizations.manage" },
-      { label: "Action Center", href: "/dashboard/admin/action-center", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "users.approve" },
-    ],
-  },
-  {
-    title: "Governance & Policy",
-    items: [
-      { label: "Permission Simulator", href: "/dashboard/super-admin/permissions", icon: <Shield className="h-4 w-4" />, permissionKey: "permissions.manage" },
-      { label: "Custom Roles", href: "/dashboard/super-admin/permissions/roles", icon: <Users className="h-4 w-4" />, permissionKey: "permissions.manage" },
-      { label: "Permission Templates", href: "/dashboard/super-admin/permissions/templates", icon: <Layers className="h-4 w-4" />, permissionKey: "permissions.manage" },
-      { label: "Policy Engine", href: "/dashboard/super-admin/policies", icon: <Sliders className="h-4 w-4" />, permissionKey: "policies.manage" },
-      { label: "Audit Logs", href: "/dashboard/super-admin#audit", icon: <Activity className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Academics & Research",
-    items: [
-      { label: "Courses & Batches", href: "/dashboard/admin#courses", icon: <BookOpen className="h-4 w-4" />, permissionKey: "courses.create" },
-      { label: "Academic Calendar", href: "/dashboard/super-admin/schedules", icon: <Calendar className="h-4 w-4" />, permissionKey: "schedules.manage" },
-      { label: "Resource Library", href: "/dashboard/super-admin/resources", icon: <FileCheck2 className="h-4 w-4" />, permissionKey: "resources.manage" },
-      { label: "Attendance Overview", href: "/dashboard/super-admin/attendance", icon: <QrCode className="h-4 w-4" /> },
-      { label: "Research Workspace", href: "/dashboard/super-admin/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.manage" },
-      { label: "Course Discussions", href: "/dashboard/super-admin/discussions", icon: <MessageSquareText className="h-4 w-4" />, permissionKey: "discussions.view" },
-      { label: "Group Projects", href: "/dashboard/super-admin/group-projects", icon: <Users className="h-4 w-4" />, permissionKey: "group_projects.view" },
-      { label: "Student Portfolios", href: "/dashboard/super-admin/portfolio", icon: <Award className="h-4 w-4" />, permissionKey: "portfolios.review" },
-    ],
-  },
-  {
-    title: "Credentials & Tools",
-    items: [
-      { label: "Certificates", href: "/dashboard/super-admin/certificates", icon: <Award className="h-4 w-4" />, permissionKey: "certificates.prepare" },
-      { label: "Reports & Exports", href: "/dashboard/super-admin/reports", icon: <Download className="h-4 w-4" />, permissionKey: "reports.export" },
-      { label: "Announcements", href: "/dashboard/super-admin/announcements", icon: <Megaphone className="h-4 w-4" /> },
-      { label: "Notifications", href: "/dashboard/super-admin/notifications", icon: <Bell className="h-4 w-4" /> },
-      { label: "Support Inbox", href: "/dashboard/super-admin/support", icon: <LifeBuoy className="h-4 w-4" /> },
-      { label: "Munshi Tutor", href: "/dashboard/super-admin/ai", icon: <Sparkles className="h-4 w-4" />, permissionKey: "agents.execute" },
-      { label: "Profile & Settings", href: "/dashboard/super-admin/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "Academic Management", href: "/dashboard/super-admin/academics", icon: <GraduationCap className="h-4 w-4" /> },
+      { label: "Research & AI", href: "/dashboard/super-admin/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.manage" },
+      { label: "Reports & Certificates", href: "/dashboard/super-admin/reports", icon: <BarChart3 className="h-4 w-4" />, permissionKey: "reports.export" },
+      { label: "Settings & Governance", href: "/dashboard/super-admin/settings", icon: <Settings className="h-4 w-4" /> },
     ],
   },
 ];
+
+export const SECONDARY_ROUTE_PERMISSIONS: Record<string, string> = {
+  "/dashboard/super-admin/organizations": "organizations.manage",
+  "/dashboard/super-admin/permissions": "permissions.manage",
+  "/dashboard/super-admin/permissions/roles": "permissions.manage",
+  "/dashboard/super-admin/permissions/templates": "permissions.manage",
+  "/dashboard/super-admin/policies": "policies.manage",
+  "/dashboard/super-admin/schedules": "schedules.manage",
+  "/dashboard/super-admin/resources": "resources.manage",
+  "/dashboard/super-admin/attendance": "attendance.correct",
+  "/dashboard/super-admin/certificates": "certificates.prepare",
+  "/dashboard/super-admin/ai": "agents.execute",
+  "/dashboard/super-admin/discussions": "discussions.view",
+  "/dashboard/super-admin/group-projects": "group_projects.view",
+  "/dashboard/super-admin/portfolio": "portfolios.review",
+};
 
 export const ADMIN_NAV: NavGroup[] = [
   {

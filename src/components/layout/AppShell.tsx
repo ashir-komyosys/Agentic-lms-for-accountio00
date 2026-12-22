@@ -6,13 +6,13 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   BookOpen,
-  Building2,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Home,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Menu,
@@ -20,17 +20,26 @@ import {
   QrCode,
   Search,
   Settings,
-  Sliders,
   Sparkles,
   Sun,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { Dialog } from "@/components/ui/dialog";
+import { SECONDARY_ROUTE_PERMISSIONS } from "@/components/layout/RoleNav";
 import { cn } from "@/lib/utils";
 import type { AppRoleCode } from "@/types/domain";
+
+type GlobalSearchItem = {
+  id: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  href: string;
+};
 
 export interface NavItem {
   label: string;
@@ -96,6 +105,10 @@ function WorkspaceShell({
   const [identity, setIdentity] = useState({ name: userName, email: userEmail });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [remoteSearchResults, setRemoteSearchResults] = useState<GlobalSearchItem[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [effectivePermissions, setEffectivePermissions] = useState<Set<string> | null>(null);
   const [permissionCheckComplete, setPermissionCheckComplete] = useState(false);
@@ -296,11 +309,59 @@ function WorkspaceShell({
   }, [searchQuery, visibleItems]);
 
   useEffect(() => {
+    if (!searchOpen) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await fetch(`/api/v1/search?q=${encodeURIComponent(searchQuery.trim())}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (!controller.signal.aborted) {
+            setRemoteSearchResults(Array.isArray(data.results) ? data.results : []);
+          }
+        }
+      } catch {
+        // Ignore abort / transient search fetch errors
+      } finally {
+        if (!controller.signal.aborted) setSearchLoading(false);
+      }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchOpen, searchQuery]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
     if (!permissionCheckComplete) return;
     const activeItem = navGroups
       .flatMap((group) => group.items)
       .find((item) => !item.href.includes("#") && item.href === pathname && item.permissionKey);
-    if (!activeItem || effectivePermissions?.has(activeItem.permissionKey!) === true) return;
+    const secondaryPerm = roleCode === "SUPER_ADMIN" ? SECONDARY_ROUTE_PERMISSIONS[pathname] : undefined;
+    const requiredPermission = activeItem?.permissionKey ?? secondaryPerm;
+    if (!requiredPermission || effectivePermissions?.has(requiredPermission) === true) return;
     const workspaceHome: Record<AppRoleCode, string> = {
       SUPER_ADMIN: "/dashboard/super-admin",
       ADMIN: "/dashboard/admin",
@@ -337,8 +398,9 @@ function WorkspaceShell({
     const candidates: Record<AppRoleCode, Array<{ label: string; href: string; icon: React.ReactNode }>> = {
       SUPER_ADMIN: [
         { label: "Home", href: "/dashboard/super-admin", icon: <Home className="h-4 w-4" /> },
-        { label: "Organizations", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-4 w-4" /> },
-        { label: "Policies", href: "/dashboard/super-admin/policies", icon: <Sliders className="h-4 w-4" /> },
+        { label: "Users", href: "/dashboard/super-admin/users", icon: <Users className="h-4 w-4" /> },
+        { label: "Academics", href: "/dashboard/super-admin/academics", icon: <BookOpen className="h-4 w-4" /> },
+        { label: "Settings", href: "/dashboard/super-admin/settings", icon: <Settings className="h-4 w-4" /> },
       ],
       ADMIN: [
         { label: "Home", href: "/dashboard/admin", icon: <Home className="h-4 w-4" /> },
@@ -402,8 +464,8 @@ function WorkspaceShell({
         )}
       </div>
 
-      {/* Role / Workspace Context */}
-      {(!collapsed || isMobile) && (
+      {/* Role / Workspace Context (omitted for compact 6-item Super Admin unless multi-workspace) */}
+      {(!collapsed || isMobile) && (roleCode !== "SUPER_ADMIN" || Boolean(organizationName) || availableWorkspaces.length > 1) && (
         <div className="shrink-0 border-b border-[var(--border)] px-3.5 py-3">
           <div className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary-soft)] px-3 py-2 text-xs">
             <div className="truncate font-bold text-[var(--primary-accessible)]">{roleLabel}</div>
@@ -445,10 +507,10 @@ function WorkspaceShell({
         className="acc-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4"
       >
         {visibleNavGroups.map((group) => {
-          const isGroupCollapsed = Boolean(collapsedGroups[group.title]) && (!collapsed || isMobile);
+          const isGroupCollapsed = Boolean(group.title) && Boolean(collapsedGroups[group.title]) && (!collapsed || isMobile);
           return (
-            <div key={group.title}>
-              {(!collapsed || isMobile) && (
+            <div key={group.title || "primary"}>
+              {group.title && (!collapsed || isMobile) && (
                 <button
                   type="button"
                   aria-expanded={!isGroupCollapsed}
@@ -542,7 +604,13 @@ function WorkspaceShell({
             title="Profile & Settings"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-xs font-bold text-white"
           >
-            {identity.name.slice(0, 2).toUpperCase()}
+            {identity.name
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((p) => p[0])
+              .join("")
+              .toUpperCase() || "AC"}
           </Link>
           {(!collapsed || isMobile) && (
             <Link href={settingsHref} className="min-w-0 flex-1">
@@ -601,9 +669,16 @@ function WorkspaceShell({
             </button>
 
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs sm:text-sm">
-              {breadcrumbs.map((crumb, idx) => (
+              <Link
+                href={`/dashboard/${roleSlug}`}
+                aria-label="Workspace home"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--primary-accessible)]"
+              >
+                <Home className="h-3.5 w-3.5" />
+              </Link>
+              {breadcrumbs.map((crumb) => (
                 <React.Fragment key={crumb.label}>
-                  {idx > 0 && <span className="text-[var(--text-muted)]">/</span>}
+                  <span className="text-[var(--text-muted)]">&rsaquo;</span>
                   {crumb.href ? (
                     <Link
                       href={crumb.href}
@@ -786,14 +861,94 @@ function WorkspaceShell({
               )}
             </div>
 
-            <Link
-              href={settingsHref}
-              aria-label="Account settings"
-              title="Profile & Settings"
-              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] sm:inline-flex"
-            >
-              <Settings className="h-4 w-4" />
-            </Link>
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((open) => !open)}
+                aria-label="Profile menu"
+                aria-expanded={profileMenuOpen}
+                title={`${identity.name} (${roleLabel})`}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--primary)]/25 bg-[var(--primary-subtle)] text-xs font-bold text-[var(--primary-accessible)] transition hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-white"
+              >
+                {identity.name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0])
+                  .join("")
+                  .toUpperCase() || "AC"}
+              </button>
+              {profileMenuOpen && (
+                <div className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)] acc-animate-scale-in">
+                  <div className="border-b border-[var(--border)] px-4 py-3">
+                    <p className="truncate text-xs font-bold text-[var(--text-primary)]">{identity.name}</p>
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">{identity.email}</p>
+                    <span className="mt-1 inline-block rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--primary-accessible)]">
+                      {roleCode.replaceAll("_", " ")}
+                    </span>
+                  </div>
+                  <div className="p-1.5 text-xs">
+                    <Link
+                      href={`${settingsHref}${roleCode === "SUPER_ADMIN" ? "?tab=security&section=profile" : ""}`}
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)]"
+                    >
+                      <UserRound className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      My profile
+                    </Link>
+                    <Link
+                      href={settingsHref}
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)]"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      Account settings
+                    </Link>
+                    <Link
+                      href={`${settingsHref}${roleCode === "SUPER_ADMIN" ? "?tab=security&section=security" : "#security"}`}
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)]"
+                    >
+                      <KeyRound className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      Change password
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTheme(resolvedTheme === "dark" ? "light" : "dark");
+                        setProfileMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)]"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {resolvedTheme === "dark" ? (
+                          <Sun className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        ) : (
+                          <Moon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        )}
+                        Theme preferences
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+                        {resolvedTheme === "dark" ? "Dark" : "Light"}
+                      </span>
+                    </button>
+                  </div>
+                  <div className="border-t border-[var(--border)] p-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        void handleSignOut();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-[var(--danger)] transition hover:bg-[var(--danger-bg)]"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -856,7 +1011,11 @@ function WorkspaceShell({
         </button>
       </nav>
 
-      {effectivePermissions?.has("agents.execute") && !pathname.endsWith("/ai") && (
+      {effectivePermissions?.has("agents.execute") &&
+        !pathname.endsWith("/ai") &&
+        !pathname.startsWith("/dashboard/super-admin/settings") &&
+        !pathname.startsWith("/dashboard/super-admin/users") &&
+        !pathname.startsWith("/dashboard/super-admin/research") && (
         <Link href={`/dashboard/${roleSlug}/ai`} prefetch={false}
           className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--primary)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-float)] transition-colors hover:bg-[var(--primary-hover)] lg:bottom-6 lg:right-6">
           <Sparkles className="h-4 w-4" aria-hidden="true" /> Ask Munshi Tutor
@@ -867,8 +1026,8 @@ function WorkspaceShell({
       <Dialog
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        title="Search Workspace"
-        description="Jump quickly to authorized pages and tools in your current workspace."
+        title="Search Accountio Workspace"
+        description="Find authorized users, organizations, courses, policies, reports, or actions."
       >
         <div className="space-y-3">
           <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5 focus-within:border-[var(--primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
@@ -879,41 +1038,77 @@ function WorkspaceShell({
                 if (event.key === "ArrowDown") {
                   event.preventDefault();
                   event.currentTarget.closest("dialog")?.querySelector<HTMLElement>("a[href]")?.focus();
-                } else if (event.key === "Enter" && searchMatches.length) {
-                  event.preventDefault();
-                  setSearchOpen(false);
-                  router.push(searchMatches[0].href);
+                } else if (event.key === "Enter") {
+                  const firstHref = remoteSearchResults[0]?.href ?? searchMatches[0]?.href;
+                  if (firstHref) {
+                    event.preventDefault();
+                    setSearchOpen(false);
+                    router.push(firstHref);
+                  }
                 }
               }}
               type="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Type a page, tool, or workflow…"
-              aria-label="Search authorized workspace pages"
+              placeholder="Search users, organizations, courses, policies…"
+              aria-label="Search authorized workspace records and pages"
               className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
           </div>
-          <div className="max-h-72 space-y-1 overflow-y-auto">
-            {searchMatches.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={false}
-                onClick={() => setSearchOpen(false)}
-                className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs transition hover:bg-[var(--primary-soft)]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-[var(--primary)]">{item.icon}</span>
-                  <span className="truncate font-semibold text-[var(--text-primary)]">
-                    {item.label}
-                  </span>
-                </div>
-                <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{item.group}</span>
-              </Link>
-            ))}
-            {!searchMatches.length && (
+          <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+            {searchMatches.length > 0 && (
+              <div className="space-y-1">
+                <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Workspaces & Pages
+                </p>
+                {searchMatches.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={false}
+                    onClick={() => setSearchOpen(false)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-[var(--primary-soft)]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-[var(--primary)]">{item.icon}</span>
+                      <span className="truncate font-semibold text-[var(--text-primary)]">
+                        {item.label}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{item.group || "Workspace"}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {(searchLoading || remoteSearchResults.length > 0) && (
+              <div className="space-y-1">
+                <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  {searchLoading ? "Searching records…" : "Matching Records & Actions"}
+                </p>
+                {remoteSearchResults.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    prefetch={false}
+                    onClick={() => setSearchOpen(false)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-[var(--primary-soft)]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[var(--text-primary)]">{item.title}</p>
+                      <p className="truncate text-[11px] text-[var(--text-muted)]">{item.subtitle}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                      {item.category}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {!searchLoading && !searchMatches.length && !remoteSearchResults.length && (
               <p className="py-6 text-center text-xs text-[var(--text-muted)]">
-                No matching pages in your authorized workspace.
+                No matching pages or records found in your authorized scope.
               </p>
             )}
           </div>

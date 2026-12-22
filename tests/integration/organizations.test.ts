@@ -263,7 +263,9 @@ describe("organization management with Supabase and development data", () => {
     mocks.adminFrom.mockReturnValue(query);
     const response = await getAccounts(new Request("http://localhost/api/v1/accounts?list=true"));
     expect(response.status).toBe(200);
-    expect((await response.json()).accounts).toEqual([account]);
+    expect((await response.json()).accounts).toEqual([
+      { ...account, organization_id: null, organization_name: "Accountio (Platform)" },
+    ]);
     expect(query.in).toHaveBeenCalledWith("primary_role_code", ["STUDENT", "TEACHER", "ADMIN", "ORGANIZATION_COORDINATOR"]);
     expect(query.range).toHaveBeenCalledWith(0, 20);
   });
