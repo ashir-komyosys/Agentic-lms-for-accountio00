@@ -5,7 +5,7 @@
 - All 12 demo Edge journeys passed across the V3 run and focused reruns. The teacher announcement, student notification, coordinator assignment, teacher reply and student confirmation completed in 60 seconds on the final focused run.
 - An isolated Supabase rehearsal exercised all five roles, organization lifecycle, account recovery, course and enrollment actions, private files, grading, quiz progression, QR check-in and XLSX reporting. It also exercised V3 role navigation and the mobile drawer.
 - On the corrected production-mode preview build, Edge loaded Inter, JetBrains Mono and Source Serif 4 locally on the landing, sign-in and registration pages at 390 and 1366 px. The check loaded both Latin and Greek font faces and recorded zero page errors, external font requests or horizontal overflow.
-- Supabase mode without credentials showed the configuration guard for the owner workspace. The accounts and demo endpoints returned 403. Hosted preview and hosted role acceptance are pending. [V3 release notes](V3_RELEASE_NOTES.md).
+- Supabase mode without credentials showed the configuration guard for the owner workspace. The accounts and demo endpoints returned 403. The hosted preview built successfully. Six anonymous paths, including the health API and a font asset, redirected to Vercel sign-in. Visual verification used the isolated local build. Signed-in hosted preview review and hosted role acceptance are pending. [Protected preview](https://accountio-lms-presentation-iwqmz8qvm-ashir-rehmans-projects.vercel.app). [V3 release notes](V3_RELEASE_NOTES.md).
 
 **Verification Date:** 2026-12-20  
 **Target Directory:** `D:\NEW_LMS`

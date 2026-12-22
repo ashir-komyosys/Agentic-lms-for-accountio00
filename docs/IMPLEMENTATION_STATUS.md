@@ -7,7 +7,9 @@ The first protected Vercel preview, `dpl_34YVf7B8eGfqqFNtGGc5iKmyAYcR`, failed i
 - The earlier five-role isolated Supabase rehearsal passed. All 12 V3 demo Edge journeys passed across the original run and focused reruns. The announcement-to-support workflow passed on the corrected build's source in 60 seconds after the earlier timeout.
 - The corrected 268-file source snapshot is `346FE59FBF9431EEFBA7BBB38BDE778DEDFA4C8B9C26AD23E07BAAB4432BA96B`. The preview project uses Vercel Authentication and has no hosted database credentials in Preview. The public alias still serves the stabilization deployment. [V3 release notes](V3_RELEASE_NOTES.md).
 
-Next unfinished task: Publish the corrected protected preview after exact-snapshot approval and verify hosted rendering and anonymous access denial. Hosted role acceptance and production rollout require separate verification.
+The approved replacement preview reached READY in Vercel with no hosted Supabase credentials. Six anonymous HTTPS checks redirected to Vercel sign-in. The public alias still serves stabilization and its health endpoint returned ok. [Protected preview](https://accountio-lms-presentation-iwqmz8qvm-ashir-rehmans-projects.vercel.app) · [Deployment](https://vercel.com/ashir-rehmans-projects/accountio-lms-presentation/BZNCLHBikQ46Q6Fz5bfkBGreEyRp)
+
+Next unfinished task is signed-in visual review in the protected preview. The five-role rehearsal used isolated Supabase. Hosted role acceptance and production rollout remain separate.
 
 # Stabilization release · 2026-12-21
 
