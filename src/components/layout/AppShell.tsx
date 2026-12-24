@@ -80,6 +80,22 @@ type ShellNotification = {
   actionUrl: string | null;
 };
 
+type ShellCacheEntry = {
+  settingsFetchedAt?: number;
+  sidebarCollapsed?: boolean;
+  theme?: "light" | "dark" | "system";
+  reducedMotion?: boolean;
+  sessionFetchedAt?: number;
+  identity?: { name: string; email: string };
+  effectivePermissions?: string[];
+  notificationsFetchedAt?: number;
+  notifications?: ShellNotification[];
+  unreadNotifications?: number;
+};
+
+const SHELL_CACHE_TTL_MS = 15_000;
+const shellBootstrapCache = new Map<string, ShellCacheEntry>();
+
 export function AppShell(props: AppShellProps) {
   return <WorkspaceShell key={props.userEmail + ":" + props.roleCode} {...props} />;
 }
@@ -99,13 +115,26 @@ function WorkspaceShell({
   const pathname = usePathname();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
-  const [collapsed, setCollapsed] = useState(false);
+  const cacheKey = `${userEmail}:${roleCode}`;
+  const cachedShell = shellBootstrapCache.get(cacheKey);
+  const nowOnMount = Date.now();
+  const hasFreshSession =
+    cachedShell?.sessionFetchedAt !== undefined &&
+    nowOnMount - cachedShell.sessionFetchedAt < SHELL_CACHE_TTL_MS;
+  const hasFreshSettings =
+    cachedShell?.settingsFetchedAt !== undefined &&
+    nowOnMount - cachedShell.settingsFetchedAt < SHELL_CACHE_TTL_MS;
+  const hasFreshNotifications =
+    cachedShell?.notificationsFetchedAt !== undefined &&
+    nowOnMount - cachedShell.notificationsFetchedAt < SHELL_CACHE_TTL_MS;
+
+  const [collapsed, setCollapsed] = useState(cachedShell?.sidebarCollapsed ?? false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawerRef = useRef<HTMLDialogElement>(null);
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const scrollKey = `accountio:nav-scroll:${roleCode}`;
-  const [identity, setIdentity] = useState({ name: userName, email: userEmail });
+  const [identity, setIdentity] = useState(cachedShell?.identity ?? { name: userName, email: userEmail });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [remoteSearchResults, setRemoteSearchResults] = useState<GlobalSearchItem[]>([]);
@@ -113,13 +142,23 @@ function WorkspaceShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-  const [effectivePermissions, setEffectivePermissions] = useState<Set<string> | null>(null);
-  const [permissionCheckComplete, setPermissionCheckComplete] = useState(false);
+  const [effectivePermissions, setEffectivePermissions] = useState<Set<string> | null>(
+    cachedShell?.effectivePermissions ? new Set(cachedShell.effectivePermissions) : null
+  );
+  const [permissionCheckComplete, setPermissionCheckComplete] = useState(
+    Boolean(cachedShell?.effectivePermissions)
+  );
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<ShellNotification[]>([]);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notifications, setNotifications] = useState<ShellNotification[]>(
+    cachedShell?.notifications ?? []
+  );
+  const [unreadNotifications, setUnreadNotifications] = useState(
+    cachedShell?.unreadNotifications ?? 0
+  );
   const [notificationsError, setNotificationsError] = useState("");
-  const [notificationsReady, setNotificationsReady] = useState(false);
+  const [notificationsReady, setNotificationsReady] = useState(
+    Boolean(cachedShell?.notifications)
+  );
   const [notificationsUpdating, setNotificationsUpdating] = useState(false);
   const [signoutError, setSignoutError] = useState("");
 
@@ -155,15 +194,24 @@ function WorkspaceShell({
       const response = await fetch("/api/v1/notifications", { cache: "no-store" });
       if (!response.ok) throw new Error("Notifications could not be loaded.");
       const data = await response.json();
-      setNotifications(data.notifications as ShellNotification[]);
-      setUnreadNotifications(data.unreadCount as number);
+      const nextList = data.notifications as ShellNotification[];
+      const nextUnread = data.unreadCount as number;
+      setNotifications(nextList);
+      setUnreadNotifications(nextUnread);
       setNotificationsError("");
+      const prev = shellBootstrapCache.get(cacheKey) ?? {};
+      shellBootstrapCache.set(cacheKey, {
+        ...prev,
+        notificationsFetchedAt: Date.now(),
+        notifications: nextList,
+        unreadNotifications: nextUnread,
+      });
     } catch {
       setNotificationsError("Notifications could not be loaded.");
     } finally {
       setNotificationsReady(true);
     }
-  }, []);
+  }, [cacheKey]);
 
   const updateNotificationReadState = async (
     payload: { action: "read_all" } | { action: "read"; id: string }
@@ -187,8 +235,10 @@ function WorkspaceShell({
   };
 
   useEffect(() => {
-    void refreshNotifications();
-  }, [refreshNotifications]);
+    if (!hasFreshNotifications) {
+      void refreshNotifications();
+    }
+  }, [hasFreshNotifications, refreshNotifications]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -203,25 +253,35 @@ function WorkspaceShell({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/v1/settings", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!active || !data?.settings) return;
-        let hasBrowserPreference = false;
-        try {
-          const stored = localStorage.getItem("accountio-lms-theme");
-          hasBrowserPreference = stored === "light" || stored === "dark";
-        } catch {
-          // An explicit account preference can still be applied without browser storage.
-        }
-        if (!hasBrowserPreference && data.settings.theme === "dark") setTheme("dark");
-        setCollapsed(Boolean(data.settings.sidebarCollapsed));
-        document.documentElement.classList.toggle(
-          "reduce-motion",
-          Boolean(data.settings.reducedMotion)
-        );
-      })
-      .catch(() => undefined);
+    if (!hasFreshSettings) {
+      fetch("/api/v1/settings", { cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!active || !data?.settings) return;
+          let hasBrowserPreference = false;
+          try {
+            const stored = localStorage.getItem("accountio-lms-theme");
+            hasBrowserPreference = stored === "light" || stored === "dark";
+          } catch {
+            // An explicit account preference can still be applied without browser storage.
+          }
+          if (!hasBrowserPreference && data.settings.theme === "dark") setTheme("dark");
+          setCollapsed(Boolean(data.settings.sidebarCollapsed));
+          document.documentElement.classList.toggle(
+            "reduce-motion",
+            Boolean(data.settings.reducedMotion)
+          );
+          const prev = shellBootstrapCache.get(cacheKey) ?? {};
+          shellBootstrapCache.set(cacheKey, {
+            ...prev,
+            settingsFetchedAt: Date.now(),
+            sidebarCollapsed: Boolean(data.settings.sidebarCollapsed),
+            theme: data.settings.theme,
+            reducedMotion: Boolean(data.settings.reducedMotion),
+          });
+        })
+        .catch(() => undefined);
+    }
 
     const applyUpdatedSettings = (event: Event) => {
       const settings = (
@@ -236,26 +296,45 @@ function WorkspaceShell({
       if (settings?.reducedMotion !== undefined) {
         document.documentElement.classList.toggle("reduce-motion", settings.reducedMotion);
       }
+      const prev = shellBootstrapCache.get(cacheKey) ?? {};
+      shellBootstrapCache.set(cacheKey, {
+        ...prev,
+        settingsFetchedAt: Date.now(),
+        ...(settings?.sidebarCollapsed !== undefined ? { sidebarCollapsed: settings.sidebarCollapsed } : {}),
+        ...(settings?.theme !== undefined ? { theme: settings.theme } : {}),
+        ...(settings?.reducedMotion !== undefined ? { reducedMotion: settings.reducedMotion } : {}),
+      });
     };
     window.addEventListener("accountio:user-settings-updated", applyUpdatedSettings);
     return () => {
       active = false;
       window.removeEventListener("accountio:user-settings-updated", applyUpdatedSettings);
     };
-  }, [setTheme]);
+  }, [cacheKey, hasFreshSettings, setTheme]);
 
   useEffect(() => {
+    if (hasFreshSession) return;
     let active = true;
     fetch("/api/v1/auth/session", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!active) return;
-        if (data?.user?.fullName && data.user.email) {
-          setIdentity({ name: data.user.fullName, email: data.user.email });
-        }
-        setEffectivePermissions(
-          new Set(Array.isArray(data?.effectivePermissions) ? data.effectivePermissions : [])
-        );
+        const nextIdentity =
+          data?.user?.fullName && data.user.email
+            ? { name: data.user.fullName as string, email: data.user.email as string }
+            : undefined;
+        const nextPerms: string[] = Array.isArray(data?.effectivePermissions)
+          ? data.effectivePermissions
+          : [];
+        if (nextIdentity) setIdentity(nextIdentity);
+        setEffectivePermissions(new Set(nextPerms));
+        const prev = shellBootstrapCache.get(cacheKey) ?? {};
+        shellBootstrapCache.set(cacheKey, {
+          ...prev,
+          sessionFetchedAt: Date.now(),
+          ...(nextIdentity ? { identity: nextIdentity } : {}),
+          effectivePermissions: nextPerms,
+        });
       })
       .catch(() => {
         if (active) setEffectivePermissions(new Set());
@@ -266,7 +345,7 @@ function WorkspaceShell({
     return () => {
       active = false;
     };
-  }, []);
+  }, [cacheKey, hasFreshSession]);
 
   const visibleNavGroups = useMemo(
     () =>
@@ -388,6 +467,7 @@ function WorkspaceShell({
 
   const handleSignOut = async () => {
     setSignoutError("");
+    shellBootstrapCache.clear();
     const response = await fetch("/api/v1/auth/signout", { method: "POST" }).catch(() => null);
     if (response?.ok) {
       window.location.replace("/auth/signin");
@@ -548,7 +628,6 @@ function WorkspaceShell({
                         <Link
                           href={item.href}
                           onClick={() => isMobile && setMobileOpen(false)}
-                          prefetch={false}
                           aria-current={isActive ? "page" : undefined}
                           aria-label={collapsed && !isMobile ? item.label : undefined}
                           title={collapsed && !isMobile ? item.label : undefined}

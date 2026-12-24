@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkIntegrationReadiness } from "@/lib/env";
@@ -40,7 +41,12 @@ export interface ServerAuthContext {
   subject: AuthorizationSubject;
 }
 
-export async function loadServerAuthContext(): Promise<{
+const withRequestCache =
+  typeof cache === "function"
+    ? cache
+    : <T extends (...args: never[]) => unknown>(fn: T): T => fn;
+
+export const loadServerAuthContext = withRequestCache(async function loadServerAuthContext(): Promise<{
   context: ServerAuthContext | null;
   errorCode: "NOT_CONFIGURED" | "UNAUTHENTICATED" | "PROFILE_MISSING" | null;
 }> {
@@ -319,7 +325,7 @@ export async function loadServerAuthContext(): Promise<{
     },
     errorCode: null,
   };
-}
+});
 
 export function authorizeAction(
   ctx: ServerAuthContext,

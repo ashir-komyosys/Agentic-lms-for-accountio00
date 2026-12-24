@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -30,6 +31,7 @@ const roleOptions: Array<{ code: AppRoleCode; label: string; icon: React.ReactNo
 ];
 
 export default function SignInPage() {
+  const router = useRouter();
   const [role, setRole] = useState<AppRoleCode>("TEACHER");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -124,7 +126,7 @@ export default function SignInPage() {
         if (!response.ok || !data.success) {
           throw new Error(data.message ?? "Email, password, or selected role is incorrect.");
         }
-        window.location.assign(data.redirectTo);
+        router.replace(data.redirectTo);
         return;
       }
 
@@ -159,7 +161,7 @@ export default function SignInPage() {
         );
       }
       if (sessionData.user.accountStatus !== "ACTIVE") {
-        window.location.assign("/auth/status");
+        router.replace("/auth/status");
         return;
       }
       const destination: Record<AppRoleCode, string> = {
@@ -170,7 +172,7 @@ export default function SignInPage() {
         STUDENT: "/dashboard/student",
         CUSTOM: "/auth/status",
       };
-      window.location.assign(destination[sessionData.user.primaryRole as AppRoleCode] ?? "/auth/status");
+      router.replace(destination[sessionData.user.primaryRole as AppRoleCode] ?? "/auth/status");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
     } finally {
