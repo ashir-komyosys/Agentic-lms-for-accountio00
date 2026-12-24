@@ -101,6 +101,12 @@ const SYSTEM_ROLES = [
   },
 ];
 
+const USERS_CACHE_TTL_MS = 60_000;
+const usersDirectoryCache = new Map<
+  string,
+  { accounts: ManagedUserSummary[]; totalCount: number; nextOffset: number | null; fetchedAt: number }
+>();
+
 export function UsersAccessWorkspace({
   mode,
   userName,
@@ -126,16 +132,20 @@ export function UsersAccessWorkspace({
   const [activeTab, setActiveTab] = useState<MainTab>(initialTab);
   const [rolesSubTab, setRolesSubTab] = useState<RolesSubTab>("system");
 
-  // Directory state
-  const [users, setUsers] = useState<ManagedUserSummary[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Directory state (hydrated from short-lived cache for instant back-navigation)
+  const initialCacheKey = `${userEmail}:${mode}:${initialRole}:${""}:${""}:${initialQuery}:0`;
+  const initialCached = usersDirectoryCache.get(initialCacheKey);
+  const initialHasCache = Boolean(initialCached && Date.now() - initialCached.fetchedAt < USERS_CACHE_TTL_MS);
+
+  const [users, setUsers] = useState<ManagedUserSummary[]>(initialHasCache ? initialCached!.accounts : []);
+  const [totalCount, setTotalCount] = useState(initialHasCache ? initialCached!.totalCount : 0);
+  const [loading, setLoading] = useState(!initialHasCache);
   const [search, setSearch] = useState(initialQuery);
   const [roleFilter, setRoleFilter] = useState(initialRole);
   const [orgFilter, setOrgFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [nextOffset, setNextOffset] = useState<number | null>(initialHasCache ? initialCached!.nextOffset : null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
 
@@ -186,8 +196,20 @@ export function UsersAccessWorkspace({
 
   const pageSize = 10;
 
-  const loadUsers = useCallback(async (pageOffset = offset) => {
-    setLoading(true);
+  const loadUsers = useCallback(async (pageOffset = offset, options?: { bypassCache?: boolean }) => {
+    const cacheKey = `${userEmail}:${mode}:${roleFilter}:${orgFilter}:${statusFilter}:${search}:${pageOffset}`;
+    const cached = !options?.bypassCache ? usersDirectoryCache.get(cacheKey) : undefined;
+    const hasFresh = Boolean(cached && Date.now() - cached.fetchedAt < USERS_CACHE_TTL_MS);
+
+    if (hasFresh && cached) {
+      setUsers(cached.accounts);
+      setTotalCount(cached.totalCount);
+      setNextOffset(cached.nextOffset);
+      setOffset(pageOffset);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setErrorMsg(null);
     try {
       const params = new URLSearchParams({
@@ -203,16 +225,27 @@ export function UsersAccessWorkspace({
       const res = await fetch(`/api/v1/accounts?${params}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Unable to load users.");
-      setUsers(data.accounts ?? []);
-      setTotalCount(Number(data.totalCount ?? (data.accounts ?? []).length));
-      setNextOffset(data.nextOffset ?? null);
+      const nextAccounts = (data.accounts ?? []) as ManagedUserSummary[];
+      const nextTotal = Number(data.totalCount ?? nextAccounts.length);
+      const nextPageOffset = (data.nextOffset ?? null) as number | null;
+      usersDirectoryCache.set(cacheKey, {
+        accounts: nextAccounts,
+        totalCount: nextTotal,
+        nextOffset: nextPageOffset,
+        fetchedAt: Date.now(),
+      });
+      setUsers(nextAccounts);
+      setTotalCount(nextTotal);
+      setNextOffset(nextPageOffset);
       setOffset(pageOffset);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Unable to load users.");
+      if (!hasFresh) {
+        setErrorMsg(err instanceof Error ? err.message : "Unable to load users.");
+      }
     } finally {
       setLoading(false);
     }
-  }, [offset, search, roleFilter, orgFilter, statusFilter]);
+  }, [userEmail, mode, offset, search, roleFilter, orgFilter, statusFilter]);
 
   const didMountUsersRef = useRef(false);
   useEffect(() => {
@@ -342,7 +375,8 @@ export function UsersAccessWorkspace({
       setAddEmail("");
       setAddPhone("");
       setAddOrgId("");
-      await loadUsers(0);
+      usersDirectoryCache.clear();
+      await loadUsers(0, { bypassCache: true });
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "Failed adding user.");
     } finally {
@@ -469,7 +503,8 @@ export function UsersAccessWorkspace({
       }
 
       setActionModal(null);
-      await loadUsers(offset);
+      usersDirectoryCache.clear();
+      await loadUsers(offset, { bypassCache: true });
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "Operation failed.");
     } finally {

@@ -223,24 +223,20 @@ export default async function SuperAdminDashboardPage({
   const [
     studentsTotal,
     studentsInPeriod,
-    orgsTotal,
-    activeOrgs,
+    orgsRes,
     publishedCourses,
     activeBatches,
-    pendingApprovals,
-    pendingBreakdown,
+    pendingRes,
     enrollmentSeries,
     progressRows,
     recentAudits,
   ] = await Promise.all([
     admin.from("user_profiles").select("id", { count: "exact", head: true }).eq("primary_role_code", "STUDENT").is("archived_at", null),
     studentsPeriodQuery,
-    admin.from("organizations").select("id", { count: "exact", head: true }).is("archived_at", null),
-    admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "ACTIVE").is("archived_at", null),
+    admin.from("organizations").select("status", { count: "exact" }).is("archived_at", null).limit(1000),
     admin.from("courses").select("id", { count: "exact", head: true }).eq("status", "PUBLISHED").is("archived_at", null),
     admin.from("batches").select("id", { count: "exact", head: true }).eq("status", "ACTIVE"),
-    admin.from("approval_requests").select("id", { count: "exact", head: true }).eq("status", "PENDING"),
-    admin.from("approval_requests").select("request_type").eq("status", "PENDING").limit(200),
+    admin.from("approval_requests").select("request_type", { count: "exact" }).eq("status", "PENDING").limit(200),
     enrollmentSeriesQuery,
     admin.from("course_progress").select("lecture_completion_pct").limit(1000),
     admin.from("audit_logs").select("id, action, resource_type, outcome, details, actor_user_id, created_at").order("created_at", { ascending: false }).limit(8),
@@ -255,17 +251,21 @@ export default async function SuperAdminDashboardPage({
 
   const hasErrors = [
     studentsTotal.error,
-    orgsTotal.error,
-    activeOrgs.error,
+    orgsRes.error,
     publishedCourses.error,
-    pendingApprovals.error,
+    pendingRes.error,
     recentAudits.error,
   ].some(Boolean);
 
-  const pendingList = pendingBreakdown.data ?? [];
-  const studentPending = pendingBreakdown.error ? null : pendingList.filter((r) => r.request_type === "STUDENT_APPLICATION").length;
-  const teacherPending = pendingBreakdown.error ? null : pendingList.filter((r) => r.request_type === "TEACHER_APPLICATION").length;
-  const resetPending = pendingBreakdown.error ? null : pendingList.filter((r) => r.request_type === "QUIZ_RESET").length;
+  const orgRows = orgsRes.data ?? [];
+  const orgsTotalCount = orgsRes.count ?? orgRows.length;
+  const activeOrgsCount = orgRows.filter((o) => o.status === "ACTIVE").length;
+
+  const pendingList = pendingRes.data ?? [];
+  const pendingTotalCount = pendingRes.count ?? pendingList.length;
+  const studentPending = pendingRes.error ? null : pendingList.filter((r) => r.request_type === "STUDENT_APPLICATION").length;
+  const teacherPending = pendingRes.error ? null : pendingList.filter((r) => r.request_type === "TEACHER_APPLICATION").length;
+  const resetPending = pendingRes.error ? null : pendingList.filter((r) => r.request_type === "QUIZ_RESET").length;
 
   const progressList = progressRows.data ?? [];
   let completedCount = 0;
@@ -297,15 +297,15 @@ export default async function SuperAdminDashboardPage({
       studentsDeltaLabel: studentsInPeriod.error
         ? "Period delta unavailable"
         : `+${studentsInPeriod.count ?? 0} joined (${rangeLabel})`,
-      organizations: activeOrgs.error ? null : activeOrgs.count ?? 0,
-      organizationsSublabel: orgsTotal.error
+      organizations: orgsRes.error ? null : activeOrgsCount,
+      organizationsSublabel: orgsRes.error
         ? "Total count unavailable"
-        : `${orgsTotal.count ?? 0} universities & partner institutes`,
+        : `${orgsTotalCount} universities & partner institutes`,
       activeCourses: publishedCourses.error ? null : publishedCourses.count ?? 0,
       coursesSublabel: activeBatches.error
         ? "Active batch count unavailable"
         : `${activeBatches.count ?? 0} active cohort batches`,
-      pendingApprovals: pendingApprovals.error ? null : pendingApprovals.count ?? 0,
+      pendingApprovals: pendingRes.error ? null : pendingTotalCount,
       approvalsSublabel: "Students, teachers & reset requests",
     },
     enrollmentTrend: bucketEnrollmentSeries(
@@ -326,7 +326,7 @@ export default async function SuperAdminDashboardPage({
       studentApprovals: studentPending,
       teacherRequests: teacherPending,
       quizResets: resetPending,
-      otherPending: pendingBreakdown.error
+      otherPending: pendingRes.error
         ? null
         : Math.max(0, pendingList.length - (studentPending ?? 0) - (teacherPending ?? 0) - (resetPending ?? 0)),
     },
