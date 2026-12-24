@@ -95,9 +95,46 @@ type ShellCacheEntry = {
 
 const SHELL_CACHE_TTL_MS = 15_000;
 const shellBootstrapCache = new Map<string, ShellCacheEntry>();
+const InsideAppShellContext = React.createContext(false);
+
+const ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
+  users: "Users & Access",
+  academics: "Academic Management",
+  research: "Research & AI",
+  reports: "Reports & Certificates",
+  settings: "Settings & Governance",
+  organizations: "Organizations",
+  permissions: "Roles & Permissions",
+  policies: "Policies",
+  "learning-path": "My Learning",
+  assessments: "Assessments",
+  "schedule-attendance": "Schedule & Attendance",
+  progress: "My Progress",
+  assignments: "Assignments",
+  quizzes: "Quizzes",
+  attendance: "Attendance",
+  schedules: "Timetable",
+  certificates: "Certificates",
+  portfolio: "Portfolio",
+  resources: "Resources",
+  discussions: "Discussions",
+  "group-projects": "Group Projects",
+  announcements: "Announcements",
+  notifications: "Notifications",
+  support: "Help & Support",
+  ai: "Munshi Tutor",
+};
 
 export function AppShell(props: AppShellProps) {
-  return <WorkspaceShell key={props.userEmail + ":" + props.roleCode} {...props} />;
+  const insideShell = React.useContext(InsideAppShellContext);
+  if (insideShell) {
+    return <>{props.children}</>;
+  }
+  return (
+    <InsideAppShellContext.Provider value={true}>
+      <WorkspaceShell key={props.userEmail + ":" + props.roleCode} {...props} />
+    </InsideAppShellContext.Provider>
+  );
 }
 
 function WorkspaceShell({
@@ -187,6 +224,19 @@ function WorkspaceShell({
     roleCode === "ORGANIZATION_COORDINATOR"
       ? "organization"
       : roleCode.toLowerCase().replace("_", "-");
+
+  const resolvedBreadcrumbs = useMemo(() => {
+    if (roleCode !== "SUPER_ADMIN" && roleCode !== "STUDENT") return breadcrumbs;
+    const activePath = pendingHref ?? pathname;
+    const prefix = `/dashboard/${roleSlug}`;
+    if (activePath === prefix || activePath === `${prefix}/`) {
+      return [{ label: "Dashboard" }];
+    }
+    const rest = activePath.startsWith(`${prefix}/`) ? activePath.slice(prefix.length + 1) : "";
+    const firstSeg = rest.split("/")[0] || "";
+    const label = ROUTE_BREADCRUMB_LABELS[firstSeg];
+    return label ? [{ label }] : breadcrumbs;
+  }, [breadcrumbs, pathname, pendingHref, roleCode, roleSlug]);
   const notificationsHref = `/dashboard/${roleSlug}/notifications`;
   const settingsHref = `/dashboard/${roleSlug}/settings`;
 
@@ -778,7 +828,7 @@ function WorkspaceShell({
               >
                 <Home className="h-3.5 w-3.5" />
               </Link>
-              {breadcrumbs.map((crumb) => (
+              {resolvedBreadcrumbs.map((crumb) => (
                 <React.Fragment key={crumb.label}>
                   <span className="text-[var(--text-muted)]">&rsaquo;</span>
                   {crumb.href ? (
