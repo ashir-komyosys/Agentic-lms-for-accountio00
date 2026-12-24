@@ -106,16 +106,34 @@ export const loadServerAuthContext = withRequestCache(async function loadServerA
   }
 
   const supabase = await createSupabaseServerClient();
-  let authResult = await supabase.auth.getUser();
-  if (authResult.error?.name === "AuthRetryableFetchError") {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    authResult = await supabase.auth.getUser();
-  }
-  const { user } = authResult.data;
-  const authError = authResult.error;
+  // Fast path: verify JWT claims locally via getClaims() to avoid a duplicate
+  // Supabase Auth network roundtrip (middleware already validates/refreshes tokens).
+  let userId: string | undefined;
+  let authEmailRaw: string | undefined;
+  let emailConfirmedFromAuth: boolean | undefined;
 
-  if (authError || !user) {
-    return { context: null, errorCode: "UNAUTHENTICATED" };
+  const claimsResult = await supabase.auth.getClaims();
+  const claims = claimsResult.data?.claims as
+    | { sub?: string; email?: string; user_metadata?: { email_verified?: boolean } }
+    | undefined;
+  if (!claimsResult.error && claims?.sub) {
+    userId = claims.sub;
+    authEmailRaw = typeof claims.email === "string" ? claims.email : undefined;
+    if (typeof claims.user_metadata?.email_verified === "boolean") {
+      emailConfirmedFromAuth = claims.user_metadata.email_verified;
+    }
+  } else {
+    let authResult = await supabase.auth.getUser();
+    if (authResult.error?.name === "AuthRetryableFetchError") {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      authResult = await supabase.auth.getUser();
+    }
+    if (authResult.error || !authResult.data.user) {
+      return { context: null, errorCode: "UNAUTHENTICATED" };
+    }
+    userId = authResult.data.user.id;
+    authEmailRaw = authResult.data.user.email ?? undefined;
+    emailConfirmedFromAuth = Boolean(authResult.data.user.email_confirmed_at);
   }
 
   const db = createSupabaseAdminClient();
@@ -123,23 +141,34 @@ export const loadServerAuthContext = withRequestCache(async function loadServerA
   const { data: loadedProfile, error: profileError } = await db
     .from("user_profiles")
     .select("*")
-    .eq("id", user.id)
+    .eq("id", userId)
     .single();
 
   if (profileError || !loadedProfile || loadedProfile.archived_at || loadedProfile.account_status === "SUSPENDED") {
     return { context: null, errorCode: "PROFILE_MISSING" };
   }
 
-  // Supabase Auth is authoritative for email verification. Keep the application
-  // profile in sync so invited accounts can become usable after accepting their link.
+  // If the local profile is still unverified/pending or email differs, confirm
+  // authoritatively via Supabase Auth getUser() and sync once.
   let profile = loadedProfile;
-  const authEmail = user.email?.trim().toLowerCase();
-  const emailVerified = Boolean(user.email_confirmed_at);
+  if (emailConfirmedFromAuth === undefined) {
+    if (!profile.email_verified || profile.account_status === "PENDING_EMAIL") {
+      const { data: authData, error: authErr } = await supabase.auth.getUser();
+      if (authErr || !authData.user) return { context: null, errorCode: "UNAUTHENTICATED" };
+      authEmailRaw = authData.user.email ?? authEmailRaw;
+      emailConfirmedFromAuth = Boolean(authData.user.email_confirmed_at);
+    } else {
+      emailConfirmedFromAuth = Boolean(profile.email_verified);
+    }
+  }
+
+  const authEmail = authEmailRaw?.trim().toLowerCase();
+  const emailVerified = emailConfirmedFromAuth;
   if (profile.email_verified !== emailVerified || (authEmail && String(profile.email).toLowerCase() !== authEmail)
       || (emailVerified && profile.account_status === "PENDING_EMAIL")) {
-    const { error } = await db.rpc("sync_auth_profile", { actor: user.id });
+    const { error } = await db.rpc("sync_auth_profile", { actor: userId });
     if (error) return { context: null, errorCode: "PROFILE_MISSING" };
-    const { data } = await db.from("user_profiles").select("*").eq("id", user.id).single();
+    const { data } = await db.from("user_profiles").select("*").eq("id", userId).single();
     if (!data || data.archived_at || data.account_status === "SUSPENDED" || data.email_verified !== emailVerified)
       return { context: null, errorCode: "PROFILE_MISSING" };
     profile = data;
@@ -178,18 +207,18 @@ export const loadServerAuthContext = withRequestCache(async function loadServerA
           organizations ( name, status, archived_at )
         `
         )
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .eq("is_active", true),
     db
         .from("organization_memberships")
         .select("organization_id,membership_role,organizations!inner(status,archived_at)")
         .eq("organizations.status","ACTIVE").is("organizations.archived_at",null)
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .eq("status", "ACTIVE"),
     db
         .from("user_permission_overrides")
         .select("organization_id, effect, expires_at, permissions ( key )")
-        .eq("user_id", user.id),
+        .eq("user_id", userId),
   ]);
 
   const activeOrgMemberships = (memberships ?? []).map((m) => m.organization_id as string);

@@ -214,11 +214,16 @@ export function UsersAccessWorkspace({
     }
   }, [offset, search, roleFilter, orgFilter, statusFilter]);
 
+  const didMountUsersRef = useRef(false);
   useEffect(() => {
-    if (activeTab === "users") {
-      const timer = setTimeout(() => void loadUsers(0), 180);
-      return () => clearTimeout(timer);
+    if (activeTab !== "users") return;
+    if (!didMountUsersRef.current) {
+      didMountUsersRef.current = true;
+      void loadUsers(0);
+      return;
     }
+    const timer = setTimeout(() => void loadUsers(0), 180);
+    return () => clearTimeout(timer);
   }, [activeTab, search, roleFilter, orgFilter, statusFilter, loadUsers]);
 
   useEffect(() => {
