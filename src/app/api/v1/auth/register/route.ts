@@ -152,9 +152,21 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error: "REGISTRATION_FAILED",
-        message: "Unable to create user account.",
+        message: signUpError?.message || "Unable to create user account.",
       },
       { status: 400 }
+    );
+  }
+
+  // Supabase Auth returns an empty identities array when the email is already registered
+  // (to prevent enumeration when email confirmation is enabled).
+  if (Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
+    return NextResponse.json(
+      {
+        error: "EMAIL_ALREADY_REGISTERED",
+        message: "An account with this email already exists. Sign in or reset your password instead.",
+      },
+      { status: 409 }
     );
   }
 
@@ -163,9 +175,39 @@ export async function POST(request: Request) {
   const { data: applicationId, error } = await admin.rpc("register_application", {
     p_user: signUpData.user.id, p_email: email.toLowerCase(), p_form: form,
   });
-  if (error || !applicationId) return NextResponse.json({
-    error: "APPLICATION_FAILED", message: "Your application could not be saved. Contact support before registering again.",
-  }, { status: 409 });
+  if (error || !applicationId) {
+    if (error?.code === "23505") {
+      return NextResponse.json(
+        {
+          error: "EMAIL_ALREADY_REGISTERED",
+          message: "An account with this email already exists. Sign in or reset your password instead.",
+        },
+        { status: 409 }
+      );
+    }
+    if (error?.code === "P0002") {
+      if (!signUpData.user.email_confirmed_at) {
+        await admin.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+      }
+      return NextResponse.json(
+        {
+          error: "ORGANIZATION_UNAVAILABLE",
+          message: "The selected university or institute is not active. Please choose another organization.",
+        },
+        { status: 422 }
+      );
+    }
+    if (!signUpData.user.email_confirmed_at) {
+      await admin.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+    }
+    return NextResponse.json({
+      error: "APPLICATION_FAILED",
+      message:
+        error?.code === "42501"
+          ? "This email already has an active invitation or cannot be registered publicly. Check your email or contact support."
+          : "Your application could not be saved. Please try again or contact support.",
+    }, { status: 409 });
+  }
   return NextResponse.json(
     {
       success: true,
