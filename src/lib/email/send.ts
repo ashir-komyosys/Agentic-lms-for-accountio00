@@ -82,9 +82,9 @@ export function buildApprovalEmailContent(params: {
   loginUrl: string;
 }) {
   const safeName = params.fullName.trim() || "Applicant";
-  const subject = "Your Accountio AI Academy Application Has Been Approved";
+  const subject = "Congratulations! Your Accountio AI Academy Application Is Approved";
   const text = [
-    `Hello ${safeName},`,
+    `Congratulations ${safeName}!`,
     "",
     `Your ${params.roleLabel} application on Accountio AI Academy has been approved.`,
     "You can now sign in to your workspace using the link below:",
@@ -96,9 +96,9 @@ export function buildApprovalEmailContent(params: {
 
   const html = `
     <div style="font-family: Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #191817; line-height: 1.6;">
-      <h2 style="color: #EA5003; margin-bottom: 8px;">Application Approved</h2>
+      <h2 style="color: #EA5003; margin-bottom: 8px;">Congratulations! Application Approved</h2>
       <p>Hello <strong>${safeName.replace(/[<>&"]/g, "")}</strong>,</p>
-      <p>Your <strong>${params.roleLabel}</strong> application on <strong>Accountio AI Academy</strong> has been approved.</p>
+      <p>Congratulations! Your <strong>${params.roleLabel}</strong> application on <strong>Accountio AI Academy</strong> has been approved.</p>
       <p style="margin: 24px 0;">
         <a href="${params.loginUrl}" style="display: inline-block; background-color: #EA5003; color: #FFFFFF; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 10px;">
           Sign in to Accountio LMS
@@ -107,6 +107,45 @@ export function buildApprovalEmailContent(params: {
       <p style="font-size: 13px; color: #53565D;">
         Or copy and paste this link into your browser:<br />
         <a href="${params.loginUrl}" style="color: #B93D00;">${params.loginUrl}</a>
+      </p>
+      <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 24px 0;" />
+      <p style="font-size: 12px; color: #686B73;">Accountio AI Academy · accountio.ai</p>
+    </div>
+  `.trim();
+
+  return { subject, text, html };
+}
+
+export function buildRejectionEmailContent(params: {
+  fullName: string;
+  roleLabel: "Student" | "Teacher";
+  reason?: string;
+}) {
+  const safeName = params.fullName.trim() || "Applicant";
+  const reasonLine = params.reason?.trim()
+    ? `Reviewer note: ${params.reason.trim()}`
+    : "";
+  const subject = "Update on Your Accountio AI Academy Application";
+  const text = [
+    `Hello ${safeName},`,
+    "",
+    `We regret to inform you that your ${params.roleLabel} application on Accountio AI Academy was not approved at this time.`,
+    ...(reasonLine ? ["", reasonLine] : []),
+    "",
+    "If you believe this was in error or need further clarification, please contact your institution coordinator or Accountio support.",
+    "",
+    "Best regards,",
+    "Accountio AI Academy",
+  ].join("\n");
+
+  const html = `
+    <div style="font-family: Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #191817; line-height: 1.6;">
+      <h2 style="color: #B42318; margin-bottom: 8px;">Application Status Update</h2>
+      <p>Hello <strong>${safeName.replace(/[<>&"]/g, "")}</strong>,</p>
+      <p>We regret to inform you that your <strong>${params.roleLabel}</strong> application on <strong>Accountio AI Academy</strong> was not approved at this time.</p>
+      ${reasonLine ? `<p style="background: #FFF0EE; border-left: 3px solid #B42318; padding: 10px 14px; font-size: 13px; color: #53565D;">${reasonLine.replace(/[<>&"]/g, "")}</p>` : ""}
+      <p style="font-size: 13px; color: #53565D;">
+        If you need clarification or wish to reapply, please contact your institution coordinator or Accountio support.
       </p>
       <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 24px 0;" />
       <p style="font-size: 12px; color: #686B73;">Accountio AI Academy · accountio.ai</p>
