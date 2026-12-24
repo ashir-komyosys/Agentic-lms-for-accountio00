@@ -201,6 +201,12 @@ export async function POST(request: Request) {
     return academicRequest(context, "academic_quizzes", { action: "review_reset", requestId, ...parsed.data });
   }
 
+  // Ensure applicant email_verified / PENDING_APPROVAL state is synced from Supabase Auth
+  // even if the user verified their email link without revisiting /auth/status.
+  if (reqRow.applicant_user_id) {
+    await admin.rpc("sync_auth_profile", { actor: reqRow.applicant_user_id });
+  }
+
   // Execute transactional atomic decision via PostgreSQL function
   const { data: updated, error: rpcError } = await admin.rpc("review_application", {
     p_request_id: requestId,
