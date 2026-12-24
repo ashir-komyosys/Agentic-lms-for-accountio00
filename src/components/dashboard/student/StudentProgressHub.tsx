@@ -55,6 +55,9 @@ interface StudentProgressHubProps {
   canPortfolio?: boolean;
 }
 
+const PROGRESS_CACHE_TTL_MS = 60_000;
+let progressOverviewCache: { metrics: OverviewMetrics; fetchedAt: number } | null = null;
+
 export function StudentProgressHub({
   isDemoMode = false,
   canReports = true,
@@ -67,8 +70,13 @@ export function StudentProgressHub({
     return "overview";
   });
 
-  const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
+  const hasFreshProgress = Boolean(
+    progressOverviewCache && Date.now() - progressOverviewCache.fetchedAt < PROGRESS_CACHE_TTL_MS
+  );
+  const [metrics, setMetrics] = useState<OverviewMetrics | null>(
+    hasFreshProgress ? progressOverviewCache!.metrics : null
+  );
+  const [loading, setLoading] = useState(!hasFreshProgress);
   const [errorMessage, setErrorMessage] = useState("");
 
   const loadOverview = useCallback(async () => {
@@ -182,7 +190,7 @@ export function StudentProgressHub({
         ? Math.round(gradeSamples.reduce((a, b) => a + b, 0) / gradeSamples.length)
         : null;
 
-      setMetrics({
+      const nextMetrics: OverviewMetrics = {
         courseId: course?.id ?? "",
         courseTitle: course?.title ?? "No active course enrollment",
         batchName: course?.batchName ?? "Enrolled cohort",
@@ -199,7 +207,9 @@ export function StudentProgressHub({
           completionPct === 100 && pendingAssignments + pendingQuizzes === 0
             ? "Eligible"
             : "In progress",
-      });
+      };
+      progressOverviewCache = { metrics: nextMetrics, fetchedAt: Date.now() };
+      setMetrics(nextMetrics);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Could not load academic progress."

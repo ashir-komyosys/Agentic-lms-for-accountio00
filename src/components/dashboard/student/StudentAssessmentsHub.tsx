@@ -142,6 +142,16 @@ function statusTone(status: string | undefined): "success" | "warning" | "info" 
   return "warning";
 }
 
+const ASSESSMENTS_CACHE_TTL_MS = 60_000;
+let assessmentsCache: {
+  assignments: Assignment[];
+  submissions: Submission[];
+  quizzes: Quiz[];
+  attempts: Attempt[];
+  maxUploadMb: number;
+  fetchedAt: number;
+} | null = null;
+
 export function StudentAssessmentsHub() {
   const [activeTab, setActiveTab] = useState<AssessmentTab>(() => {
     if (typeof window === "undefined") return "assignments";
@@ -157,15 +167,30 @@ export function StudentAssessmentsHub() {
     return "all";
   });
 
-  const [assignments, setAssignments] = useState<Assignment[]>([]);
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
-  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
-  const [attempts, setAttempts] = useState<Attempt[]>([]);
-  const [selectedId, setSelectedId] = useState("");
+  const hasFreshAssessments = Boolean(
+    assessmentsCache && Date.now() - assessmentsCache.fetchedAt < ASSESSMENTS_CACHE_TTL_MS
+  );
+  const [assignments, setAssignments] = useState<Assignment[]>(
+    hasFreshAssessments ? assessmentsCache!.assignments : []
+  );
+  const [submissions, setSubmissions] = useState<Submission[]>(
+    hasFreshAssessments ? assessmentsCache!.submissions : []
+  );
+  const [quizzes, setQuizzes] = useState<Quiz[]>(
+    hasFreshAssessments ? assessmentsCache!.quizzes : []
+  );
+  const [attempts, setAttempts] = useState<Attempt[]>(
+    hasFreshAssessments ? assessmentsCache!.attempts : []
+  );
+  const [selectedId, setSelectedId] = useState(() =>
+    hasFreshAssessments ? assessmentsCache!.assignments[0]?.id ?? "" : ""
+  );
   const [files, setFiles] = useState<Record<string, Uploaded>>({});
   const [notes, setNotes] = useState("");
-  const [maxUploadMb, setMaxUploadMb] = useState(10);
-  const [loading, setLoading] = useState(true);
+  const [maxUploadMb, setMaxUploadMb] = useState(
+    hasFreshAssessments ? assessmentsCache!.maxUploadMb : 10
+  );
+  const [loading, setLoading] = useState(!hasFreshAssessments);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -192,8 +217,12 @@ export function StudentAssessmentsHub() {
     totalMarks: number;
   } | null>(null);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (bypassCache = false) => {
+    const fresh =
+      !bypassCache &&
+      assessmentsCache &&
+      Date.now() - assessmentsCache.fetchedAt < ASSESSMENTS_CACHE_TTL_MS;
+    if (!fresh) setLoading(true);
     setErrorMessage("");
     try {
       const [aRes, qRes] = await Promise.all([
@@ -209,12 +238,22 @@ export function StudentAssessmentsHub() {
       const nextSubmissions = (aData.submissions ?? []) as Submission[];
       const nextQuizzes = (qData.quizzes ?? []) as Quiz[];
       const nextAttempts = (qData.attempts ?? []) as Attempt[];
+      const nextMaxUploadMb = Math.min(aData.maxUploadMb ?? 10, hosted ? courseworkLimitMb : Infinity);
+
+      assessmentsCache = {
+        assignments: nextAssignments,
+        submissions: nextSubmissions,
+        quizzes: nextQuizzes,
+        attempts: nextAttempts,
+        maxUploadMb: nextMaxUploadMb,
+        fetchedAt: Date.now(),
+      };
 
       setAssignments(nextAssignments);
       setSubmissions(nextSubmissions);
       setQuizzes(nextQuizzes);
       setAttempts(nextAttempts);
-      setMaxUploadMb(Math.min(aData.maxUploadMb ?? 10, hosted ? courseworkLimitMb : Infinity));
+      setMaxUploadMb(nextMaxUploadMb);
 
       setSelectedId((current) => {
         if (current && nextAssignments.some((a) => a.id === current)) return current;
@@ -284,7 +323,7 @@ export function StudentAssessmentsHub() {
     );
     setActiveAttempt(null);
     setRemaining(0);
-    await loadAll();
+    await loadAll(true);
   }, [activeAttempt, answers, loadAll]);
 
   useEffect(() => {
@@ -451,7 +490,7 @@ export function StudentAssessmentsHub() {
       );
       setFiles({});
       setNotes("");
-      await loadAll();
+      await loadAll(true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Submission failed.");
     } finally {
@@ -472,7 +511,7 @@ export function StudentAssessmentsHub() {
     const data = await response.json();
     if (!response.ok) {
       setErrorMessage(data.message ?? data.error ?? "Unable to start quiz.");
-      await loadAll();
+      await loadAll(true);
       return;
     }
     setActiveAttempt(data.attempt);

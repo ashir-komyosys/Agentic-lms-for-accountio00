@@ -46,24 +46,36 @@ type Course = {
   modules: Array<{ id: string; moduleNumber: number; title: string; lectures: Lecture[] }>;
 };
 
+const LEARNING_PATH_CACHE_TTL_MS = 60_000;
+let learningPathCache: { courses: Course[]; fetchedAt: number } | null = null;
+
 export function LearningPathWorkspace() {
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [selectedCourseId, setSelectedCourseId] = useState(() =>
-    typeof window === "undefined"
-      ? ""
-      : new URLSearchParams(window.location.search).get("courseId") ?? ""
+  const hasFreshInit = Boolean(
+    learningPathCache && Date.now() - learningPathCache.fetchedAt < LEARNING_PATH_CACHE_TTL_MS
   );
+  const [courses, setCourses] = useState<Course[]>(hasFreshInit ? learningPathCache!.courses : []);
+  const [selectedCourseId, setSelectedCourseId] = useState(() => {
+    if (typeof window !== "undefined") {
+      const fromUrl = new URLSearchParams(window.location.search).get("courseId");
+      if (fromUrl) return fromUrl;
+    }
+    if (hasFreshInit && learningPathCache?.courses[0]) {
+      return learningPathCache.courses[0].enrollmentId ?? learningPathCache.courses[0].id ?? "";
+    }
+    return "";
+  });
   const [selectedLectureId, setSelectedLectureId] = useState(() =>
     typeof window === "undefined"
       ? ""
       : new URLSearchParams(window.location.search).get("lectureId") ?? ""
   );
   const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasFreshInit);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (bypassCache = false) => {
+    const fresh = !bypassCache && learningPathCache && Date.now() - learningPathCache.fetchedAt < LEARNING_PATH_CACHE_TTL_MS;
+    if (!fresh) setLoading(true);
     try {
       const response = await fetch("/api/v1/learning-path", { cache: "no-store" });
       const data = await response.json();
@@ -71,6 +83,7 @@ export function LearningPathWorkspace() {
         throw new Error(data.message ?? data.error ?? "Could not load your learning path.");
       }
       const nextCourses = data.courses as Course[];
+      learningPathCache = { courses: nextCourses, fetchedAt: Date.now() };
       setCourses(nextCourses);
       setSelectedCourseId((current) => {
         const match = nextCourses.find(c => c.enrollmentId === current || c.id === current) ?? nextCourses[0];
@@ -126,7 +139,7 @@ export function LearningPathWorkspace() {
         throw new Error(data.message ?? data.error ?? "Could not record lecture completion.");
       }
       setMessage("Lecture activity completed. Your next steps have been recalculated.");
-      await load();
+      await load(true);
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Could not record lecture completion."

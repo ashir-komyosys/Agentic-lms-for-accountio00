@@ -30,6 +30,9 @@ type AttendanceSummaryData = {
   } | null;
 };
 
+const SCHEDULE_SUMMARY_CACHE_TTL_MS = 60_000;
+let scheduleSummaryCache: { summary: AttendanceSummaryData; fetchedAt: number } | null = null;
+
 export function StudentScheduleAttendanceHub() {
   const [activeTab, setActiveTab] = useState<ScheduleAttendanceTab>(() => {
     if (typeof window === "undefined") return "timetable";
@@ -38,14 +41,21 @@ export function StudentScheduleAttendanceHub() {
       : "timetable";
   });
 
-  const [summary, setSummary] = useState<AttendanceSummaryData>({
-    activeSession: null,
-    presentCount: 0,
-    absentCount: 0,
-    percentage: 0,
-    recent: [],
-    nextClass: null,
-  });
+  const hasFreshSummary = Boolean(
+    scheduleSummaryCache && Date.now() - scheduleSummaryCache.fetchedAt < SCHEDULE_SUMMARY_CACHE_TTL_MS
+  );
+  const [summary, setSummary] = useState<AttendanceSummaryData>(
+    hasFreshSummary
+      ? scheduleSummaryCache!.summary
+      : {
+          activeSession: null,
+          presentCount: 0,
+          absentCount: 0,
+          percentage: 0,
+          recent: [],
+          nextClass: null,
+        }
+  );
 
   const loadSummary = useCallback(async () => {
     try {
@@ -88,7 +98,7 @@ export function StudentScheduleAttendanceHub() {
         classes[0] ??
         null;
 
-      setSummary({
+      const nextSummary: AttendanceSummaryData = {
         activeSession,
         presentCount,
         absentCount,
@@ -105,7 +115,9 @@ export function StudentScheduleAttendanceHub() {
         nextClass: nextClass
           ? { title: nextClass.title, teacherName: nextClass.teacherName }
           : null,
-      });
+      };
+      scheduleSummaryCache = { summary: nextSummary, fetchedAt: Date.now() };
+      setSummary(nextSummary);
     } catch {
       // Keep default empty summary cleanly
     }
