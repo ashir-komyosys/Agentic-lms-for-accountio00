@@ -129,6 +129,7 @@ function WorkspaceShell({
     nowOnMount - cachedShell.notificationsFetchedAt < SHELL_CACHE_TTL_MS;
 
   const [collapsed, setCollapsed] = useState(cachedShell?.sidebarCollapsed ?? false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawerRef = useRef<HTMLDialogElement>(null);
   const drawerTrigger = useRef<HTMLElement | null>(null);
@@ -233,6 +234,10 @@ function WorkspaceShell({
       setNotificationsUpdating(false);
     }
   };
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   useEffect(() => {
     if (!hasFreshNotifications) {
@@ -618,16 +623,20 @@ function WorkspaceShell({
               {!isGroupCollapsed && (
                 <ul className="space-y-0.5">
                   {group.items.map((item) => {
-                    const mappedStudentParent = roleCode === "STUDENT" ? STUDENT_ROUTE_GROUPS[pathname] : undefined;
+                    const effectivePath = pendingHref ?? pathname;
+                    const mappedStudentParent = roleCode === "STUDENT" ? STUDENT_ROUTE_GROUPS[effectivePath] : undefined;
                     const isActive =
-                      pathname === item.href ||
+                      effectivePath === item.href ||
                       mappedStudentParent === item.href ||
-                      (item.href.split("/").length > 3 && pathname.startsWith(item.href));
+                      (item.href.split("/").length > 3 && effectivePath.startsWith(item.href));
                     return (
                       <li key={item.href}>
                         <Link
                           href={item.href}
-                          onClick={() => isMobile && setMobileOpen(false)}
+                          onClick={() => {
+                            if (item.href !== pathname) setPendingHref(item.href);
+                            if (isMobile) setMobileOpen(false);
+                          }}
                           aria-current={isActive ? "page" : undefined}
                           aria-label={collapsed && !isMobile ? item.label : undefined}
                           title={collapsed && !isMobile ? item.label : undefined}
@@ -740,7 +749,15 @@ function WorkspaceShell({
       )}
 
       {/* Main Content Column */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {pendingHref && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-[var(--primary-soft)]"
+          >
+            <div className="h-full w-1/2 animate-pulse bg-[var(--primary)]" />
+          </div>
+        )}
         {/* Top Header */}
         <header className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur-md lg:px-6">
           <div className="flex min-w-0 items-center gap-3">

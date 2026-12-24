@@ -15,6 +15,15 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  // Skip Auth network validation on Next.js background route prefetches so
+  // prefetching sidebar links does not trigger parallel Supabase Auth roundtrips.
+  if (
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch"
+  ) {
+    return response;
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return response;
