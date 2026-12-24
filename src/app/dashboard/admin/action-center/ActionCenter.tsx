@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CheckSquare, XCircle } from "lucide-react";
+import { CheckCircle2, CheckSquare, Mail, XCircle } from "lucide-react";
 import {
   AlertBanner,
   Card,
@@ -21,6 +21,7 @@ interface ApprovalItem {
   status: string;
   version: number;
   created_at: string;
+  applicant_email_verified?: boolean | null;
 }
 
 export default function ActionCenter({
@@ -42,6 +43,7 @@ export default function ActionCenter({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Record<string, string>>({});
+  const [resendingId, setResendingId] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [revision, refresh] = useState(0);
 
@@ -97,6 +99,30 @@ export default function ActionCenter({
       setMessage(`${req.request_code} marked as ${decision}.`);
       refresh((n) => n + 1);
       router.refresh();
+    }
+  };
+
+  const handleResendVerification = async (req: ApprovalItem) => {
+    setMessage(null);
+    setError(null);
+    setResendingId(req.id);
+    try {
+      const res = await fetch("/api/v1/approvals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: req.id, action: "resend_verification" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.message ?? "Could not resend verification email.");
+      } else {
+        setMessage(data.message ?? `Verification email resent for ${req.request_code}.`);
+        if (data.alreadyVerified) refresh((n) => n + 1);
+      }
+    } catch {
+      setError("Network error while resending verification email.");
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -203,6 +229,9 @@ export default function ActionCenter({
                       {req.request_code}
                     </span>
                     <StatusBadge tone="neutral">{req.request_type.replaceAll("_", " ")}</StatusBadge>
+                    {live && req.request_type !== "QUIZ_RESET" && req.applicant_email_verified === false && (
+                      <StatusBadge tone="warning">Email unverified</StatusBadge>
+                    )}
                   </div>
                   <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{req.title}</p>
                   {live && req.request_type !== "QUIZ_RESET" && req.status === "PENDING" && (
@@ -248,6 +277,17 @@ export default function ActionCenter({
                   </StatusBadge>
                   {req.status === "PENDING" && (
                     <>
+                      {live && req.request_type !== "QUIZ_RESET" && req.applicant_email_verified === false && (
+                        <button
+                          type="button"
+                          disabled={resendingId === req.id}
+                          onClick={() => void handleResendVerification(req)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary-accessible)] disabled:opacity-50"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          {resendingId === req.id ? "Sending…" : "Resend verification"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDecision(req, "APPROVED")}

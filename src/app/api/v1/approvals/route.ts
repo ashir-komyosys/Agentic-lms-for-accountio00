@@ -1,7 +1,7 @@
 import { academicRequest } from "@/lib/supabase/academic";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkIntegrationReadiness, getServerEnv } from "@/lib/env";
 import { buildApprovalEmailContent, buildRejectionEmailContent, sendTransactionalEmail } from "@/lib/email/send";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("approval_requests")
-    .select("id,request_code,request_type,organization_id,assigned_reviewer_role,title,reason,status,version,created_at")
+    .select("id,request_code,request_type,organization_id,assigned_reviewer_role,applicant_user_id,title,reason,status,version,created_at")
     .in("request_type", ["STUDENT_APPLICATION","TEACHER_APPLICATION","QUIZ_RESET"])
     .order("created_at", { ascending: false })
     .limit(100);
@@ -80,7 +80,37 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "QUERY_FAILED", message: "Could not load approvals." }, { status: 500 });
   }
 
-  return NextResponse.json({ requests: (data ?? []).filter(row => authorizeAction(context, requiredApprovalPermission(row.request_type), { organizationId: row.organization_id }).allowed) });
+  const authorizedRows = (data ?? []).filter((row) =>
+    authorizeAction(context, requiredApprovalPermission(row.request_type), {
+      organizationId: row.organization_id,
+    }).allowed
+  );
+
+  const applicantIds = [
+    ...new Set(
+      authorizedRows
+        .map((row) => row.applicant_user_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
+  const { data: profiles } = applicantIds.length
+    ? await supabase
+        .from("user_profiles")
+        .select("id,email_verified")
+        .in("id", applicantIds)
+    : { data: [] };
+  const verifiedByUserId = new Map(
+    (profiles ?? []).map((p) => [p.id as string, Boolean(p.email_verified)])
+  );
+
+  return NextResponse.json({
+    requests: authorizedRows.map((row) => ({
+      ...row,
+      applicant_email_verified: row.applicant_user_id
+        ? verifiedByUserId.get(row.applicant_user_id) ?? false
+        : null,
+    })),
+  });
 }
 
 export async function POST(request: Request) {
@@ -94,6 +124,102 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null);
   const requestId = body?.requestId as string | undefined;
+  const action = body?.action as string | undefined;
+
+  if (action === "resend_verification") {
+    if (!requestId || !z.uuid().safeParse(requestId).success) {
+      return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
+    }
+    if (context.mode === "demo_mock") {
+      return NextResponse.json({
+        sent: true,
+        message: "Demo mode accounts are pre-verified; no email was sent.",
+      });
+    }
+    if (
+      !context.emailVerified ||
+      context.accountStatus !== "ACTIVE" ||
+      !["SUPER_ADMIN", "ADMIN", "ORGANIZATION_COORDINATOR"].includes(context.primaryRole) ||
+      (context.primaryRole === "ADMIN" &&
+        !context.assignedRoles.some(
+          (r) => r.roleCode === "ADMIN" && !r.organizationId && !r.customRoleId
+        ))
+    ) {
+      return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    }
+
+    const admin = createSupabaseAdminClient();
+    let lookup = admin
+      .from("approval_requests")
+      .select("id,request_type,organization_id,applicant_user_id")
+      .eq("id", requestId);
+    if (context.primaryRole === "ORGANIZATION_COORDINATOR") {
+      lookup = lookup
+        .in("organization_id", context.subject.activeOrgMemberships)
+        .eq("assigned_reviewer_role", context.primaryRole)
+        .eq("request_type", "STUDENT_APPLICATION");
+    }
+    const { data: reqRow, error } = await lookup.maybeSingle();
+    if (error) return NextResponse.json({ error: "QUERY_FAILED" }, { status: 503 });
+    if (!reqRow || !reqRow.applicant_user_id) {
+      return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    }
+
+    const perm = requiredApprovalPermission(reqRow.request_type);
+    const authz = authorizeAction(context, perm, { organizationId: reqRow.organization_id });
+    if (!authz.allowed) {
+      return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
+    }
+
+    await admin.rpc("sync_auth_profile", { actor: reqRow.applicant_user_id });
+    const { data: applicant } = await admin
+      .from("user_profiles")
+      .select("email,email_verified")
+      .eq("id", reqRow.applicant_user_id)
+      .maybeSingle();
+
+    if (!applicant?.email) {
+      return NextResponse.json({ error: "NOT_FOUND", message: "Applicant email not found." }, { status: 404 });
+    }
+    if (applicant.email_verified) {
+      return NextResponse.json({
+        alreadyVerified: true,
+        message: "This applicant's email is already verified. Refresh and click Approve.",
+      });
+    }
+
+    const supabase = await createSupabaseServerClient();
+    const appUrl = getServerEnv().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+    const { error: resendErr } = await supabase.auth.resend({
+      type: "signup",
+      email: applicant.email,
+      options: { emailRedirectTo: `${appUrl}/auth/callback?next=/auth/status` },
+    });
+
+    if (resendErr) {
+      return NextResponse.json(
+        { error: "RESEND_FAILED", message: resendErr.message || "Could not resend verification email." },
+        { status: 502 }
+      );
+    }
+
+    await recordAuditEvent({
+      actorUserId: context.userId,
+      actorRole: context.primaryRole,
+      organizationId: reqRow.organization_id,
+      action: "VERIFICATION_EMAIL_RESENT",
+      resourceType: "approval_requests",
+      resourceId: requestId,
+      outcome: "SUCCESS",
+      details: { recipient: applicant.email },
+    });
+
+    return NextResponse.json({
+      sent: true,
+      message: `Verification email resent to ${applicant.email}.`,
+    });
+  }
+
   const parsed = decisionSchema.safeParse(body);
 
   if (!requestId || !parsed.success) {
