@@ -2,7 +2,8 @@ import { academicRequest } from "@/lib/supabase/academic";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { checkIntegrationReadiness } from "@/lib/env";
+import { checkIntegrationReadiness, getServerEnv } from "@/lib/env";
+import { buildApprovalEmailContent, sendTransactionalEmail } from "@/lib/email/send";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
 import { recordAuditEvent } from "@/lib/audit/logger";
 import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
@@ -153,7 +154,7 @@ export async function POST(request: Request) {
   const admin = createSupabaseAdminClient();
   let lookup = admin
     .from("approval_requests")
-    .select("id,request_type,organization_id")
+    .select("id,request_type,organization_id,applicant_user_id")
     .eq("id", requestId);
   if (context.primaryRole === "ORGANIZATION_COORDINATOR") {
     lookup = lookup.in("organization_id", context.subject.activeOrgMemberships)
@@ -218,5 +219,40 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ request: updated });
+  let emailStatus: { sent: boolean; reason?: string } | undefined;
+  if (parsed.data.decision === "APPROVED" && reqRow.applicant_user_id) {
+    const { data: applicant } = await admin
+      .from("user_profiles")
+      .select("email,full_name")
+      .eq("id", reqRow.applicant_user_id)
+      .maybeSingle();
+
+    if (applicant?.email) {
+      const appUrl = getServerEnv().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+      const content = buildApprovalEmailContent({
+        fullName: applicant.full_name || "Learner",
+        roleLabel: reqRow.request_type === "TEACHER_APPLICATION" ? "Teacher" : "Student",
+        loginUrl: `${appUrl}/auth/signin`,
+      });
+      const mailResult = await sendTransactionalEmail({
+        to: applicant.email,
+        ...content,
+      });
+      emailStatus = mailResult.sent
+        ? { sent: true }
+        : { sent: false, reason: mailResult.reason };
+      await recordAuditEvent({
+        actorUserId: context.userId,
+        actorRole: context.primaryRole,
+        organizationId: reqRow.organization_id,
+        action: mailResult.sent ? "APPROVAL_EMAIL_SENT" : "APPROVAL_EMAIL_SKIPPED",
+        resourceType: "approval_requests",
+        resourceId: requestId,
+        outcome: mailResult.sent ? "SUCCESS" : "ERROR",
+        details: mailResult.sent ? { recipient: applicant.email } : { reason: mailResult.reason },
+      });
+    }
+  }
+
+  return NextResponse.json({ request: updated, emailStatus });
 }
