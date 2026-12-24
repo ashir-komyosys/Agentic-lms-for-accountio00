@@ -219,10 +219,29 @@ export async function POST(request: Request) {
   if (rpcError) {
     if (rpcError.code === "42501") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     const isConflict = rpcError.message.includes("CONFLICT_");
-    return NextResponse.json(
-      { error: isConflict ? "CONFLICT" : "RPC_FAILED", message: isConflict ? "Check email verification and refresh the application." : "Decision could not be saved." },
-      { status: isConflict ? 409 : 500 }
-    );
+    if (!isConflict) {
+      return NextResponse.json({ error: "RPC_FAILED", message: "Decision could not be saved." }, { status: 500 });
+    }
+    let conflictMessage = "Check email verification and refresh the application.";
+    if (rpcError.message.includes("CONFLICT_ALREADY_DECIDED")) {
+      conflictMessage = "This request has already been decided. Refresh to view its updated status.";
+    } else if (rpcError.message.includes("CONFLICT_VERSION_MISMATCH")) {
+      conflictMessage = "This request was updated elsewhere. Refresh and try again.";
+    } else if (rpcError.message.includes("CONFLICT_APPLICANT_NOT_READY") && reqRow.applicant_user_id) {
+      const { data: prof } = await admin
+        .from("user_profiles")
+        .select("email_verified,account_status")
+        .eq("id", reqRow.applicant_user_id)
+        .maybeSingle();
+      if (prof && !prof.email_verified) {
+        conflictMessage = "Applicant has not verified their email address yet. Ask them to click the confirmation link in their email first.";
+      } else if (prof?.account_status === "ACTIVE") {
+        conflictMessage = "This applicant's account is already ACTIVE.";
+      } else if (prof) {
+        conflictMessage = `Applicant cannot be approved while account status is ${prof.account_status}.`;
+      }
+    }
+    return NextResponse.json({ error: "CONFLICT", message: conflictMessage }, { status: 409 });
   }
 
   let emailStatus: { sent: boolean; reason?: string } | undefined;
