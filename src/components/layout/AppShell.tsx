@@ -106,6 +106,7 @@ const ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
   organizations: "Organizations",
   permissions: "Roles & Permissions",
   policies: "Policies",
+  "action-center": "Action Center",
   "learning-path": "My Learning",
   assessments: "Assessments",
   "schedule-attendance": "Schedule & Attendance",
@@ -226,7 +227,7 @@ function WorkspaceShell({
       : roleCode.toLowerCase().replace("_", "-");
 
   const resolvedBreadcrumbs = useMemo(() => {
-    if (roleCode !== "SUPER_ADMIN" && roleCode !== "STUDENT") return breadcrumbs;
+    if (roleCode === "CUSTOM") return breadcrumbs;
     const activePath = pendingHref ?? pathname;
     const prefix = `/dashboard/${roleSlug}`;
     if (activePath === prefix || activePath === `${prefix}/`) {
