@@ -7,6 +7,18 @@ export const metadata: Metadata = {
   title: "Accountio Agentic LMS | Learn AI. Build with it.",
   description:
     "Accountio Agentic LMS — Multi-institution AI-powered learning, academic operations, and applied research platform by Accountio AI.",
+  icons: {
+    icon: [
+      {
+        url: "/images/accountio-logo-dark-dots.png",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/images/accountio-logo-white-dots.webp",
+        media: "(prefers-color-scheme: dark)",
+      },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
