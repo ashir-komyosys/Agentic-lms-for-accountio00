@@ -20,7 +20,6 @@ import {
   QrCode,
   RotateCcw,
   Settings,
-  Shield,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -97,39 +96,35 @@ export const ADMIN_NAV: NavGroup[] = [
 
 export const ORG_NAV: NavGroup[] = [
   {
-    title: "Institution Workspace",
+    title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/organization", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "Student Approvals", href: "/dashboard/admin/action-center", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "students.approve" },
-      { label: "Our Students", href: "/dashboard/organization#students", icon: <GraduationCap className="h-4 w-4" />, permissionKey: "students.manage" },
-      { label: "Assigned Permissions", href: "/dashboard/organization#permissions", icon: <Shield className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Academics & Monitoring",
-    items: [
-      { label: "Attendance & Progress", href: "/dashboard/organization/attendance", icon: <BarChart3 className="h-4 w-4" /> },
-      { label: "Academic Calendar", href: "/dashboard/organization/schedules", icon: <Calendar className="h-4 w-4" /> },
-      { label: "Learning Resources", href: "/dashboard/organization/resources", icon: <FileCheck2 className="h-4 w-4" /> },
-      { label: "Research Projects", href: "/dashboard/organization/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.manage" },
-      { label: "Course Discussions", href: "/dashboard/organization/discussions", icon: <MessageSquareText className="h-4 w-4" />, permissionKey: "discussions.view" },
-      { label: "Group Projects", href: "/dashboard/organization/group-projects", icon: <Users className="h-4 w-4" />, permissionKey: "group_projects.view" },
-      { label: "Student Portfolios", href: "/dashboard/organization/portfolio", icon: <Award className="h-4 w-4" />, permissionKey: "portfolios.review" },
-    ],
-  },
-  {
-    title: "Distribution & Support",
-    items: [
-      { label: "Certificate Center", href: "/dashboard/organization/certificates", icon: <Award className="h-4 w-4" />, permissionKey: "certificates.distribute" },
-      { label: "Reports & Downloads", href: "/dashboard/organization/reports", icon: <Download className="h-4 w-4" />, permissionKey: "reports.export" },
-      { label: "Announcements", href: "/dashboard/organization/announcements", icon: <Megaphone className="h-4 w-4" /> },
-      { label: "Notifications", href: "/dashboard/organization/notifications", icon: <Bell className="h-4 w-4" /> },
-      { label: "Support Requests", href: "/dashboard/organization/support", icon: <LifeBuoy className="h-4 w-4" /> },
-      { label: "Munshi Tutor", href: "/dashboard/organization/ai", icon: <Sparkles className="h-4 w-4" />, permissionKey: "agents.execute" },
-      { label: "Profile & Settings", href: "/dashboard/organization/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "Students & Approvals", href: "/dashboard/organization/students", icon: <Users className="h-4 w-4" /> },
+      { label: "Academic Progress", href: "/dashboard/organization/academics", icon: <BarChart3 className="h-4 w-4" /> },
+      { label: "Reports & Certificates", href: "/dashboard/organization/reports", icon: <Download className="h-4 w-4" /> },
+      { label: "Settings & Support", href: "/dashboard/organization/settings", icon: <Settings className="h-4 w-4" /> },
     ],
   },
 ];
+
+export const ORG_ROUTE_GROUPS: Record<string, string> = {
+  "/dashboard/organization/students": "/dashboard/organization/students",
+  "/dashboard/admin/action-center": "/dashboard/organization/students",
+  "/dashboard/organization/academics": "/dashboard/organization/academics",
+  "/dashboard/organization/attendance": "/dashboard/organization/academics",
+  "/dashboard/organization/schedules": "/dashboard/organization/academics",
+  "/dashboard/organization/resources": "/dashboard/organization/academics",
+  "/dashboard/organization/research": "/dashboard/organization/academics",
+  "/dashboard/organization/discussions": "/dashboard/organization/academics",
+  "/dashboard/organization/group-projects": "/dashboard/organization/academics",
+  "/dashboard/organization/portfolio": "/dashboard/organization/academics",
+  "/dashboard/organization/reports": "/dashboard/organization/reports",
+  "/dashboard/organization/certificates": "/dashboard/organization/reports",
+  "/dashboard/organization/settings": "/dashboard/organization/settings",
+  "/dashboard/organization/support": "/dashboard/organization/settings",
+  "/dashboard/organization/announcements": "/dashboard/organization",
+  "/dashboard/organization/notifications": "/dashboard/organization",
+};
 
 export const TEACHER_NAV: NavGroup[] = [
   {

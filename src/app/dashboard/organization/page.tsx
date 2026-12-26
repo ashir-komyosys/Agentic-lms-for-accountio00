@@ -91,31 +91,31 @@ export default async function OrganizationDashboardPage() {
           actions={
             canApproveStudents ? (
               <Link
-                href="/dashboard/admin/action-center"
+                href="/dashboard/organization/students?tab=approvals"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
               >
-                <CheckSquare className="h-4 w-4" /> Review student applications
+                <CheckSquare className="h-4 w-4" /> Review Applications{pendingAppsRes.count ? ` (${pendingAppsRes.count})` : ""}
               </Link>
             ) : undefined
           }
         />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <a href="#students" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/organization/students?tab=students" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard
               label="Organization Students"
               value={studentsRes.error ? "Unavailable" : studentsRes.count ?? "Unavailable"}
               icon={<GraduationCap className="h-4 w-4" />}
             />
-          </a>
-          <Link href="/dashboard/admin/action-center" className="rounded-xl focus-visible:outline outline-offset-2">
+          </Link>
+          <Link href="/dashboard/organization/students?tab=approvals" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard
               label="Pending Applications"
               value={pendingAppsRes.error ? "Unavailable" : pendingAppsRes.count ?? "Unavailable"}
               icon={<CheckSquare className="h-4 w-4" />}
             />
           </Link>
-          <Link href="/dashboard/organization/certificates" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/organization/reports?tab=certificates" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard
               label="Allocated Certificates"
               value={certsRes.error ? "Unavailable" : certsRes.count ?? "Unavailable"}
@@ -123,19 +123,30 @@ export default async function OrganizationDashboardPage() {
               icon={<Award className="h-4 w-4" />}
             />
           </Link>
-          <a href="#permissions" className="rounded-xl focus-visible:outline outline-offset-2">
+          <Link href="/dashboard/organization/students?tab=authorities" className="rounded-xl focus-visible:outline outline-offset-2">
             <KpiCard
               label="Workspace Scope"
               value="Assigned org"
               sublabel="Strict tenant isolation"
               icon={<Shield className="h-4 w-4" />}
             />
-          </a>
+          </Link>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-12">
           <Card id="students" className="p-5 lg:col-span-7">
-            <SectionHeader icon={<Users className="h-4 w-4" />} title="Our Organization Students" />
+            <SectionHeader
+              icon={<Users className="h-4 w-4" />}
+              title="Our Organization Students"
+              action={
+                <Link
+                  href="/dashboard/organization/students?tab=students"
+                  className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                >
+                  View all →
+                </Link>
+              }
+            />
             {studentsRes.error ? (
               <p className="py-6 text-xs text-[var(--danger)]">
                 The student directory is temporarily unavailable.

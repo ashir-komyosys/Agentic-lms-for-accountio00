@@ -32,7 +32,7 @@ import {
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { Dialog } from "@/components/ui/dialog";
-import { SECONDARY_ROUTE_PERMISSIONS, STUDENT_ROUTE_GROUPS } from "@/components/layout/RoleNav";
+import { ORG_ROUTE_GROUPS, SECONDARY_ROUTE_PERMISSIONS, STUDENT_ROUTE_GROUPS } from "@/components/layout/RoleNav";
 import { cn } from "@/lib/utils";
 import type { AppRoleCode } from "@/types/domain";
 
@@ -107,6 +107,7 @@ const ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
   permissions: "Roles & Permissions",
   policies: "Policies",
   "action-center": "Action Center",
+  students: "Students & Approvals",
   "learning-path": "My Learning",
   assessments: "Assessments",
   "schedule-attendance": "Schedule & Attendance",
@@ -547,9 +548,11 @@ function WorkspaceShell({
         { label: "Courses", href: "/dashboard/admin#courses", icon: <BookOpen className="h-4 w-4" /> },
       ],
       ORGANIZATION_COORDINATOR: [
-        { label: "Home", href: "/dashboard/organization", icon: <Home className="h-4 w-4" /> },
-        { label: "Students", href: "/dashboard/organization#students", icon: <Users className="h-4 w-4" /> },
-        { label: "Attendance", href: "/dashboard/organization/attendance", icon: <QrCode className="h-4 w-4" /> },
+        { label: "Dashboard", href: "/dashboard/organization", icon: <Home className="h-4 w-4" /> },
+        { label: "Students", href: "/dashboard/organization/students", icon: <Users className="h-4 w-4" /> },
+        { label: "Progress", href: "/dashboard/organization/academics", icon: <BarChart3 className="h-4 w-4" /> },
+        { label: "Reports", href: "/dashboard/organization/reports", icon: <ClipboardList className="h-4 w-4" /> },
+        { label: "Settings", href: "/dashboard/organization/settings", icon: <Settings className="h-4 w-4" /> },
       ],
       TEACHER: [
         { label: "Home", href: "/dashboard/teacher", icon: <Home className="h-4 w-4" /> },
@@ -676,9 +679,11 @@ function WorkspaceShell({
                   {group.items.map((item) => {
                     const effectivePath = pendingHref ?? pathname;
                     const mappedStudentParent = roleCode === "STUDENT" ? STUDENT_ROUTE_GROUPS[effectivePath] : undefined;
+                    const mappedOrgParent = roleCode === "ORGANIZATION_COORDINATOR" ? ORG_ROUTE_GROUPS[effectivePath] : undefined;
                     const isActive =
                       effectivePath === item.href ||
                       mappedStudentParent === item.href ||
+                      mappedOrgParent === item.href ||
                       (item.href.split("/").length > 3 && effectivePath.startsWith(item.href));
                     return (
                       <li key={item.href}>
