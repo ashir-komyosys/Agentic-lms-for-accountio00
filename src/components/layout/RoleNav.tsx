@@ -1,25 +1,14 @@
 import React from "react";
 import {
-  Award,
   BarChart3,
-  Bell,
   BookOpen,
-  Building2,
   Calendar,
-  CheckSquare,
   ClipboardList,
   Download,
-  FileCheck2,
   FlaskConical,
   GraduationCap,
   LayoutDashboard,
-  LifeBuoy,
-  Megaphone,
-  MessageSquareText,
-  QrCode,
-  RotateCcw,
   Settings,
-  Sparkles,
   Users,
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/AppShell";
