@@ -282,21 +282,15 @@ export function UsersAccessWorkspace({
         closeMenu();
       }
     };
-    const onScroll = (e: Event) => {
-      if (portalMenuRef.current && portalMenuRef.current.contains(e.target as Node)) return;
-      closeMenu();
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeMenu();
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", closeMenu);
     return () => {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", closeMenu);
     };
   }, [openMenuUserId]);
@@ -813,7 +807,7 @@ export function UsersAccessWorkspace({
                                       right: menuPosition.right,
                                       maxHeight: menuPosition.maxHeight,
                                     }}
-                                    className="acc-scroll fixed z-[70] w-56 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-[var(--shadow-float)] acc-animate-scale-in"
+                                    className="acc-scroll fixed z-[70] w-56 overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-[var(--shadow-float)] acc-animate-scale-in"
                                   >
                                   <button
                                     type="button"
