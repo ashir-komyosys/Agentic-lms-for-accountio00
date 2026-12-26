@@ -151,6 +151,12 @@ export function UsersAccessWorkspace({
 
   // Row dropdown + right authority drawer
   const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+    maxHeight: number;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [authorityUser, setAuthorityUser] = useState<ManagedUserSummary | null>(null);
   const [focusExpiry, setFocusExpiry] = useState(false);
@@ -261,17 +267,25 @@ export function UsersAccessWorkspace({
 
   useEffect(() => {
     if (!openMenuUserId) return;
+    const closeMenu = () => {
+      setOpenMenuUserId(null);
+      setMenuPosition(null);
+    };
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpenMenuUserId(null);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) closeMenu();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenuUserId(null);
+      if (e.key === "Escape") closeMenu();
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
     return () => {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
     };
   }, [openMenuUserId]);
 
@@ -728,20 +742,47 @@ export function UsersAccessWorkspace({
                                 : "Archived"}
                             </StatusBadge>
                           </td>
-                          <td className="relative px-4 py-3 text-right">
+                          <td className="px-4 py-3 text-right">
                             <div ref={menuOpen ? menuRef : undefined} className="inline-block text-left">
                               <button
                                 type="button"
-                                onClick={() => setOpenMenuUserId(menuOpen ? null : u.id)}
+                                onClick={(event) => {
+                                  if (menuOpen) {
+                                    setOpenMenuUserId(null);
+                                    setMenuPosition(null);
+                                    return;
+                                  }
+                                  const rect = event.currentTarget.getBoundingClientRect();
+                                  const spaceBelow = window.innerHeight - rect.bottom - 12;
+                                  const spaceAbove = rect.top - 12;
+                                  const flipUp = spaceBelow < 320 && spaceAbove > spaceBelow;
+                                  const maxHeight = Math.max(180, Math.min(420, (flipUp ? spaceAbove : spaceBelow) - 8));
+                                  setMenuPosition({
+                                    ...(flipUp
+                                      ? { bottom: window.innerHeight - rect.top + 6 }
+                                      : { top: rect.bottom + 6 }),
+                                    right: Math.max(12, window.innerWidth - rect.right),
+                                    maxHeight,
+                                  });
+                                  setOpenMenuUserId(u.id);
+                                }}
                                 aria-expanded={menuOpen}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)]"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:bg-[var(--primary-soft)]/40"
                               >
                                 <span>Manage</span>
-                                <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                                <ChevronDown className={cn("h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150", menuOpen && "rotate-180 text-[var(--primary)]")} />
                               </button>
 
-                              {menuOpen && (
-                                <div className="absolute right-4 top-12 z-40 w-56 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-[var(--shadow-float)] acc-animate-scale-in">
+                              {menuOpen && menuPosition && (
+                                <div
+                                  style={{
+                                    top: menuPosition.top,
+                                    bottom: menuPosition.bottom,
+                                    right: menuPosition.right,
+                                    maxHeight: menuPosition.maxHeight,
+                                  }}
+                                  className="acc-scroll fixed z-50 w-56 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-[var(--shadow-float)] acc-animate-scale-in"
+                                >
                                   <button
                                     type="button"
                                     onClick={() => void openDetailDrawer(u, "profile")}

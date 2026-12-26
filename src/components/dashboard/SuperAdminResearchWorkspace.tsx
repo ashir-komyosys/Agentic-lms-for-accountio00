@@ -18,6 +18,7 @@ import { ResearchWorkspace } from "@/app/dashboard/shared/ResearchWorkspace";
 import { AgentWorkspace } from "@/app/dashboard/shared/AgentWorkspace";
 import { Dialog } from "@/components/ui/dialog";
 import { AlertBanner, Card, ProgressBar, StatusBadge } from "@/components/ui/primitives";
+import { readClientCache, writeClientCache } from "@/lib/cache/client-swr";
 import { cn } from "@/lib/utils";
 
 type ResearchTab = "projects" | "tasks" | "contributions" | "tutor" | "settings";
@@ -68,17 +69,28 @@ export function SuperAdminResearchWorkspace({
   const [manageProject, setManageProject] = useState<ProjectItem | null>(null);
   const [sortAsc, setSortAsc] = useState(true);
 
-  const loadSummary = useCallback(async () => {
-    setLoading(true);
+  const loadSummary = useCallback(async (forceRefresh = false) => {
+    const cacheKey = "research:summary";
+    const cached = forceRefresh ? null : readClientCache<{ demoOnly: boolean; payload: ResearchSummaryPayload | null }>(cacheKey);
+    if (cached) {
+      setDemoOnly(cached.data.demoOnly);
+      setData(cached.data.payload);
+      setLoading(false);
+      if (cached.fresh) return;
+    } else {
+      setLoading(true);
+    }
     try {
       const res = await fetch("/api/v1/research", { cache: "no-store" });
       const payload = await res.json();
       if (res.status === 501 || payload.error === "DEMO_ONLY") {
         setDemoOnly(true);
         setData(null);
+        writeClientCache(cacheKey, { demoOnly: true, payload: null });
       } else if (res.ok) {
         setDemoOnly(false);
         setData(payload);
+        writeClientCache(cacheKey, { demoOnly: false, payload });
       }
     } finally {
       setLoading(false);

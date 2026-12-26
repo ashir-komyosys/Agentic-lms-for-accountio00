@@ -325,6 +325,7 @@ export function SuperAdminDashboardClient({ data }: { data: SuperAdminDashboardD
                   <Link
                     key={item.label}
                     href={item.href}
+                    prefetch={true}
                     onClick={() => setQuickOpen(false)}
                     className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary-soft)] hover:text-[var(--primary-accessible)]"
                   >
@@ -348,6 +349,7 @@ export function SuperAdminDashboardClient({ data }: { data: SuperAdminDashboardD
           <Link
             key={kpi.label}
             href={kpi.href}
+            prefetch={true}
             className="group rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           >
             <Card interactive className="h-full p-5">

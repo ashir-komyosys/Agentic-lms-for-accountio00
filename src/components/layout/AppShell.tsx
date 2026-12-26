@@ -689,6 +689,7 @@ function WorkspaceShell({
                       <li key={item.href}>
                         <Link
                           href={item.href}
+                          prefetch={true}
                           onClick={() => {
                             if (item.href !== pathname) setPendingHref(item.href);
                             if (isMobile) setMobileOpen(false);

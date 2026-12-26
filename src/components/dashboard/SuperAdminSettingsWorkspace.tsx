@@ -24,6 +24,7 @@ import { UserSettingsWorkspace } from "@/components/dashboard/UserSettingsWorksp
 import { AnnouncementsWorkspace } from "@/app/dashboard/shared/AnnouncementsWorkspace";
 import { SupportWorkspace } from "@/app/dashboard/shared/SupportWorkspace";
 import { PermissionSimulatorPanel } from "@/components/dashboard/PermissionSimulatorPanel";
+import { invalidateClientCache, readClientCache, writeClientCache } from "@/lib/cache/client-swr";
 import { cn } from "@/lib/utils";
 
 type Tab = "policies" | "history" | "audit" | "security" | "preview";
@@ -147,31 +148,44 @@ export function SuperAdminSettingsWorkspace({
   const [auditSearch, setAuditSearch] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("");
 
-  const loadPolicies = useCallback(async () => {
-    setLoadingPolicies(true);
-    setError(null);
+  const applyPolicyList = useCallback((list: PolicyRecord[]) => {
+    setPolicies(list);
+    const current: Record<string, string | number | boolean> = {};
+    for (const p of list) {
+      const scopedVersions = (p.policy_versions ?? []).filter((v) => v.scope === scope);
+      const latest = scopedVersions[scopedVersions.length - 1] ?? p.policy_versions?.[p.policy_versions.length - 1];
+      const rawVal = latest ? latest.value : (p.default_value ?? p.defaultValue);
+      current[p.key] = (typeof rawVal === "boolean" || typeof rawVal === "number" ? rawVal : String(rawVal ?? "")) as string | number | boolean;
+    }
+    setSavedValues(current);
+    setDraftValues(current);
+  }, [scope]);
+
+  const loadPolicies = useCallback(async (forceRefresh = false) => {
+    const cacheKey = "settings:policies";
+    const cached = forceRefresh ? null : readClientCache<PolicyRecord[]>(cacheKey);
+    if (cached) {
+      applyPolicyList(cached.data);
+      setLoadingPolicies(false);
+      setError(null);
+      if (cached.fresh) return;
+    } else {
+      setLoadingPolicies(true);
+      setError(null);
+    }
     try {
       const res = await fetch("/api/v1/policies", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message ?? "Could not load policies.");
       const list = (data.policies ?? []) as PolicyRecord[];
-      setPolicies(list);
-
-      const current: Record<string, string | number | boolean> = {};
-      for (const p of list) {
-        const scopedVersions = (p.policy_versions ?? []).filter((v) => v.scope === scope);
-        const latest = scopedVersions[scopedVersions.length - 1] ?? p.policy_versions?.[p.policy_versions.length - 1];
-        const rawVal = latest ? latest.value : (p.default_value ?? p.defaultValue);
-        current[p.key] = (typeof rawVal === "boolean" || typeof rawVal === "number" ? rawVal : String(rawVal ?? "")) as string | number | boolean;
-      }
-      setSavedValues(current);
-      setDraftValues(current);
+      writeClientCache(cacheKey, list);
+      applyPolicyList(list);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load policies.");
     } finally {
       setLoadingPolicies(false);
     }
-  }, [scope]);
+  }, [applyPolicyList]);
 
   useEffect(() => {
     void loadPolicies();
@@ -232,7 +246,8 @@ export function SuperAdminSettingsWorkspace({
       }
       setFeedback(`Published ${changedPolicyKeys.length} policy change(s) at ${scope} scope.`);
       setChangeReason("");
-      await loadPolicies();
+      invalidateClientCache("settings:policies");
+      await loadPolicies(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not publish policy changes.");
     } finally {

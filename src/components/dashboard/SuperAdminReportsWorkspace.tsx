@@ -19,6 +19,7 @@ import {
 import { ReportsWorkspace } from "@/app/dashboard/shared/ReportsWorkspace";
 import { CertificatesWorkspace } from "@/app/dashboard/shared/CertificatesWorkspace";
 import { AlertBanner, Card, StatusBadge } from "@/components/ui/primitives";
+import { invalidateClientCache, readClientCache, writeClientCache } from "@/lib/cache/client-swr";
 import { cn } from "@/lib/utils";
 
 type Tab = "reports" | "progress" | "certificates" | "distribution";
@@ -81,12 +82,20 @@ export function SuperAdminReportsWorkspace({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = useCallback(async (forceRefresh = false) => {
+    const cacheKey = `reports:history:${reportType}:${format}`;
+    const cached = forceRefresh ? null : readClientCache<ExportHistoryItem[]>(cacheKey);
+    if (cached) {
+      setHistory(cached.data);
+      if (cached.fresh) return;
+    }
     try {
       const res = await fetch(`/api/v1/reports?reportType=${reportType}&format=${format}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      setHistory(Array.isArray(data.exportHistory) ? data.exportHistory : []);
+      const next = Array.isArray(data.exportHistory) ? (data.exportHistory as ExportHistoryItem[]) : [];
+      setHistory(next);
+      writeClientCache(cacheKey, next);
     } catch {
       // Ignore silent history prefetch issues
     }
@@ -138,7 +147,8 @@ export function SuperAdminReportsWorkspace({
       link.click();
       URL.revokeObjectURL(url);
       setNotice(`Generated ${fileName} (${res.headers.get("X-Accountio-Record-Count") ?? "0"} records).`);
-      await loadHistory();
+      invalidateClientCache("reports:");
+      await loadHistory(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate report.");
     } finally {

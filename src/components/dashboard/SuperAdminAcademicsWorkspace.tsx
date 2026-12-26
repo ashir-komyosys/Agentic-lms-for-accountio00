@@ -28,6 +28,7 @@ import { AttendanceWorkspace } from "@/app/dashboard/shared/AttendanceWorkspace"
 import { ScheduleWorkspace } from "@/app/dashboard/shared/ScheduleWorkspace";
 import { ResourcesWorkspace } from "@/app/dashboard/shared/ResourcesWorkspace";
 import { AlertBanner, Card, ProgressBar, StatusBadge } from "@/components/ui/primitives";
+import { invalidateClientCache, readClientCache, writeClientCache } from "@/lib/cache/client-swr";
 import { cn } from "@/lib/utils";
 
 type AcademicTab =
@@ -148,8 +149,20 @@ export function SuperAdminAcademicsWorkspace({
     };
   }, [createOpen]);
 
-  const loadOverview = useCallback(async () => {
-    setCoursesLoading(true);
+  const loadOverview = useCallback(async (forceRefresh = false) => {
+    const cacheKey = "academics:overview";
+    const cached = forceRefresh ? null : readClientCache<{ courses: CourseRow[]; batches: BatchRow[] }>(cacheKey);
+    if (cached) {
+      setCourses(cached.data.courses);
+      setBatches(cached.data.batches);
+      setSelectedCourseId((curr) =>
+        curr && cached.data.courses.some((c) => c.id === curr) ? curr : cached.data.courses[0]?.id ?? ""
+      );
+      setCoursesLoading(false);
+      if (cached.fresh) return;
+    } else {
+      setCoursesLoading(true);
+    }
     try {
       const [crsRes, bchRes] = await Promise.all([
         fetch("/api/v1/courses", { cache: "no-store" }),
@@ -158,9 +171,13 @@ export function SuperAdminAcademicsWorkspace({
       const crsData = crsRes.ok ? await crsRes.json() : { courses: [] };
       const bchData = bchRes.ok ? await bchRes.json() : { batches: [] };
       const list = (crsData.courses ?? []) as CourseRow[];
+      const batchList = (bchData.batches ?? []) as BatchRow[];
       setCourses(list);
-      setBatches((bchData.batches ?? []) as BatchRow[]);
+      setBatches(batchList);
       setSelectedCourseId((curr) => (curr && list.some((c) => c.id === curr) ? curr : list[0]?.id ?? ""));
+      if (crsRes.ok && bchRes.ok) {
+        writeClientCache(cacheKey, { courses: list, batches: batchList });
+      }
     } finally {
       setCoursesLoading(false);
     }
@@ -168,7 +185,10 @@ export function SuperAdminAcademicsWorkspace({
 
   useEffect(() => {
     void loadOverview();
-    const onCoursesUpdated = () => void loadOverview();
+    const onCoursesUpdated = () => {
+      invalidateClientCache("academics:");
+      void loadOverview(true);
+    };
     window.addEventListener("courses-updated", onCoursesUpdated);
     return () => window.removeEventListener("courses-updated", onCoursesUpdated);
   }, [loadOverview]);
@@ -179,7 +199,16 @@ export function SuperAdminAcademicsWorkspace({
       return;
     }
     let active = true;
-    setModulesLoading(true);
+    const cacheKey = `academics:curriculum:${selectedCourseId}`;
+    const cached = readClientCache<ModuleSummary[]>(cacheKey);
+    if (cached) {
+      setModules(cached.data);
+      setExpandedModuleId(cached.data[0]?.id ?? null);
+      setModulesLoading(false);
+      if (cached.fresh) return;
+    } else {
+      setModulesLoading(true);
+    }
     fetch(`/api/v1/curriculum?courseId=${encodeURIComponent(selectedCourseId)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -200,6 +229,7 @@ export function SuperAdminAcademicsWorkspace({
         });
         setModules(mods);
         setExpandedModuleId(mods[0]?.id ?? null);
+        writeClientCache(cacheKey, mods);
       })
       .finally(() => {
         if (active) setModulesLoading(false);
@@ -212,8 +242,18 @@ export function SuperAdminAcademicsWorkspace({
   useEffect(() => {
     if (activeTab !== "assessments") return;
     let active = true;
-    setAssessmentLoading(true);
-    setAssessmentError(null);
+    const cacheKey = "academics:assessments";
+    const cached = readClientCache<{ assignments: AssignmentRow[]; quizzes: QuizRow[] }>(cacheKey);
+    if (cached) {
+      setAssignments(cached.data.assignments);
+      setQuizzes(cached.data.quizzes);
+      setAssessmentLoading(false);
+      setAssessmentError(null);
+      if (cached.fresh) return;
+    } else {
+      setAssessmentLoading(true);
+      setAssessmentError(null);
+    }
     Promise.all([
       fetch("/api/v1/assignments", { cache: "no-store" }),
       fetch("/api/v1/quizzes", { cache: "no-store" }),
@@ -225,8 +265,11 @@ export function SuperAdminAcademicsWorkspace({
         if (!aRes.ok && !qRes.ok) {
           setAssessmentError("Could not load assignments or quizzes.");
         } else {
-          setAssignments(aData?.assignments ?? []);
-          setQuizzes(qData?.quizzes ?? []);
+          const nextAssignments = (aData?.assignments ?? []) as AssignmentRow[];
+          const nextQuizzes = (qData?.quizzes ?? []) as QuizRow[];
+          setAssignments(nextAssignments);
+          setQuizzes(nextQuizzes);
+          writeClientCache(cacheKey, { assignments: nextAssignments, quizzes: nextQuizzes });
         }
       })
       .catch(() => {
