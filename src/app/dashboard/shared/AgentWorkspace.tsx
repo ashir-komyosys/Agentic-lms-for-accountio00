@@ -14,7 +14,8 @@ type AgentRole = Extract<
   AppRoleCode,
   "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "TEACHER" | "STUDENT"
 >;
-type AgentSession = { id: string; title: string; createdAt: string; updatedAt: string };
+type AgentSession = { id: string; title: string; courseId?: string | null; createdAt: string; updatedAt: string };
+type AgentCourse = { id: string; title: string; description?: string };
 type AgentMessage = {
   id: string;
   sessionId: string;
@@ -36,6 +37,8 @@ type ToolExecution = {
   decidedAt: string | null;
 };
 type AgentData = {
+  aiConfigured?: boolean;
+  courses?: AgentCourse[];
   sessions: AgentSession[];
   messages: AgentMessage[];
   toolExecutions: ToolExecution[];
@@ -78,9 +81,10 @@ const assistantTitle: Record<AgentRole, string> = {
 
 const emptyData: AgentData = { sessions: [], messages: [], toolExecutions: [] };
 
-export function AgentWorkspace({ role }: { role: AgentRole }) {
+export function AgentWorkspace({ role, isDemoMode = false }: { role: AgentRole; isDemoMode?: boolean }) {
   const [data, setData] = useState<AgentData>(emptyData);
   const [activeSessionId, setActiveSessionId] = useState("");
+  const [selectedCourseId, setSelectedCourseId] = useState("");
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [historyQuery, setHistoryQuery] = useState("");
@@ -103,6 +107,9 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
         current && result.sessions.some((session: AgentSession) => session.id === current)
           ? current
           : result.sessions[0]?.id ?? ""
+      );
+      setSelectedCourseId((current) =>
+        current || result.courses?.[0]?.id || ""
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load assistant history.");
@@ -136,6 +143,7 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
       body.set("action", "send_message");
       body.set("message", message.trim() || "Review these files.");
       if (activeSessionId) body.set("sessionId", activeSessionId);
+      if (selectedCourseId) body.set("courseId", selectedCourseId);
       for (const file of files) body.append("attachments", file);
       const response = await fetch("/api/v1/agents", { method: "POST", body });
       const result = await response.json();
@@ -181,12 +189,32 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
+    <div className="mx-auto max-w-7xl space-y-5 acc-animate-fade-up">
       <PageHeader
-        eyebrow="Simulated Assistant · Development Mode"
+        eyebrow={isDemoMode ? "Simulated Assistant · Development Mode" : "Accountio AI · Course Tutor"}
         title="Munshi Tutor"
-        description="Role-scoped demo assistance with persistent chat history, safe summaries, file references, and confirmation-gated draft previews."
-        badge={<StatusBadge tone="ai">Simulated</StatusBadge>}
+        description={
+          isDemoMode
+            ? "Role-scoped demo assistance with persistent chat history, safe summaries, and draft previews."
+            : "Friendly, course-grounded AI tutor that explains topics step-by-step, answers questions, and creates practice quizzes."
+        }
+        badge={<StatusBadge tone={isDemoMode ? "ai" : "success"}>{isDemoMode ? "Simulated" : "Live AI"}</StatusBadge>}
+        actions={
+          (data.courses ?? []).length > 0 ? (
+            <select
+              aria-label="Select course context"
+              value={selectedCourseId}
+              onChange={(e) => setSelectedCourseId(e.target.value)}
+              className="h-10 max-w-[260px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none"
+            >
+              {(data.courses ?? []).map((course) => (
+                <option key={course.id} value={course.id}>
+                  Course: {course.title}
+                </option>
+              ))}
+            </select>
+          ) : undefined
+        }
       />
 
       {error && (
@@ -248,11 +276,11 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
               <div>
                 <h2 className="text-sm font-bold">{assistantTitle[role]}</h2>
                 <p className="text-[10px] text-[var(--text-muted)]">
-                  Demo responses · no external AI provider
+                  {isDemoMode ? "Demo responses · no external AI provider" : "Course-aware friendly AI · Powered by Gemini"}
                 </p>
               </div>
             </div>
-            <StatusBadge tone="warning">Simulated</StatusBadge>
+            <StatusBadge tone={isDemoMode ? "warning" : "success"}>{isDemoMode ? "Simulated" : "Ready"}</StatusBadge>
           </header>
 
           <div className="acc-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:p-6" aria-live="polite">
@@ -374,7 +402,7 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
             {busy && (
               <div role="status" className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--primary)]" />
-                Preparing a simulated response…
+                {isDemoMode ? "Preparing a simulated response…" : "Munshi Tutor is thinking…"}
               </div>
             )}
           </div>
@@ -393,8 +421,14 @@ export function AgentWorkspace({ role }: { role: AgentRole }) {
                 maxLength={4000}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void sendMessage();
+                  }
+                }}
                 className="max-h-40 min-h-10 flex-1 resize-y border-0 bg-transparent p-2 text-sm text-[var(--text-primary)] outline-none"
-                placeholder="Ask for a summary, explanation, or draft preview…"
+                placeholder="Ask Munshi Tutor anything about your course (English or Urdu)…"
               />
               <button
                 type="submit"

@@ -20,6 +20,7 @@ const serverEnvSchema = z.object({
   EMAIL_FROM_NAME: z.string().optional().default("Accountio AI Academy"),
   AI_PROVIDER: z.string().optional().default(""),
   AI_API_KEY: z.string().optional().default(""),
+  GEMINI_API_KEY: z.string().optional().default(""),
   AI_MODEL: z.string().optional().default(""),
   AI_BASE_URL: z.string().optional().default(""),
   QR_SIGNING_SECRET: z.string().optional().default(""),
@@ -94,13 +95,42 @@ export interface IntegrationReadiness {
   missingRequired: string[];
 }
 
+export function resolveAiConfig(env: ServerEnv = getServerEnv()): {
+  provider: string;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  configured: boolean;
+} {
+  const provider = (env.AI_PROVIDER || (env.GEMINI_API_KEY ? "gemini" : "")).trim().toLowerCase();
+  const apiKey = (env.AI_API_KEY || (provider === "gemini" ? env.GEMINI_API_KEY : "")).trim();
+  const model = (
+    env.AI_MODEL ||
+    (provider === "gemini"
+      ? "gemini-2.5-flash"
+      : provider === "openai"
+      ? "gpt-4o-mini"
+      : provider === "anthropic"
+      ? "claude-3-5-sonnet-latest"
+      : "")
+  ).trim();
+  const baseUrl = env.AI_BASE_URL.trim();
+  return {
+    provider,
+    apiKey,
+    model,
+    baseUrl,
+    configured: Boolean(provider && apiKey && model),
+  };
+}
+
 export function checkIntegrationReadiness(env: ServerEnv = getServerEnv()): IntegrationReadiness {
   const supabaseConfigured = Boolean(
     env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   );
   const supabaseAdminConfigured = Boolean(supabaseConfigured && env.SUPABASE_SECRET_KEY);
   const emailConfigured = Boolean(env.EMAIL_PROVIDER && env.EMAIL_API_KEY && env.EMAIL_FROM_ADDRESS);
-  const aiConfigured = Boolean(env.AI_PROVIDER && env.AI_API_KEY && env.AI_MODEL);
+  const aiConfigured = resolveAiConfig(env).configured;
   const qrSigningConfigured = Boolean(env.QR_SIGNING_SECRET && env.QR_SIGNING_SECRET.length >= 32);
   const redisConfigured = Boolean(env.REDIS_URL);
 
