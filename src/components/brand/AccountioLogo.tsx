@@ -60,7 +60,7 @@ export function AccountioLogo({
             alt="Accountio AI"
             width={iconSize}
             height={iconSize}
-            className="shrink-0 object-contain dark:hidden"
+            className="shrink-0 object-contain [html.dark_&]:hidden"
             priority
           />
           <Image
@@ -68,7 +68,7 @@ export function AccountioLogo({
             alt="Accountio AI"
             width={iconSize}
             height={iconSize}
-            className="hidden shrink-0 object-contain dark:block"
+            className="hidden shrink-0 object-contain [html.dark_&]:block"
             priority
           />
         </>
