@@ -1,14 +1,20 @@
+import { TeacherCourseworkHub } from "@/components/dashboard/teacher/TeacherCourseworkHub";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
-import { AppShell } from "@/components/layout/AppShell";
-import { TEACHER_NAV } from "@/components/layout/RoleNav";
-import TeacherAssignments from "./TeacherAssignments";
 
-export default async function Page() {
+type CourseworkTab = "assignments" | "quizzes";
+const validTabs = new Set<CourseworkTab>(["assignments", "quizzes"]);
+
+export default async function TeacherAssignmentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const guard = await requireRoleWorkspace(["TEACHER"]);
   if ("unconfigured" in guard) return guard.unconfigured;
-  const { context } = guard;
-  const demo = context.mode === "demo_mock";
-  return <AppShell roleLabel="Teacher Workspace · Assignments" roleCode="TEACHER" userName={context.fullName} userEmail={context.email} isDemoMode={demo} navGroups={TEACHER_NAV} breadcrumbs={[{ label: "Teacher", href: "/dashboard/teacher" }, { label: "Assignments" }]}>
-    <TeacherAssignments key={context.userId} />
-  </AppShell>;
+  const params = await searchParams;
+  const tab: CourseworkTab = validTabs.has(params.tab as CourseworkTab)
+    ? (params.tab as CourseworkTab)
+    : "assignments";
+
+  return <TeacherCourseworkHub initialTab={tab} />;
 }

@@ -12,7 +12,6 @@ import {
   FileCheck2,
   FlaskConical,
   GraduationCap,
-  HelpCircle,
   LayoutDashboard,
   LifeBuoy,
   Megaphone,
@@ -128,39 +127,32 @@ export const ORG_ROUTE_GROUPS: Record<string, string> = {
 
 export const TEACHER_NAV: NavGroup[] = [
   {
-    title: "Teaching Workspace",
+    title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/teacher", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "My Courses & Lectures", href: "/dashboard/teacher#courses", icon: <BookOpen className="h-4 w-4" /> },
-      { label: "My Timetable", href: "/dashboard/teacher/schedules", icon: <Calendar className="h-4 w-4" />, permissionKey: "schedules.manage" },
-      { label: "Live QR Attendance", href: "/dashboard/teacher/attendance", icon: <QrCode className="h-4 w-4" />, permissionKey: "attendance.start" },
-    ],
-  },
-  {
-    title: "Coursework & Grading",
-    items: [
-      { label: "Assignments & Grading", href: "/dashboard/teacher/assignments", icon: <FileCheck2 className="h-4 w-4" />, permissionKey: "assignments.grade" },
-      { label: "Quizzes & Question Bank", href: "/dashboard/teacher/quizzes", icon: <HelpCircle className="h-4 w-4" />, permissionKey: "quizzes.create" },
-      { label: "Resource Library", href: "/dashboard/teacher/resources", icon: <FileCheck2 className="h-4 w-4" />, permissionKey: "resources.manage" },
-      { label: "Research Review Queue", href: "/dashboard/teacher/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.review" },
-      { label: "Course Discussions", href: "/dashboard/teacher/discussions", icon: <MessageSquareText className="h-4 w-4" />, permissionKey: "discussions.view" },
-      { label: "Group Projects", href: "/dashboard/teacher/group-projects", icon: <Users className="h-4 w-4" />, permissionKey: "group_projects.view" },
-      { label: "Student Portfolios", href: "/dashboard/teacher/portfolio", icon: <Award className="h-4 w-4" />, permissionKey: "portfolios.review" },
-    ],
-  },
-  {
-    title: "Outcomes & Tools",
-    items: [
-      { label: "Certificate Recommendations", href: "/dashboard/teacher/certificates", icon: <Award className="h-4 w-4" />, permissionKey: "certificates.recommend" },
-      { label: "Reports & Exports", href: "/dashboard/teacher/reports", icon: <Download className="h-4 w-4" />, permissionKey: "reports.export" },
-      { label: "Announcements", href: "/dashboard/teacher/announcements", icon: <Megaphone className="h-4 w-4" /> },
-      { label: "Notifications", href: "/dashboard/teacher/notifications", icon: <Bell className="h-4 w-4" /> },
-      { label: "Support Center", href: "/dashboard/teacher/support", icon: <LifeBuoy className="h-4 w-4" /> },
-      { label: "Munshi Tutor", href: "/dashboard/teacher/ai", icon: <Sparkles className="h-4 w-4" />, permissionKey: "agents.execute" },
-      { label: "Profile & Settings", href: "/dashboard/teacher/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "My Courses", href: "/dashboard/teacher/courses", icon: <BookOpen className="h-4 w-4" /> },
+      { label: "Coursework & Grading", href: "/dashboard/teacher/assignments", icon: <ClipboardList className="h-4 w-4" />, permissionKey: "assignments.grade" },
+      { label: "Schedule & Attendance", href: "/dashboard/teacher/attendance", icon: <Calendar className="h-4 w-4" /> },
+      { label: "Students & Outcomes", href: "/dashboard/teacher/reports", icon: <BarChart3 className="h-4 w-4" /> },
     ],
   },
 ];
+
+export const TEACHER_ROUTE_GROUPS: Record<string, string> = {
+  "/dashboard/teacher/courses": "/dashboard/teacher/courses",
+  "/dashboard/teacher/resources": "/dashboard/teacher/courses",
+  "/dashboard/teacher/discussions": "/dashboard/teacher/courses",
+  "/dashboard/teacher/group-projects": "/dashboard/teacher/courses",
+  "/dashboard/teacher/assignments": "/dashboard/teacher/assignments",
+  "/dashboard/teacher/quizzes": "/dashboard/teacher/assignments",
+  "/dashboard/teacher/attendance": "/dashboard/teacher/attendance",
+  "/dashboard/teacher/schedules": "/dashboard/teacher/attendance",
+  "/dashboard/teacher/reports": "/dashboard/teacher/reports",
+  "/dashboard/teacher/certificates": "/dashboard/teacher/reports",
+  "/dashboard/teacher/research": "/dashboard/teacher/reports",
+  "/dashboard/teacher/portfolio": "/dashboard/teacher/reports",
+  "/dashboard/teacher/announcements": "/dashboard/teacher/reports",
+};
 
 export const STUDENT_NAV: NavGroup[] = [
   {

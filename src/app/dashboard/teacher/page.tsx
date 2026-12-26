@@ -1,16 +1,8 @@
-import { CourseManager } from "@/components/dashboard/CourseManager";
 import { DemoRoleDashboard } from "@/components/dashboard/DemoRoleDashboard";
-import Link from "next/link";
-import { Award, BookOpen, Calendar, FileCheck2, QrCode, Users } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
-import { TEACHER_NAV } from "@/components/layout/RoleNav";
 import {
-  Card,
-  KpiCard,
-  PageHeader,
-  SectionHeader,
-  StatusBadge,
-} from "@/components/ui/primitives";
+  TeacherDashboardClient,
+  type TeacherDashboardData,
+} from "@/components/dashboard/teacher/TeacherDashboardClient";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -20,17 +12,17 @@ export default async function TeacherDashboardPage() {
 
   const { context } = guard;
   if (context.mode === "demo_mock") return <DemoRoleDashboard context={context} />;
-  const admin = createSupabaseAdminClient();
 
+  const admin = createSupabaseAdminClient();
   const [assignments, scheduled, activeSessions, coursework] = await Promise.all([
     admin
       .from("teacher_assignments")
-      .select("batch_id, course_id, batches(name, code), courses(title)")
+      .select("batch_id, course_id, batches(name, code), courses(title, status)")
       .eq("teacher_id", context.userId)
       .eq("is_active", true),
     admin
       .from("scheduled_classes")
-      .select("id, title, session_date, starts_at, ends_at, status, classroom_location", { count: "exact" })
+      .select("id, title, batch_id, starts_at, ends_at, status, classroom_location", { count: "exact" })
       .eq("teacher_id", context.userId)
       .gte("starts_at", new Date().toISOString())
       .neq("status", "CANCELLED")
@@ -38,141 +30,86 @@ export default async function TeacherDashboardPage() {
       .limit(5),
     admin
       .from("attendance_sessions")
-      .select("id, session_code, rotation_seconds, window_minutes, status, expires_at", { count: "exact" })
+      .select("id, session_code, scheduled_class_id, rotation_seconds, window_minutes, status, expires_at", { count: "exact" })
       .eq("teacher_id", context.userId)
       .eq("status", "ACTIVE")
       .gt("expires_at", new Date().toISOString())
-      .limit(3),
+      .limit(5),
     admin.rpc("academic_assignments", { actor: context.userId, payload: { action: "list" } }),
   ]);
 
-  return (
-    <AppShell
-      roleLabel="Teacher Workspace"
-      roleCode="TEACHER"
-      userName={context.fullName}
-      userEmail={context.email}
-      navGroups={TEACHER_NAV}
-      breadcrumbs={[{ label: "Teacher" }, { label: "Dashboard" }]}
-    >
-      <div className="space-y-6">
-        <PageHeader
-          eyebrow="Teacher Workspace"
-          title={`Welcome, ${context.fullName}`}
-          description="Scoped to your assigned courses and mixed-organization batches. Quiz reset and progression overrides follow platform policy."
-          actions={
-            <Link
-              href="/dashboard/teacher/attendance"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
-            >
-              <QrCode className="h-4 w-4" /> Attendance sessions
-            </Link>
-          }
-        />
+  const assignedBatches = (assignments.data ?? []).map((a) => {
+    const batch = Array.isArray(a.batches) ? a.batches[0] : a.batches;
+    const course = Array.isArray(a.courses) ? a.courses[0] : a.courses;
+    return {
+      batchId: a.batch_id,
+      batchName: batch?.name ?? a.batch_id,
+      batchCode: batch?.code ?? "",
+      courseId: a.course_id,
+      courseTitle: course?.title ?? "Course",
+      courseStatus: course?.status ?? "PUBLISHED",
+    };
+  });
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <a href="#assignments-summary" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard
-              label="Assigned Batches"
-              value={assignments.error ? "Unavailable" : (assignments.data ?? []).length}
-              icon={<Users className="h-4 w-4" />}
-            />
-          </a>
-          <Link href="/dashboard/teacher/schedules" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard
-              label="Upcoming Classes"
-              value={scheduled.error ? "Unavailable" : scheduled.count ?? "Unavailable"}
-              icon={<Calendar className="h-4 w-4" />}
-            />
-          </Link>
-          <Link href="/dashboard/teacher/attendance" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard
-              label="Active QR Sessions"
-              value={activeSessions.error ? "Unavailable" : activeSessions.count ?? "Unavailable"}
-              sublabel="Current open windows"
-              icon={<QrCode className="h-4 w-4" />}
-            />
-          </Link>
-          <Link href="/dashboard/teacher/assignments" className="rounded-xl focus-visible:outline outline-offset-2">
-            <KpiCard label="Assignments"
-              value={!coursework.error && Array.isArray(coursework.data?.assignments) ? coursework.data.assignments.length : "Unavailable"}
-              icon={<FileCheck2 className="h-4 w-4" />} />
-          </Link>
-        </div>
+  const batchNameById = new Map(assignedBatches.map((b) => [b.batchId, b.batchName]));
+  const rawAssignments = (!coursework.error && Array.isArray(coursework.data?.assignments)
+    ? coursework.data.assignments
+    : []) as Array<{ id: string; title: string; batchId: string }>;
+  const assignmentById = new Map(rawAssignments.map((a) => [a.id, a]));
 
-        <div className="grid gap-5 lg:grid-cols-12">
-          <Card id="assignments-summary" className="p-5 lg:col-span-6">
-            <SectionHeader icon={<BookOpen className="h-4 w-4" />} title="Assigned Courses & Batches" />
-            {assignments.error ? (
-              <p className="py-6 text-xs text-[var(--danger)]">Assignments are temporarily unavailable.</p>
-            ) : (assignments.data ?? []).length === 0 ? (
-              <p className="py-6 text-xs text-[var(--text-muted)]">
-                No batches assigned yet. Accountio Admin assigns batches after teacher approval.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-2.5 text-xs">
-                {(assignments.data ?? []).map((a) => {
-                  const batch = Array.isArray(a.batches) ? a.batches[0] : a.batches;
-                  const course = Array.isArray(a.courses) ? a.courses[0] : a.courses;
-                  return (
-                    <div
-                      key={a.batch_id}
-                      className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3"
-                    >
-                      <div>
-                        <p className="font-semibold text-[var(--text-primary)]">{course?.title ?? "Course"}</p>
-                        <p className="text-[var(--text-muted)]">
-                          {batch?.name ?? a.batch_id} ({batch?.code})
-                        </p>
-                      </div>
-                      <StatusBadge tone="brand">Assigned</StatusBadge>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
+  const rawSubmissions = (!coursework.error && Array.isArray(coursework.data?.submissions)
+    ? coursework.data.submissions
+    : []) as Array<{
+    id: string;
+    assignmentId: string;
+    status: string;
+    score: number | null;
+    versions?: Array<{ submittedAt: string }>;
+  }>;
 
-          <Card id="attendance" className="p-5 lg:col-span-6">
-            <SectionHeader
-              icon={<QrCode className="h-4 w-4" />}
-              title="Live Dynamic QR Attendance"
-              action={<StatusBadge tone="info">Configured per session</StatusBadge>}
-            />
-            {activeSessions.error ? (
-              <p className="py-6 text-xs text-[var(--danger)]">
-                Attendance sessions are temporarily unavailable.
-              </p>
-            ) : (activeSessions.data ?? []).length === 0 ? (
-              <p className="py-6 text-xs text-[var(--text-muted)]">
-                No active QR attendance sessions right now. Start a session from a scheduled class to enter LCD display mode.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-2.5 text-xs">
-                {(activeSessions.data ?? []).map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] p-3"
-                  >
-                    <div>
-                      <p className="font-mono font-bold text-[var(--text-primary)]">{s.session_code}</p>
-                      <p className="text-[var(--text-muted)] tabular-nums">
-                        Rotates every {s.rotation_seconds}s · Window {s.window_minutes}m
-                      </p>
-                    </div>
-                    <StatusBadge tone="success">{s.status}</StatusBadge>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]">
-              <Award className="h-4 w-4 text-[var(--primary)]" />
-              Teachers can recommend eligible students for certification &amp; research review.
-            </div>
-          </Card>
-        </div>
-        <div id="courses"><CourseManager /></div>
-      </div>
-    </AppShell>
-  );
+  const ungraded = rawSubmissions.filter((s) => s.status === "SUBMITTED" || s.score === null);
+
+  const data: TeacherDashboardData = {
+    firstName: context.fullName.trim() || "Teacher",
+    assignedBatches,
+    upcomingClasses: (scheduled.data ?? []).map((c) => ({
+      id: c.id,
+      title: c.title,
+      startsAt: c.starts_at,
+      endsAt: c.ends_at,
+      location: c.classroom_location ?? "",
+      batchId: c.batch_id,
+    })),
+    activeSessions: (activeSessions.data ?? []).map((s) => ({
+      id: s.id,
+      sessionCode: s.session_code,
+      scheduledClassId: s.scheduled_class_id ?? null,
+      rotationSeconds: s.rotation_seconds,
+      windowMinutes: s.window_minutes,
+      status: s.status,
+    })),
+    pendingSubmissions: ungraded.slice(0, 5).map((s) => {
+      const asgn = assignmentById.get(s.assignmentId);
+      return {
+        id: s.id,
+        assignmentId: s.assignmentId,
+        assignmentTitle: asgn?.title ?? "Assignment Submission",
+        batchName: (asgn?.batchId ? batchNameById.get(asgn.batchId) : null) ?? "Assigned Batch",
+        submittedAt: s.versions?.[0]?.submittedAt ?? new Date().toISOString(),
+        status: s.status,
+      };
+    }),
+    counts: {
+      batches: assignments.error ? null : assignedBatches.length,
+      upcomingClasses: scheduled.error ? null : scheduled.count ?? 0,
+      pendingGrading: coursework.error ? null : ungraded.length,
+      activeQr: activeSessions.error ? null : activeSessions.count ?? 0,
+    },
+    partialError:
+      assignments.error || scheduled.error || activeSessions.error || coursework.error
+        ? "Some dashboard metrics could not be loaded cleanly. Refresh or check individual tabs."
+        : null,
+  };
+
+  return <TeacherDashboardClient data={data} />;
 }
