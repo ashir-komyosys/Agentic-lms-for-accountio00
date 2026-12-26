@@ -32,7 +32,7 @@ import {
 import { AccountioLogo } from "@/components/brand/AccountioLogo";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { Dialog } from "@/components/ui/dialog";
-import { ORG_ROUTE_GROUPS, SECONDARY_ROUTE_PERMISSIONS, STUDENT_ROUTE_GROUPS, TEACHER_ROUTE_GROUPS } from "@/components/layout/RoleNav";
+import { ADMIN_ROUTE_GROUPS, ORG_ROUTE_GROUPS, SECONDARY_ROUTE_PERMISSIONS, STUDENT_ROUTE_GROUPS, TEACHER_ROUTE_GROUPS } from "@/components/layout/RoleNav";
 import { cn } from "@/lib/utils";
 import type { AppRoleCode } from "@/types/domain";
 
@@ -608,8 +608,8 @@ function WorkspaceShell({
         )}
       </div>
 
-      {/* Role / Workspace Context (omitted for compact 6-item Super Admin & 5-item Student/Teacher unless multi-workspace) */}
-      {(!collapsed || isMobile) && ((roleCode !== "SUPER_ADMIN" && roleCode !== "STUDENT" && roleCode !== "TEACHER") || Boolean(organizationName) || availableWorkspaces.length > 1) && (
+      {/* Role / Workspace Context (omitted for compact 5/6-item role sidebars unless multi-workspace) */}
+      {(!collapsed || isMobile) && ((roleCode !== "SUPER_ADMIN" && roleCode !== "ADMIN" && roleCode !== "STUDENT" && roleCode !== "TEACHER") || Boolean(organizationName) || availableWorkspaces.length > 1) && (
         <div className="shrink-0 border-b border-[var(--border)] px-3.5 py-3">
           <div className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary-soft)] px-3 py-2 text-xs">
             <div className="truncate font-bold text-[var(--primary-accessible)]">{roleLabel}</div>
@@ -682,11 +682,13 @@ function WorkspaceShell({
                     const mappedStudentParent = roleCode === "STUDENT" ? STUDENT_ROUTE_GROUPS[effectivePath] : undefined;
                     const mappedOrgParent = roleCode === "ORGANIZATION_COORDINATOR" ? ORG_ROUTE_GROUPS[effectivePath] : undefined;
                     const mappedTeacherParent = roleCode === "TEACHER" ? TEACHER_ROUTE_GROUPS[effectivePath] : undefined;
+                    const mappedAdminParent = roleCode === "ADMIN" ? ADMIN_ROUTE_GROUPS[effectivePath] : undefined;
                     const isActive =
                       effectivePath === item.href ||
                       mappedStudentParent === item.href ||
                       mappedOrgParent === item.href ||
                       mappedTeacherParent === item.href ||
+                      mappedAdminParent === item.href ||
                       (item.href.split("/").length > 3 && effectivePath.startsWith(item.href));
                     return (
                       <li key={item.href}>

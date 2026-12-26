@@ -56,42 +56,33 @@ export const SECONDARY_ROUTE_PERMISSIONS: Record<string, string> = {
 
 export const ADMIN_NAV: NavGroup[] = [
   {
-    title: "Operations",
+    title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/admin", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "Users & Access", href: "/dashboard/admin/users", icon: <Users className="h-4 w-4" /> },
-      { label: "Organizations", href: "/dashboard/admin/organizations", icon: <Building2 className="h-4 w-4" />, permissionKey: "organizations.manage" },
-      { label: "Action Center", href: "/dashboard/admin/action-center", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "users.approve" },
-      { label: "Courses & Batches", href: "/dashboard/admin#courses", icon: <BookOpen className="h-4 w-4" />, permissionKey: "courses.create" },
-      { label: "Enrollments", href: "/dashboard/admin#enrollments", icon: <Users className="h-4 w-4" />, permissionKey: "enrollments.manage" },
-    ],
-  },
-  {
-    title: "Academics & Oversight",
-    items: [
-      { label: "Timetable & Schedules", href: "/dashboard/admin/schedules", icon: <Calendar className="h-4 w-4" />, permissionKey: "schedules.manage" },
-      { label: "Resource Library", href: "/dashboard/admin/resources", icon: <FileCheck2 className="h-4 w-4" />, permissionKey: "resources.manage" },
-      { label: "Attendance & Corrections", href: "/dashboard/admin/attendance", icon: <QrCode className="h-4 w-4" />, permissionKey: "attendance.correct" },
-      { label: "Quiz Reset Queue", href: "/dashboard/admin/action-center", icon: <RotateCcw className="h-4 w-4" />, permissionKey: "quizzes.reset.approve" },
-      { label: "Research Workspace", href: "/dashboard/admin/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.manage" },
-      { label: "Course Discussions", href: "/dashboard/admin/discussions", icon: <MessageSquareText className="h-4 w-4" />, permissionKey: "discussions.view" },
-      { label: "Group Projects", href: "/dashboard/admin/group-projects", icon: <Users className="h-4 w-4" />, permissionKey: "group_projects.view" },
-      { label: "Student Portfolios", href: "/dashboard/admin/portfolio", icon: <Award className="h-4 w-4" />, permissionKey: "portfolios.review" },
-    ],
-  },
-  {
-    title: "Credentials & Tools",
-    items: [
-      { label: "Certificate Preparation", href: "/dashboard/admin/certificates", icon: <Award className="h-4 w-4" />, permissionKey: "certificates.prepare" },
-      { label: "Reports & Bulk Exports", href: "/dashboard/admin/reports", icon: <Download className="h-4 w-4" />, permissionKey: "reports.export" },
-      { label: "Announcements", href: "/dashboard/admin/announcements", icon: <Megaphone className="h-4 w-4" /> },
-      { label: "Notifications", href: "/dashboard/admin/notifications", icon: <Bell className="h-4 w-4" /> },
-      { label: "Support Inbox", href: "/dashboard/admin/support", icon: <LifeBuoy className="h-4 w-4" /> },
-      { label: "Munshi Tutor", href: "/dashboard/admin/ai", icon: <Sparkles className="h-4 w-4" />, permissionKey: "agents.execute" },
-      { label: "Profile & Settings", href: "/dashboard/admin/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "Users & Organizations", href: "/dashboard/admin/users", icon: <Users className="h-4 w-4" /> },
+      { label: "Academic Operations", href: "/dashboard/admin/academics", icon: <BookOpen className="h-4 w-4" /> },
+      { label: "Research & Collaboration", href: "/dashboard/admin/research", icon: <FlaskConical className="h-4 w-4" /> },
+      { label: "Reports & Certificates", href: "/dashboard/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
     ],
   },
 ];
+
+export const ADMIN_ROUTE_GROUPS: Record<string, string> = {
+  "/dashboard/admin/users": "/dashboard/admin/users",
+  "/dashboard/admin/organizations": "/dashboard/admin/users",
+  "/dashboard/admin/action-center": "/dashboard/admin/users",
+  "/dashboard/admin/academics": "/dashboard/admin/academics",
+  "/dashboard/admin/schedules": "/dashboard/admin/academics",
+  "/dashboard/admin/resources": "/dashboard/admin/academics",
+  "/dashboard/admin/attendance": "/dashboard/admin/academics",
+  "/dashboard/admin/research": "/dashboard/admin/research",
+  "/dashboard/admin/discussions": "/dashboard/admin/research",
+  "/dashboard/admin/group-projects": "/dashboard/admin/research",
+  "/dashboard/admin/portfolio": "/dashboard/admin/research",
+  "/dashboard/admin/reports": "/dashboard/admin/reports",
+  "/dashboard/admin/certificates": "/dashboard/admin/reports",
+  "/dashboard/admin/announcements": "/dashboard/admin/reports",
+};
 
 export const ORG_NAV: NavGroup[] = [
   {
