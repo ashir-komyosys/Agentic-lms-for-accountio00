@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 
 interface AccountioLogoProps {
   variant?: "light-bg" | "dark-bg" | "auto";
@@ -9,7 +10,7 @@ interface AccountioLogoProps {
 
 /**
  * Accountio AI official brand mark + wordmark.
- * Preserves the #EA5003 cross geometry with signature corner dots.
+ * Uses the official Accountio mark assets with light/dark background variants.
  */
 export function AccountioLogo({
   variant = "auto",
@@ -34,30 +35,44 @@ export function AccountioLogo({
 
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
-      <svg
-        width={iconSize}
-        height={iconSize}
-        viewBox="0 0 36 36"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <rect x="13" y="3" width="10" height="30" rx="2.5" fill="#EA5003" />
-        <rect x="3" y="13" width="30" height="10" rx="2.5" fill="#EA5003" />
-        <circle
-          cx="7.5"
-          cy="7.5"
-          r="3"
-          className={variant === "dark-bg" ? "fill-white" : variant === "light-bg" ? "fill-[#191817]" : "fill-[#191817] dark:fill-white"}
+      {variant === "dark-bg" ? (
+        <Image
+          src="/images/accountio-logo-white-dots.webp"
+          alt="Accountio AI"
+          width={iconSize}
+          height={iconSize}
+          className="shrink-0 object-contain"
+          priority
         />
-        <circle
-          cx="28.5"
-          cy="28.5"
-          r="3"
-          className={variant === "dark-bg" ? "fill-white" : variant === "light-bg" ? "fill-[#191817]" : "fill-[#191817] dark:fill-white"}
+      ) : variant === "light-bg" ? (
+        <Image
+          src="/images/accountio-logo-dark-dots.png"
+          alt="Accountio AI"
+          width={iconSize}
+          height={iconSize}
+          className="shrink-0 object-contain"
+          priority
         />
-      </svg>
+      ) : (
+        <>
+          <Image
+            src="/images/accountio-logo-dark-dots.png"
+            alt="Accountio AI"
+            width={iconSize}
+            height={iconSize}
+            className="shrink-0 object-contain dark:hidden"
+            priority
+          />
+          <Image
+            src="/images/accountio-logo-white-dots.webp"
+            alt="Accountio AI"
+            width={iconSize}
+            height={iconSize}
+            className="hidden shrink-0 object-contain dark:block"
+            priority
+          />
+        </>
+      )}
 
       {!compact && (
         <div className="flex flex-col leading-none">
