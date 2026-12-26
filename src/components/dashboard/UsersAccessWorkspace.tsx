@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -158,6 +159,7 @@ export function UsersAccessWorkspace({
     maxHeight: number;
   } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const portalMenuRef = useRef<HTMLDivElement>(null);
   const [authorityUser, setAuthorityUser] = useState<ManagedUserSummary | null>(null);
   const [focusExpiry, setFocusExpiry] = useState(false);
 
@@ -272,19 +274,29 @@ export function UsersAccessWorkspace({
       setMenuPosition(null);
     };
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) closeMenu();
+      const target = e.target as Node;
+      if (
+        (!menuRef.current || !menuRef.current.contains(target)) &&
+        (!portalMenuRef.current || !portalMenuRef.current.contains(target))
+      ) {
+        closeMenu();
+      }
+    };
+    const onScroll = (e: Event) => {
+      if (portalMenuRef.current && portalMenuRef.current.contains(e.target as Node)) return;
+      closeMenu();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeMenu();
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", closeMenu);
     return () => {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", closeMenu);
     };
   }, [openMenuUserId]);
@@ -658,6 +670,22 @@ export function UsersAccessWorkspace({
                 <option value="SUSPENDED">Suspended</option>
                 <option value="ARCHIVED">Archived</option>
               </select>
+
+              {(search || roleFilter || orgFilter || statusFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setRoleFilter("");
+                    setOrgFilter("");
+                    setStatusFilter("");
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--primary)] hover:text-[var(--primary-accessible)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
             </div>
 
             {/* Users Table */}
@@ -773,16 +801,20 @@ export function UsersAccessWorkspace({
                                 <ChevronDown className={cn("h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150", menuOpen && "rotate-180 text-[var(--primary)]")} />
                               </button>
 
-                              {menuOpen && menuPosition && (
-                                <div
-                                  style={{
-                                    top: menuPosition.top,
-                                    bottom: menuPosition.bottom,
-                                    right: menuPosition.right,
-                                    maxHeight: menuPosition.maxHeight,
-                                  }}
-                                  className="acc-scroll fixed z-50 w-56 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-[var(--shadow-float)] acc-animate-scale-in"
-                                >
+                              {menuOpen &&
+                                menuPosition &&
+                                typeof document !== "undefined" &&
+                                createPortal(
+                                  <div
+                                    ref={portalMenuRef}
+                                    style={{
+                                      top: menuPosition.top,
+                                      bottom: menuPosition.bottom,
+                                      right: menuPosition.right,
+                                      maxHeight: menuPosition.maxHeight,
+                                    }}
+                                    className="acc-scroll fixed z-[70] w-56 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-[var(--shadow-float)] acc-animate-scale-in"
+                                  >
                                   <button
                                     type="button"
                                     onClick={() => void openDetailDrawer(u, "profile")}
@@ -980,8 +1012,9 @@ export function UsersAccessWorkspace({
                                       <Trash2 className="h-3.5 w-3.5" /> Permanently delete
                                     </button>
                                   )}
-                                </div>
-                              )}
+                                  </div>,
+                                  document.body
+                                )}
                             </div>
                           </td>
                         </tr>
