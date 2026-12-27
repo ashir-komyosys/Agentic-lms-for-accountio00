@@ -345,7 +345,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
                 {course.canEdit && course.status !== "ARCHIVED" && <button type="button" className="text-xs font-semibold text-[var(--primary-accessible)]" onClick={() => fill(course)}>Edit details</button>}
                 {global && owners.length > 0 && course.status === "PUBLISHED" && !course.owner_organization_id &&
                   <button type="button" className="text-xs font-semibold" onClick={() => fill(course,true)}>Copy to institution</button>}
-                {((course.canAuthor ?? canCreate) || course.canPublish) && course.status !== "ARCHIVED" && (
+                {course.status !== "ARCHIVED" && (
                   <button
                     type="button"
                     onClick={() =>
@@ -353,7 +353,11 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
                     }
                     className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--primary)]"
                   >
-                    {expandedCourseId === course.id ? "Hide curriculum" : "Manage curriculum"}
+                    {expandedCourseId === course.id
+                      ? "Hide curriculum"
+                      : (course.canAuthor ?? canCreate) || course.canPublish
+                      ? "Manage curriculum"
+                      : "View curriculum"}
                   </button>
                 )}
                 {(course.canPublish ?? canPublish) && (!isDemoMode || course.status !== "ARCHIVED") && (

@@ -124,7 +124,11 @@ export async function POST(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (context.primaryRole !== "SUPER_ADMIN" || !authorizeAction(context, "organizations.manage").allowed) {
+  const canCreateOrg =
+    ["SUPER_ADMIN", "ADMIN"].includes(context.primaryRole) &&
+    (authorizeAction(context, "organizations.create").allowed ||
+      authorizeAction(context, "organizations.manage").allowed);
+  if (!canCreateOrg) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   }
 
@@ -172,12 +176,15 @@ export async function PATCH(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (context.primaryRole !== "SUPER_ADMIN" || !authorizeAction(context, "organizations.manage").allowed) {
-    return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
-  }
-
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
+
+  const canManageOrg =
+    ["SUPER_ADMIN", "ADMIN"].includes(context.primaryRole) &&
+    authorizeAction(context, "organizations.manage", { organizationId: parsed.data.id }).allowed;
+  if (!canManageOrg) {
+    return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  }
 
   if (context.mode === "demo_mock") {
     const store = getDemoStore();

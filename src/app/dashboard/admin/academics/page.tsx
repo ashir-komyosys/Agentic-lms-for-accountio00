@@ -1,8 +1,8 @@
 import { AdminAcademicsHub } from "@/components/dashboard/admin/AdminAcademicsHub";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
 
-type AcademicsTab = "courses" | "batches" | "enrollments" | "schedule" | "resources";
-const validTabs = new Set<AcademicsTab>(["courses", "batches", "enrollments", "schedule", "resources"]);
+type AcademicsTab = "courses" | "batches" | "enrollments" | "assignments" | "schedule" | "resources";
+const validTabs = new Set<AcademicsTab>(["courses", "batches", "enrollments", "assignments", "schedule", "resources"]);
 
 export default async function AdminAcademicsPage({
   searchParams,

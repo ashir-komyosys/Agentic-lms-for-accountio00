@@ -123,6 +123,7 @@ export const REGISTERED_PERMISSIONS: RegisteredPermission[] = [
 
   // 19. Announcements and support
   { key: "announcements.manage", label: "Manage announcements", categoryId: "comms", description: "Create, schedule, and publish announcements." },
+  { key: "announcements.publish", label: "Publish batch announcements", categoryId: "comms", description: "Send announcements and notifications to assigned batches." },
   { key: "support.manage", label: "Manage support tickets", categoryId: "comms", description: "Triage and reply to support tickets." },
   { key: "discussions.view", label: "View course discussions", categoryId: "comms", description: "Read course discussion threads." },
   { key: "discussions.moderate", label: "Moderate discussions", categoryId: "comms", description: "Pin, lock, and moderate course discussions." },

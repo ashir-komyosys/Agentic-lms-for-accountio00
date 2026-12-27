@@ -20,8 +20,14 @@ async function management() {
     role.roleCode === "ADMIN" && role.organizationId === null && !role.customRoleId
   );
   const allowed = ["STUDENT", "TEACHER"].filter(role => authorizeAction(context, role.toLowerCase() + "s.manage").allowed);
-  if (context.primaryRole === "SUPER_ADMIN" && authorizeAction(context, "users.manage").allowed)
-    allowed.push("ADMIN", "ORGANIZATION_COORDINATOR");
+  if (context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "admins.manage").allowed) {
+    if (authorizeAction(context, "users.manage").allowed || authorizeAction(context, "admins.manage").allowed) {
+      allowed.push("ADMIN");
+    }
+  }
+  if (authorizeAction(context, "users.manage").allowed) {
+    allowed.push("ORGANIZATION_COORDINATOR");
+  }
   if (!allowed.length) return null;
   return {
     actor: context.userId,

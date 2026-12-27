@@ -23,8 +23,11 @@ export async function GET(request: Request) {
     if (!id.success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 422 });
     return academicRequest(context, "academic_curriculum", { action: "list", courseId: id.data });
   }
-  const authz = authorizeAction(context, "courses.create");
-  if (!authz.allowed) return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
+  const canRead =
+    authorizeAction(context, "courses.create").allowed ||
+    authorizeAction(context, "courses.publish").allowed ||
+    authorizeAction(context, "courses.read").allowed;
+  if (!canRead) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   const courseId = new URL(request.url).searchParams.get("courseId");
   if (!courseId) return NextResponse.json({ error: "VALIDATION_ERROR", message: "courseId is required." }, { status: 400 });
   const store = getDemoStore();

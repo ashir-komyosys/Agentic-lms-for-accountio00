@@ -126,8 +126,10 @@ describe("organization management with Supabase and development data", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect((await response.json()).organizations.map((row: { id: string }) => row.id)).toEqual([organizationRow.id]);
-    expect((await PATCH(jsonRequest("http://localhost/api/v1/organizations", "PATCH", { id: organizationRow.id, status: "ARCHIVED" }))).status).toBe(403);
+    expect((await PATCH(jsonRequest("http://localhost/api/v1/organizations", "PATCH", { id: denied.id, status: "ARCHIVED" }))).status).toBe(403);
     expect(mocks.rpc).not.toHaveBeenCalled();
+    expect((await PATCH(jsonRequest("http://localhost/api/v1/organizations", "PATCH", { id: organizationRow.id, status: "ARCHIVED" }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 
   it("ignores enabled mock flags in Supabase directory mode", async () => {

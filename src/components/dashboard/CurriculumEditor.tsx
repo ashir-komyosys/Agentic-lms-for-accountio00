@@ -102,6 +102,9 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
         <h3 className="text-xs font-bold text-[var(--text-primary)] tabular-nums">
           Curriculum · {modules.length} modules · {lectures.length} lectures
         </h3>
+        {!canAuthor && !canPublish && (
+          <StatusBadge tone="neutral">Read-only</StatusBadge>
+        )}
       </div>
 
       {error && (
