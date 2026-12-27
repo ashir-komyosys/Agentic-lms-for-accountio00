@@ -1,3 +1,21 @@
+# Governance, Read-Only Teacher & Live Research Pipeline (Phases 1–4) · 2026-12-28
+
+- **Phase 1 — Read-Only Teacher Defaults & Super Admin -> Admin Delegation**:
+  - `supabase/migrations/20261228000026_readonly_teacher_and_admin_delegation.sql` (applied via Supabase Dashboard): Removed `courses.publish`, `resources.manage`, and `assignments.create` from default `TEACHER` role grants (while preserving Super Admin toggleability), updated `academic_curriculum` (`op='list'`) to allow `can_read(actor, c)` for read-only assigned Teachers, and updated `create_organization_for_super_admin` / `update_organization_for_super_admin` to allow delegated `ADMIN` users with `organizations.create` / `organizations.manage`.
+  - `src/lib/rbac/permissions.ts`: Registered `announcements.publish` (`Publish batch announcements`) in `REGISTERED_PERMISSIONS` so Super Admin can toggle Teacher batch-notification rights.
+  - `src/app/api/v1/curriculum/route.ts`, `src/components/dashboard/CourseManager.tsx`, `src/components/dashboard/CurriculumEditor.tsx`: Exposed read-only curriculum drawer (`"View curriculum"` + `"Read-only"` badge) for assigned Teachers without edit rights.
+  - `src/app/api/v1/organizations/route.ts`, `src/app/api/v1/accounts/route.ts`, `src/components/dashboard/admin/AdminAcademicsHub.tsx`: Enabled delegated `ADMIN` organization/user management within non-owner bounds and added the `Submissions & Grading` tab (`TeacherAssignments`).
+- **Phase 2 — Assignments, Grading Identity & Deliverable Presets**:
+  - `supabase/migrations/20261228000027_assignments_student_identity_and_can_create.sql` (applied via Supabase Dashboard) & `src/app/api/v1/assignments/route.ts`: Exposed `canCreate` in `academic_assignments` (`op='list'`) and enriched `submissions` with `studentName`, `studentEmail`, and `assignmentTitle`.
+  - `src/app/dashboard/teacher/assignments/TeacherAssignments.tsx`: Hid assignment creation form for read-only Teachers (`canCreate === false`), added 1-click deliverable format presets (`+ Annotation JSON/CSV`, `+ Notebook (.ipynb)`, `+ Slide Deck (.pptx/.pdf)`, `+ Code Archive (.zip)`), and added submission status filters (`All`, `Awaiting review`, `Graded`, `Revision`) with student/assignment identity.
+- **Phase 3 — Live Supabase Research & Intern Annotation Pipeline**:
+  - `src/lib/research/supabase.ts`, `src/app/api/v1/research/route.ts`, `src/app/api/v1/research/artifacts/[artifactId]/route.ts`: Implemented live Supabase persistence and storage (`research` bucket with SHA-256 checksums and version history) for projects, organization-scoped annotation/model-training tasks, intern/student dataset & artifact submissions, technical reviews, and separate Super Admin / authorized Admin usage-authorization gates (`503 SERVICE_UNAVAILABLE` when unconfigured).
+- **Verified Checks (after final edits)**:
+  - `pnpm.cmd typecheck`: PASS (`0` errors).
+  - `pnpm.cmd lint`: PASS (`No ESLint warnings or errors`).
+  - `pnpm.cmd test`: PASS (**33 files / 174 tests**).
+  - `pnpm.cmd build`: PASS (**153 routes** compiled cleanly).
+
 # Final Production Stabilization & QA · 2026-12-23
 
 - **Baseline & Performance Fixes (on top of `dd6a722`)**:
