@@ -5,10 +5,17 @@ import {
   type StudentDashboardClass,
   type StudentDashboardTask,
 } from "@/components/dashboard/student/StudentDashboardView";
-import { AppShell } from "@/components/layout/AppShell";
-import { STUDENT_NAV } from "@/components/layout/RoleNav";
 import { requireRoleWorkspace } from "@/lib/auth/guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
+
+function extractFirstName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const honorifics = new Set(["ch.", "ch", "dr.", "dr", "prof.", "engr.", "mr.", "ms.", "mrs."]);
+  if (parts.length > 1 && honorifics.has(parts[0].toLowerCase())) {
+    return parts[1];
+  }
+  return parts[0] || "Student";
+}
 
 function formatKarachiDate(iso: string | Date, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat("en-PK", { timeZone: "Asia/Karachi", ...options }).format(
@@ -204,48 +211,39 @@ export default async function StudentDashboardPage() {
     assignmentsRes.error || quizzesRes.error ? "Unavailable" : upcomingTasks.length;
 
   return (
-    <AppShell
-      roleLabel="Student Learning Workspace"
-      roleCode="STUDENT"
-      userName={context.fullName}
-      userEmail={context.email}
-      navGroups={STUDENT_NAV}
-      breadcrumbs={[{ label: "Dashboard" }, { label: "Dashboard" }]}
-    >
-      <StudentDashboardView
-        firstName={context.fullName.split(" ")[0] || "Student"}
-        todayLabel={formatKarachiDate(new Date(), {
-          weekday: "long",
-          day: "numeric",
-          month: "short",
-        })}
-        enrolledCoursesCount={roadmap.error ? "Unavailable" : courses.length}
-        pendingTasksCount={pendingCount}
-        attendancePercentLabel={attendancePercentLabel}
-        progressPercent={progressPercent}
-        activeCourse={
-          firstCourse
-            ? {
-                id: firstCourse.id,
-                title: firstCourse.title,
-                completedLectures: completedCount,
-                totalLectures: totalCount,
-                currentLectureId: nextLecture?.id,
-                currentLectureLabel: nextLecture
-                  ? `Lecture ${String(nextLecture.lectureNumber).padStart(2, "0")}: ${nextLecture.title}`
-                  : undefined,
-                allCompleted: totalCount > 0 && completedCount === totalCount,
-              }
-            : null
-        }
-        nextClass={nextClass}
-        upcomingTasks={upcomingTasks}
-        announcements={announcements}
-        upcomingClasses={upcomingClassList}
-        dataError={
-          roadmap.error ? "Some learning records could not be loaded. Please refresh." : null
-        }
-      />
-    </AppShell>
+    <StudentDashboardView
+      firstName={extractFirstName(context.fullName)}
+      todayLabel={formatKarachiDate(new Date(), {
+        weekday: "long",
+        day: "numeric",
+        month: "short",
+      })}
+      enrolledCoursesCount={roadmap.error ? "Unavailable" : courses.length}
+      pendingTasksCount={pendingCount}
+      attendancePercentLabel={attendancePercentLabel}
+      progressPercent={progressPercent}
+      activeCourse={
+        firstCourse
+          ? {
+              id: firstCourse.id,
+              title: firstCourse.title,
+              completedLectures: completedCount,
+              totalLectures: totalCount,
+              currentLectureId: nextLecture?.id,
+              currentLectureLabel: nextLecture
+                ? `Lecture ${String(nextLecture.lectureNumber).padStart(2, "0")}: ${nextLecture.title}`
+                : undefined,
+              allCompleted: totalCount > 0 && completedCount === totalCount,
+            }
+          : null
+      }
+      nextClass={nextClass}
+      upcomingTasks={upcomingTasks}
+      announcements={announcements}
+      upcomingClasses={upcomingClassList}
+      dataError={
+        roadmap.error ? "Some learning records could not be loaded. Please refresh." : null
+      }
+    />
   );
 }

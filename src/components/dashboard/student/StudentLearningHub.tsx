@@ -63,7 +63,7 @@ export function StudentLearningHub({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 acc-animate-fade-up">
       <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[30px]">

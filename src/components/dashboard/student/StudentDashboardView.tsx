@@ -99,9 +99,12 @@ export function StudentDashboardView({
     : "/dashboard/student/learning-path";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 acc-animate-fade-up">
       {/* Greeting */}
       <div className="flex flex-col gap-1">
+        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--primary-accessible)]">
+          Student Learning Workspace
+        </p>
         <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[30px]">
           Welcome back, {firstName}!
         </h1>
@@ -119,7 +122,7 @@ export function StudentDashboardView({
 
       {/* Hero Row: Continue Learning (65%) + Next Class / QR Card (35%) */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="relative overflow-hidden border-[var(--primary)]/20 bg-gradient-to-br from-[#FFF5EE] via-[#FFF9F5] to-[var(--surface)] p-5 dark:from-[#2C180B] dark:via-[#21150D] dark:to-[var(--surface)] lg:col-span-8">
+        <Card className="relative overflow-hidden border-[var(--primary)]/20 bg-gradient-to-br from-[#FFF5EE] via-[#FFF9F5] to-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-shadow duration-200 hover:shadow-[var(--shadow-md)] dark:from-[#2C180B] dark:via-[#21150D] dark:to-[var(--surface)] lg:col-span-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1 space-y-3">
               <p className="text-xs font-semibold text-[var(--primary-accessible)]">
@@ -283,10 +286,11 @@ export function StudentDashboardView({
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <Link
           href="/dashboard/student/learning-path"
-          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
+          prefetch={true}
+          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-md)]"
         >
           <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)] transition-transform duration-200 group-hover:scale-105">
               <BookOpen className="h-5 w-5" />
             </span>
             <div>
@@ -300,10 +304,11 @@ export function StudentDashboardView({
 
         <Link
           href="/dashboard/student/assessments?filter=pending"
-          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
+          prefetch={true}
+          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-md)]"
         >
           <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--warning-bg)] text-[var(--warning)]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--warning-bg)] text-[var(--warning)] transition-transform duration-200 group-hover:scale-105">
               <ClipboardCheck className="h-5 w-5" />
             </span>
             <div>
@@ -317,10 +322,11 @@ export function StudentDashboardView({
 
         <Link
           href="/dashboard/student/schedule-attendance?tab=attendance"
-          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
+          prefetch={true}
+          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-md)]"
         >
           <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--success-bg)] text-[var(--success)]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--success-bg)] text-[var(--success)] transition-transform duration-200 group-hover:scale-105">
               <CheckCircle2 className="h-5 w-5" />
             </span>
             <div>
@@ -334,10 +340,11 @@ export function StudentDashboardView({
 
         <Link
           href="/dashboard/student/progress?tab=overview"
-          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
+          prefetch={true}
+          className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-md)]"
         >
           <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)] transition-transform duration-200 group-hover:scale-105">
               <TrendingUp className="h-5 w-5" />
             </span>
             <div>

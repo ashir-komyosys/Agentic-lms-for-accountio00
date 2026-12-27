@@ -242,7 +242,7 @@ export function StudentProgressHub({
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 acc-animate-fade-up">
       <div>
         <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[30px]">
           My Progress

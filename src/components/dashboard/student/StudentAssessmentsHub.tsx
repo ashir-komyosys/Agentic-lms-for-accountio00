@@ -542,7 +542,7 @@ export function StudentAssessmentsHub() {
   const activeQuestion = questions[questionIndex];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 acc-animate-fade-up">
       <div>
         <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[30px]">
           Assessments
@@ -560,9 +560,9 @@ export function StudentAssessmentsHub() {
             setActiveTab("assignments");
             setFilter("pending");
           }}
-          className="flex items-center gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--primary)]/40"
+          className="group flex items-center gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-left shadow-[var(--shadow-sm)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-md)]"
         >
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--warning-bg)] text-[var(--warning)]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--warning-bg)] text-[var(--warning)] transition-transform duration-200 group-hover:scale-105">
             <ClipboardCheck className="h-5 w-5" />
           </span>
           <div>
