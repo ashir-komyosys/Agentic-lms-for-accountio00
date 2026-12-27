@@ -4,6 +4,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { appendDemoAuditLog, getDemoStore, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import {
   canAuthorizeResearchUsage,
@@ -12,6 +13,14 @@ import {
   canViewResearchContribution,
   canViewResearchTask,
 } from "@/lib/research/access";
+import {
+  authorizeSupabaseResearchUsage,
+  createSupabaseProject,
+  createSupabaseTask,
+  getSupabaseResearchWorkspace,
+  reviewSupabaseContribution,
+  submitSupabaseContribution,
+} from "@/lib/research/supabase";
 
 export const runtime = "nodejs";
 
@@ -123,8 +132,14 @@ function scopeUnavailable(code: string) {
 export async function GET() {
   const { context } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (!demoOnly(context)) return NextResponse.json({ error: "DEMO_RESEARCH_UNAVAILABLE", message: "Research workflows are currently enabled only in the development demo store." }, { status: 503 });
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 });
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) {
+      return NextResponse.json({ error: "SERVICE_UNAVAILABLE", message: "Supabase admin client is not configured." }, { status: 503 });
+    }
+    return getSupabaseResearchWorkspace(context);
+  }
+  if (!demoOnly(context)) return NextResponse.json({ error: "DEMO_RESEARCH_UNAVAILABLE", message: "Research workflows are currently enabled only in the development demo store." }, { status: 503 });
 
   const store = getDemoStore();
   const tasks = store.researchTasks.filter((task) => canViewResearchTask(context, store, task));
@@ -172,14 +187,54 @@ export async function GET() {
 export async function POST(request: Request) {
   const { context } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (!demoOnly(context)) return NextResponse.json({ error: "DEMO_RESEARCH_UNAVAILABLE" }, { status: 503 });
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 });
+  if (context.mode !== "supabase" && !demoOnly(context)) return NextResponse.json({ error: "DEMO_RESEARCH_UNAVAILABLE" }, { status: 503 });
 
   let parsedRequest: { body: unknown; files: File[] };
   try { parsedRequest = await parseRequest(request); }
   catch { return NextResponse.json({ error: "INVALID_REQUEST", message: "Send valid JSON or a multipart research submission." }, { status: 400 }); }
   const body = parsedRequest.body as Record<string, unknown>;
   const action = body && typeof body === "object" ? body.action : undefined;
+
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) {
+      return NextResponse.json({ error: "SERVICE_UNAVAILABLE", message: "Supabase admin client is not configured." }, { status: 503 });
+    }
+    if (action === "create_project") {
+      const result = projectInput.safeParse(body);
+      if (!result.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: result.error.flatten() }, { status: 422 });
+      return createSupabaseProject(context, result.data);
+    }
+    if (action === "create_task") {
+      const result = taskInput.safeParse(body);
+      if (!result.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: result.error.flatten() }, { status: 422 });
+      return createSupabaseTask(context, result.data);
+    }
+    if (action === "submit_contribution") {
+      const result = contributionInput.safeParse(body);
+      if (!result.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: result.error.flatten() }, { status: 422 });
+      if (parsedRequest.files.length > 5) return NextResponse.json({ error: "TOO_MANY_ARTIFACTS" }, { status: 413 });
+      let uploaded: UploadedArtifact[];
+      try {
+        uploaded = await Promise.all(parsedRequest.files.map(checkUploadedArtifact));
+      } catch (error) {
+        return NextResponse.json({ error: "INVALID_ARTIFACT", message: error instanceof Error ? error.message : "Artifact validation failed." }, { status: 422 });
+      }
+      return submitSupabaseContribution(context, result.data, uploaded);
+    }
+    if (action === "review_contribution") {
+      const result = reviewInput.safeParse(body);
+      if (!result.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: result.error.flatten() }, { status: 422 });
+      return reviewSupabaseContribution(context, result.data);
+    }
+    if (action === "set_usage_authorization") {
+      const result = usageInput.safeParse(body);
+      if (!result.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: result.error.flatten() }, { status: 422 });
+      return authorizeSupabaseResearchUsage(context, result.data);
+    }
+    return NextResponse.json({ error: "INVALID_ACTION" }, { status: 400 });
+  }
+
   const store = getDemoStore();
   const now = new Date().toISOString();
 
