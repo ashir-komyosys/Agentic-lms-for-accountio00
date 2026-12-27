@@ -216,7 +216,7 @@ export async function POST(request: Request) {
     if (matchedCourse) {
       const [{ data: mods }, { data: lecs }] = await Promise.all([
         admin
-          .from("course_modules")
+          .from("modules")
           .select("title, week_start, week_end")
           .eq("course_id", matchedCourse.id)
           .order("module_number", { ascending: true })
@@ -292,14 +292,23 @@ export async function POST(request: Request) {
       };
     }
 
-    const replyText = await generateMunshiTutorReply({
-      roleCode: context.primaryRole,
-      userName: context.fullName,
-      prompt: parsed.data.message,
-      history,
-      selectedCourse: selectedCourseContext,
-      availableCourses: courses.map((c) => ({ id: c.id, title: c.title })),
-    });
+    let replyText: string;
+    try {
+      replyText = await generateMunshiTutorReply({
+        roleCode: context.primaryRole,
+        userName: context.fullName,
+        prompt: parsed.data.message,
+        history,
+        selectedCourse: selectedCourseContext,
+        availableCourses: courses.map((c) => ({ id: c.id, title: c.title })),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Munshi Tutor could not reach the AI provider.";
+      return NextResponse.json(
+        { error: "AI_PROVIDER_ERROR", message: msg },
+        { status: 502 }
+      );
+    }
 
     const now = new Date().toISOString();
     const { data: insertedMsgs } = await admin
