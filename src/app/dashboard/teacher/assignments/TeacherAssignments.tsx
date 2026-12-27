@@ -51,7 +51,10 @@ type Lecture = { id: string; title: string; courseId: string; lectureNumber: num
 type Submission = {
   id: string;
   assignmentId: string;
+  assignmentTitle?: string | null;
   studentId: string;
+  studentName?: string | null;
+  studentEmail?: string | null;
   status: string;
   gradeDraft?: { score: number; feedback: string; rubric: Array<{ criterion: string; score: number }> };
   currentVersion: number;
@@ -81,6 +84,8 @@ function encodeFile(file: File): Promise<string> {
 
 export default function TeacherAssignmentsPage() {
   const [live, setLive] = useState(false);
+  const [canCreate, setCanCreate] = useState(true);
+  const [submissionFilter, setSubmissionFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVISION">("ALL");
   const [assignments, setAssignments] = useState<Item[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -118,6 +123,7 @@ export default function TeacherAssignmentsPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not load assignments.");
       setLive(data.source === "supabase");
+      setCanCreate(data.canCreate !== false);
       setAssignments(data.assignments);
       setSubmissions(data.submissions);
       setCourses(data.courses);
@@ -325,13 +331,14 @@ export default function TeacherAssignmentsPage() {
 
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
 
-      <div className="grid gap-5 xl:grid-cols-[1.05fr_.95fr]">
-        <Card className="p-5">
-          <SectionHeader
-            icon={<ClipboardCheck className="h-4 w-4" />}
-            title={draftId ? "Edit draft assignment" : "Create assignment"}
-            description="Choose the class, define file deliverables and rubric criteria, preview, then publish."
-          />
+      <div className={canCreate ? "grid gap-5 xl:grid-cols-[1.05fr_.95fr]" : "space-y-5"}>
+        {canCreate ? (
+          <Card className="p-5">
+            <SectionHeader
+              icon={<ClipboardCheck className="h-4 w-4" />}
+              title={draftId ? "Edit draft assignment" : "Create assignment"}
+              description="Choose the class, define file deliverables and rubric criteria, preview, then publish."
+            />
           {loading ? (
             <div className="mt-4 space-y-3">
               <SkeletonBlock className="h-12 w-full" />
@@ -453,6 +460,27 @@ export default function TeacherAssignmentsPage() {
                     (one per line: Name | .extension,.extension | yes/optional)
                   </span>
                 </span>
+                <div className="flex flex-wrap gap-1.5 pb-1">
+                  {[
+                    { label: "+ Annotation JSON/CSV", line: "Annotations|.json,.csv|yes" },
+                    { label: "+ Notebook (.ipynb)", line: "Notebook|.ipynb|yes" },
+                    { label: "+ Slide Deck (.pptx/.pdf)", line: "Slides|.pptx,.pdf|yes" },
+                    { label: "+ Code Archive (.zip)", line: "Project Archive|.zip|optional" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        setDeliverablesText((prev) =>
+                          prev.includes(preset.line) ? prev : [prev.trim(), preset.line].filter(Boolean).join("\n")
+                        )
+                      }
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--primary)]/40 hover:text-[var(--primary-accessible)]"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
                 <textarea
                   required
                   rows={4}
@@ -563,7 +591,12 @@ export default function TeacherAssignmentsPage() {
               </div>
             </form>
           )}
-        </Card>
+          </Card>
+        ) : (
+          <AlertBanner tone="info">
+            Assignment formats and rubrics are managed by Super Admin or an authorized Admin. You can review submitted files and grade students below.
+          </AlertBanner>
+        )}
 
         <div className="space-y-5">
           <Card className="p-5">
@@ -669,23 +702,69 @@ export default function TeacherAssignmentsPage() {
           </Card>
 
           <Card className="p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">Grading queue</h2>
-              <span className="text-xs text-[var(--text-muted)] tabular-nums">
-                {submissions.filter((item) => item.status === "SUBMITTED").length} awaiting review
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">Grading queue</h2>
+                <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                  {submissions.filter((item) => ["SUBMITTED", "LATE_SUBMITTED"].includes(item.status)).length} awaiting review
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "ALL", label: "All" },
+                    { id: "PENDING", label: "Awaiting review" },
+                    { id: "GRADED", label: "Graded" },
+                    { id: "REVISION", label: "Revision" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setSubmissionFilter(f.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      submissionFilter === f.id
+                        ? "bg-[var(--primary)] text-white"
+                        : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="mt-3 space-y-2.5">
-              {submissions.map((item) => (
+              {submissions
+                .filter((item) => {
+                  if (submissionFilter === "PENDING") return ["SUBMITTED", "LATE_SUBMITTED"].includes(item.status);
+                  if (submissionFilter === "GRADED") return item.status === "GRADED";
+                  if (submissionFilter === "REVISION") return item.status === "REVISION_REQUESTED";
+                  return true;
+                })
+                .map((item) => {
+                  const assignmentTitle =
+                    item.assignmentTitle ??
+                    assignments.find((entry) => entry.id === item.assignmentId)?.title ??
+                    "Assignment";
+                  return (
                 <article
                   key={item.id}
                   className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <b className="text-sm">Student submission</b>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <b className="text-sm">{item.studentName ?? "Student"}</b>
+                        {item.studentEmail && (
+                          <span className="text-xs text-[var(--text-muted)]">{item.studentEmail}</span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                        {assignmentTitle}
+                      </p>
                       <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                        Version {item.currentVersion} · {item.status} ·{" "}
+                        Version {item.currentVersion} · {item.status}
+                        {item.score !== null ? ` · ${item.score}/${item.maxMarks}` : ""} ·{" "}
                         {item.versions.at(-1)?.files.map((file) => file.downloadUrl
                           ? <a className="mr-2 underline" href={file.downloadUrl} key={file.fieldKey}>{file.fileName}</a>
                           : file.fileName + " ")}
@@ -772,7 +851,8 @@ export default function TeacherAssignmentsPage() {
                     </form>
                   )}
                 </article>
-              ))}
+                  );
+                })}
               {!submissions.length && (
                 <p className="py-6 text-center text-xs text-[var(--text-muted)]">
                   Submitted student work will appear here.

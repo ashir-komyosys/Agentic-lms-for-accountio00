@@ -116,13 +116,25 @@ export async function GET(request: Request) {
     return batchIds.has(assignment.batchId);
   });
   const assignmentIds = new Set(assignments.map((assignment) => assignment.id));
-  const submissions = store.submissions.filter((submission) => assignmentIds.has(submission.assignmentId) && (context.primaryRole !== "STUDENT" || submission.studentId === context.userId));
+  const assignmentMap = new Map(assignments.map((assignment) => [assignment.id, assignment]));
+  const userMap = new Map(store.users.map((user) => [user.id, user]));
+  const submissions = store.submissions
+    .filter((submission) => assignmentIds.has(submission.assignmentId) && (context.primaryRole !== "STUDENT" || submission.studentId === context.userId))
+    .map((submission) => {
+      const student = userMap.get(submission.studentId);
+      return {
+        ...submission,
+        studentName: student?.fullName ?? null,
+        studentEmail: student?.email ?? null,
+        assignmentTitle: assignmentMap.get(submission.assignmentId)?.title ?? null,
+      };
+    });
   const courseIds = new Set(visibleBatches.map((batch) => batch.courseId));
   const batches = visibleBatches;
   const courses = store.courses.filter((course) => courseIds.has(course.id));
   const lectures = store.lectures.filter((lecture) => courseIds.has(lecture.courseId));
   const maxUploadMb = Number(resolveEffectivePolicy("assignment.max_upload_mb", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId }).value);
-  return NextResponse.json({ assignments, submissions, batches, courses, lectures, maxUploadMb: Math.max(1, Math.min(maxUploadMb, 25)), source: "demo_mock" });
+  return NextResponse.json({ assignments, submissions, batches, courses, lectures, canCreate: authorizeAction(context, "assignments.create").allowed, maxUploadMb: Math.max(1, Math.min(maxUploadMb, 25)), source: "demo_mock" });
 }
 
 export async function POST(request: Request) {
@@ -145,7 +157,8 @@ export async function POST(request: Request) {
     const lecture = store.lectures.find((item) => item.id === lectureId);
     if (!batch || !lecture || batch.courseId !== courseId || lecture.courseId !== courseId) return NextResponse.json({ error: "INVALID_RELATIONSHIP" }, { status: 422 });
     if (context.primaryRole === "TEACHER" && !batch.teacherIds.includes(context.userId)) return NextResponse.json({ error: "FORBIDDEN", message: "You are not assigned to this batch." }, { status: 403 });
-    if (context.primaryRole === "ADMIN" && !batch.organizationIds.includes(context.assignedRoles[0]?.organizationId ?? "")) return NextResponse.json({ error: "FORBIDDEN", message: "This batch is outside your organization scope." }, { status: 403 });
+    const adminOrgId = context.assignedRoles[0]?.organizationId;
+    if (context.primaryRole === "ADMIN" && adminOrgId && !batch.organizationIds.includes(adminOrgId)) return NextResponse.json({ error: "FORBIDDEN", message: "This batch is outside your organization scope." }, { status: 403 });
     if (data.deliverables.some((deliverable) => data.deliverables.filter((other) => other.fieldKey === deliverable.fieldKey).length > 1)) return NextResponse.json({ error: "DUPLICATE_DELIVERABLE" }, { status: 422 });
     if (data.rubricCriteria.length && data.rubricCriteria.reduce((sum, item) => sum + item.maxScore, 0) !== data.maxMarks) return NextResponse.json({ error: "RUBRIC_TOTAL_MISMATCH", message: "Rubric criterion points must add up to maximum marks." }, { status: 422 });
     const maxUploadMb = Math.max(1, Math.min(Number(resolveEffectivePolicy("assignment.max_upload_mb", store.policyVersions, store.policyExceptions, { organizationId: batch.organizationIds[0], courseId, batchId, userId: context.userId }).value), 25));
@@ -161,8 +174,9 @@ export async function POST(request: Request) {
     if (!assignment) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
     const batch = store.batches.find((item) => item.id === assignment.batchId);
     if (!batch) return NextResponse.json({ error: "INVALID_RELATIONSHIP" }, { status: 422 });
+    const adminOrgId = context.assignedRoles[0]?.organizationId;
     const decision = authorizeAction(context, "assignments.create", { organizationId: batch?.organizationIds[0], teacherBatchAssigned: context.primaryRole !== "TEACHER" || Boolean(batch?.teacherIds.includes(context.userId)) });
-    if (!decision.allowed || (context.primaryRole === "ADMIN" && !batch?.organizationIds.includes(context.assignedRoles[0]?.organizationId ?? ""))) return NextResponse.json({ error: "FORBIDDEN", message: decision.reason }, { status: 403 });
+    if (!decision.allowed || (context.primaryRole === "ADMIN" && adminOrgId && !batch?.organizationIds.includes(adminOrgId))) return NextResponse.json({ error: "FORBIDDEN", message: decision.reason }, { status: 403 });
     if (assignment.status !== "DRAFT") return NextResponse.json({ error: "DRAFT_ONLY" }, { status: 409 });
     if (data.action === "edit_draft") {
       const { action: _action, assignmentId: _assignmentId, courseId, lectureId, batchId, ...content } = data;
