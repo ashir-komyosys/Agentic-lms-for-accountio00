@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Bell, Check, LogOut, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Bell, Check, LogOut, Moon, ShieldCheck, Sun, Trash2, Upload, UserRound } from "lucide-react";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import {
   AlertBanner,
@@ -38,6 +38,7 @@ type SettingsResponse = {
     phone: string;
     biography: string;
     role: string;
+    avatarUrl?: string | null;
     organizationName: string | null;
     academic: { rollNumber: string | null; department: string | null; semester: string | null };
   };
@@ -130,6 +131,7 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [data, setData] = useState<SettingsResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -229,6 +231,48 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
     }
   }
 
+  async function uploadAvatar(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setAvatarBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("avatar", file);
+      const response = await fetch("/api/v1/settings/avatar", { method: "POST", body: formData });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message ?? body.error ?? "Photo upload failed.");
+      setData((current) =>
+        current ? { ...current, profile: { ...current.profile, avatarUrl: body.avatarUrl } } : current
+      );
+      setMessage("Profile photo updated.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Photo upload failed.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const response = await fetch("/api/v1/settings/avatar", { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not remove profile photo.");
+      setData((current) =>
+        current ? { ...current, profile: { ...current.profile, avatarUrl: null } } : current
+      );
+      setMessage("Profile photo removed.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not remove profile photo.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   async function signOut() {
     setBusy(true);
     setError("");
@@ -308,18 +352,52 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
               description="Your verified account details and public-facing display name."
             />
 
-            <div className="mt-5 flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--primary-soft)] p-4">
-              <span
-                aria-hidden="true"
-                className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[var(--primary)] text-lg font-bold text-white"
-              >
-                {initials}
-              </span>
-              <div>
-                <p className="text-sm font-semibold">Profile photo</p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Photo upload will be available after private storage is connected. This initials avatar is visible only in your settings.
-                </p>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--primary-soft)] p-4">
+              <div className="flex items-center gap-4">
+                {data.profile.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={data.profile.avatarUrl}
+                    alt={`${data.profile.displayName || data.profile.fullName} profile photo`}
+                    className="h-14 w-14 shrink-0 rounded-full border border-[var(--border)] object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[var(--primary)] text-lg font-bold text-white"
+                  >
+                    {initials}
+                  </span>
+                )}
+                <div>
+                  <p className="text-sm font-semibold">Profile photo</p>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    Private storage enabled for all roles (PNG, JPG, or WEBP up to 2 MB).
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[var(--primary-hover)]">
+                  <Upload className="h-3.5 w-3.5" />
+                  {avatarBusy ? "Uploading…" : data.profile.avatarUrl ? "Change photo" : "Upload photo"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={avatarBusy}
+                    onChange={(e) => void uploadAvatar(e)}
+                    className="sr-only"
+                  />
+                </label>
+                {data.profile.avatarUrl && (
+                  <button
+                    type="button"
+                    disabled={avatarBusy}
+                    onClick={() => void removeAvatar()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                  </button>
+                )}
               </div>
             </div>
 

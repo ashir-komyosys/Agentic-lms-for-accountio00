@@ -37,7 +37,7 @@ async function authorizedContext() {
   return { context, response: null };
 }
 
-function settingsPayload(user: { id: string; email: string; fullName: string; phone: string; primaryRole: string; organizationId: string | null; rollNumber?: string; department?: string; semester?: string }, settings: DemoUserSettings, organizationName: string | null) {
+function settingsPayload(user: { id: string; email: string; fullName: string; phone: string; primaryRole: string; organizationId: string | null; avatarUrl?: string | null; rollNumber?: string; department?: string; semester?: string }, settings: DemoUserSettings, organizationName: string | null) {
   return {
     profile: {
       userId: user.id,
@@ -47,6 +47,7 @@ function settingsPayload(user: { id: string; email: string; fullName: string; ph
       phone: user.phone,
       biography: settings.biography,
       role: user.primaryRole,
+      avatarUrl: user.avatarUrl ?? null,
       organizationName,
       academic: {
         rollNumber: user.rollNumber ?? null,
