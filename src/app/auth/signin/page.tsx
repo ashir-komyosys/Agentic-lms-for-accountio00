@@ -247,10 +247,10 @@ export default function SignInPage() {
                         setPassword(account.password);
                       }
                     }}
-                    className={`relative flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all duration-150 ${
+                    className={`relative flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all duration-200 ${
                       selected
-                        ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-accessible)] shadow-[0_0_0_1px_var(--primary)]"
-                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                        ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-accessible)] shadow-[0_0_0_1px_var(--primary)] scale-[1.01]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     <span className={selected ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}>
@@ -258,7 +258,7 @@ export default function SignInPage() {
                     </span>
                     <span className="truncate">{option.label}</span>
                     {selected && (
-                      <span className="ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-white">
+                      <span className="acc-animate-scale-in ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-white">
                         <Check className="h-2.5 w-2.5" />
                       </span>
                     )}
@@ -367,9 +367,42 @@ export default function SignInPage() {
               >
                 Password
               </label>
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                {demoEnabled ? "Development demo" : "Verified account"}
-              </span>
+              {!demoEnabled ? (
+                <button
+                  type="button"
+                  disabled={loading}
+                  className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+                  onClick={async () => {
+                    if (!email.trim()) {
+                      setError("Enter your email address first.");
+                      return;
+                    }
+                    setLoading(true);
+                    setError(null);
+                    try {
+                      const { error: resetError } =
+                        await createSupabaseBrowserClient().auth.resetPasswordForEmail(email.trim(), {
+                          redirectTo: new URL("/auth/set-password", window.location.origin).toString(),
+                        });
+                      setRecovery(
+                        resetError
+                          ? "Could not request a reset. Try again later."
+                          : "If the account exists, check your email for the reset link."
+                      );
+                    } catch {
+                      setError("Password recovery is unavailable.");
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                >
+                  Forgot password?
+                </button>
+              ) : (
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                  Development demo
+                </span>
+              )}
             </div>
             <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition focus-within:border-[var(--primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
               <LockKeyhole className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
@@ -413,45 +446,12 @@ export default function SignInPage() {
               />
               Remember me
             </label>
-
-            {!demoEnabled && (
-              <button
-                type="button"
-                disabled={loading}
-                className="font-semibold text-[var(--primary-accessible)] hover:underline"
-                onClick={async () => {
-                  if (!email.trim()) {
-                    setError("Enter your email address first.");
-                    return;
-                  }
-                  setLoading(true);
-                  setError(null);
-                  try {
-                    const { error: resetError } =
-                      await createSupabaseBrowserClient().auth.resetPasswordForEmail(email.trim(), {
-                        redirectTo: new URL("/auth/set-password", window.location.origin).toString(),
-                      });
-                    setRecovery(
-                      resetError
-                        ? "Could not request a reset. Try again later."
-                        : "If the account exists, check your email for the reset link."
-                    );
-                  } catch {
-                    setError("Password recovery is unavailable.");
-                  } finally {
-                    setLoading(false);
-                  }
-                }}
-              >
-                Forgot password?
-              </button>
-            )}
           </div>
 
           {recovery && (
             <p
               role="status"
-              className="rounded-xl border border-[var(--success)]/25 bg-[var(--success-bg)] px-3.5 py-2.5 text-xs text-[var(--success)]"
+              className="rounded-xl border border-[var(--success)]/25 bg-[var(--success-bg)] px-3.5 py-2.5 text-xs text-[var(--success)] acc-animate-fade-up"
             >
               {recovery}
             </p>
@@ -460,7 +460,7 @@ export default function SignInPage() {
           {error && (
             <p
               role="alert"
-              className="rounded-xl border border-[var(--danger)]/25 bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
+              className="rounded-xl border border-[var(--danger)]/25 bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)] acc-animate-fade-up"
             >
               {error}
             </p>
@@ -469,13 +469,17 @@ export default function SignInPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] text-sm font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)] active:scale-[0.99] disabled:opacity-60"
+            className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] text-sm font-semibold text-white shadow-[0_8px_20px_-6px_rgba(234,80,3,0.5)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[var(--primary-hover)] active:scale-[0.99] disabled:opacity-60"
           >
             {loading ? (
-              "Signing in…"
+              <>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                <span>Signing in…</span>
+              </>
             ) : (
               <>
-                Sign in <ArrowRight className="h-4 w-4" />
+                <span>Sign in</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </>
             )}
           </button>
@@ -491,12 +495,9 @@ export default function SignInPage() {
           </Link>
         </p>
 
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-3.5 text-xs text-[var(--text-secondary)]">
-          <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-          <p className="leading-relaxed">
-            Coordinators and administrators join by invitation. Open the secure link in your email to set up your account.
-          </p>
-        </div>
+        <p className="mt-4 text-center text-[11px] leading-relaxed text-[var(--text-muted)]">
+          Coordinators and administrators join by invitation via their secure email setup link.
+        </p>
       </div>
     </AuthSplitShell>
   );
