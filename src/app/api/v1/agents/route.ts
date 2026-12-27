@@ -280,7 +280,15 @@ export async function POST(request: Request) {
         .select("id, title, course_id, created_at, updated_at")
         .single();
       if (createErr || !created) {
-        return NextResponse.json({ error: "SESSION_CREATE_FAILED", message: "Could not start tutor session." }, { status: 503 });
+        return NextResponse.json(
+          {
+            error: "SESSION_CREATE_FAILED",
+            message: createErr?.message
+              ? `Could not start tutor session: ${createErr.message}`
+              : "Could not start tutor session.",
+          },
+          { status: 503 }
+        );
       }
       sessionId = created.id;
       sessionRecord = {
