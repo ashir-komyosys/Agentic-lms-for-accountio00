@@ -137,10 +137,12 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Accessible focus outline */
-:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+/* Accessible focus outline (layered so utility classes like focus-visible:outline-none can override inside custom input wrappers) */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
 }
 
 /* Shared Motion Keyframes */
