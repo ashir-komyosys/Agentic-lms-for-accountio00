@@ -87,7 +87,8 @@ export const REGISTERED_PERMISSIONS: RegisteredPermission[] = [
 
   // 12. Attendance management
   { key: "attendance.start", label: "Start live QR attendance", categoryId: "attendance", description: "Start and close live dynamic QR attendance sessions." },
-  { key: "attendance.correct", label: "Correct attendance records", categoryId: "attendance", description: "Perform audited attendance corrections.", sensitive: true },
+  { key: "attendance.duration.customize", label: "Customize QR session duration", categoryId: "attendance", description: "Set custom duration minutes when starting a live QR attendance session." },
+  { key: "attendance.correct", label: "Manual mark & correct attendance", categoryId: "attendance", description: "Manually mark enrolled students (e.g. Late) or perform audited attendance corrections.", sensitive: true },
 
   // 13. Timetable management
   { key: "schedules.manage", label: "Manage class schedules", categoryId: "timetable", description: "Create, update, and review class timetables." },

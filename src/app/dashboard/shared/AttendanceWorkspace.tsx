@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import jsQR from "jsqr";
 import {
   CalendarDays,
   CheckCircle2,
@@ -63,12 +64,20 @@ type RecordItem = {
   studentId: string;
   status: string;
   checkedInAt: string | null;
+  checkInMethod?: string;
   studentName: string;
   session: Session | null;
+};
+type RosterStudent = {
+  batchId: string;
+  studentId: string;
+  studentName: string;
+  studentEmail?: string;
 };
 
 function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
@@ -83,30 +92,44 @@ function Scanner({ onToken, onClose }: { onToken: (token: string) => void; onClo
             };
           }
         ).BarcodeDetector;
-        if (!Detector) {
-          throw new Error(
-            "QR camera scanning is unavailable in this browser. Try a device with QR scanning support."
-          );
-        }
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" },
         });
         if (!active || !video.current) return;
         video.current.srcObject = stream;
         await video.current.play();
-        const detector = new Detector({ formats: ["qr_code"] });
+        const detector = Detector ? new Detector({ formats: ["qr_code"] }) : null;
+        if (!detector && !canvasRef.current) {
+          canvasRef.current = document.createElement("canvas");
+        }
         const scan = async () => {
           if (!active || !video.current) return;
           try {
-            const codes = await detector.detect(video.current);
-            if (codes[0]?.rawValue) {
-              onToken(codes[0].rawValue);
-              return;
+            if (detector) {
+              const codes = await detector.detect(video.current);
+              if (codes[0]?.rawValue) {
+                onToken(codes[0].rawValue);
+                return;
+              }
+            } else if (canvasRef.current && video.current.readyState >= 2) {
+              const canvas = canvasRef.current;
+              const width = video.current.videoWidth || 640;
+              const height = video.current.videoHeight || 480;
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              if (ctx) {
+                ctx.drawImage(video.current, 0, 0, width, height);
+                const img = ctx.getImageData(0, 0, width, height);
+                const decoded = jsQR(img.data, width, height);
+                if (decoded?.data) {
+                  onToken(decoded.data);
+                  return;
+                }
+              }
             }
           } catch {
-            setError(
-              "Could not read the QR. Hold the camera steady and try again."
-            );
+            setError("Could not read the QR. Hold the camera steady and try again.");
           }
           timer = window.setTimeout(() => void scan(), 350);
         };
@@ -174,9 +197,16 @@ export function AttendanceWorkspace({
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [records, setRecords] = useState<RecordItem[]>([]);
+  const [roster, setRoster] = useState<RosterStudent[]>([]);
   const [demo, setDemo] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [canCorrect, setCanCorrect] = useState(false);
+  const [canCustomizeDuration, setCanCustomizeDuration] = useState(false);
+  const [durationMinutes, setDurationMinutes] = useState<number>(10);
+  const [rosterSessionId, setRosterSessionId] = useState<string>("");
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<"LATE" | "PRESENT" | "ABSENT" | "EXCUSED">("LATE");
+  const [bulkReason, setBulkReason] = useState("Manual attendance marked by staff");
   const [loading, setLoading] = useState(true);
   const [available, setAvailable] = useState(true);
   const [error, setError] = useState("");
@@ -195,8 +225,13 @@ export function AttendanceWorkspace({
       setClasses(data.classes);
       setSessions(data.sessions);
       setRecords(data.records);
+      setRoster(Array.isArray(data.roster) ? data.roster : []);
       setCanManage(data.canManage);
       setCanCorrect(data.canCorrect);
+      setCanCustomizeDuration(Boolean(data.canCustomizeDuration));
+      if (Array.isArray(data.sessions) && data.sessions.length > 0) {
+        setRosterSessionId((prev) => prev || data.sessions[0].id);
+      }
       setAvailable(true);
       setError("");
     } catch (cause) {
@@ -219,7 +254,7 @@ export function AttendanceWorkspace({
   ).length;
   const attendanceRate = records.length ? Math.round((attended / records.length) * 100) : 0;
 
-  async function mutate(action: Record<string, string>, method = "POST") {
+  async function mutate(action: Record<string, unknown>, method = "POST") {
     setError("");
     try {
       const response = await fetch("/api/v1/attendance", {
@@ -242,7 +277,17 @@ export function AttendanceWorkspace({
     }
   }
 
-  async function checkInToken(token: string) {
+  async function checkInToken(rawValue: string) {
+    let token = rawValue.trim();
+    if (/^https?:\/\//i.test(token)) {
+      try {
+        const parsedUrl = new URL(token);
+        const t = parsedUrl.searchParams.get("t");
+        if (t) token = t;
+      } catch {
+        // Keep raw value if URL parsing fails
+      }
+    }
     const response = await fetch("/api/v1/attendance/qr", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -466,14 +511,18 @@ export function AttendanceWorkspace({
         </>
       ) : (
         <>
-          {canManage && role === "TEACHER" && (
+          {canManage && (role === "TEACHER" || role === "SUPER_ADMIN" || role === "ADMIN") && (
             <Card className="p-5">
               <SectionHeader
                 title="Start a class session"
-                description="Session length and QR rotation are resolved from the policy engine."
+                description={
+                  canCustomizeDuration
+                    ? "Set the attendance window duration. No QR check-ins are accepted after expiry."
+                    : "Session duration and QR rotation are enforced by Super Admin policy."
+                }
                 action={demo && <StatusBadge tone="warning">DEMO ATTENDANCE</StatusBadge>}
               />
-              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_140px_auto]">
                 <select
                   id="attendance-class"
                   defaultValue=""
@@ -491,14 +540,34 @@ export function AttendanceWorkspace({
                       </option>
                     ))}
                 </select>
+                <label className="flex h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs">
+                  <span className="text-[var(--text-muted)]">Mins</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    disabled={!canCustomizeDuration}
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(Math.max(1, Math.min(120, Number(e.target.value) || 10)))}
+                    aria-label="Session duration in minutes"
+                    className="w-full bg-transparent font-semibold text-[var(--text-primary)] outline-none disabled:opacity-50"
+                  />
+                </label>
                 <button
                   type="button"
                   onClick={() => {
                     const id = (
                       document.getElementById("attendance-class") as HTMLSelectElement | null
                     )?.value;
-                    if (id) void mutate({ action: "start_session", scheduledClassId: id });
-                    else setError("Choose a scheduled class first.");
+                    if (id) {
+                      void mutate({
+                        action: "start_session",
+                        scheduledClassId: id,
+                        ...(canCustomizeDuration ? { durationMinutes } : {}),
+                      });
+                    } else {
+                      setError("Choose a scheduled class first.");
+                    }
                   }}
                   className="h-11 rounded-xl bg-[var(--primary)] px-5 text-xs font-bold text-white transition hover:bg-[var(--primary-hover)]"
                 >
@@ -571,6 +640,21 @@ export function AttendanceWorkspace({
                         Close session
                       </button>
                     )}
+                    {canCorrect && (role === "SUPER_ADMIN" || role === "ADMIN") && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void mutate({
+                            action: "extend_session",
+                            sessionId: session.id,
+                            durationMinutes: 10,
+                          })
+                        }
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--surface-muted)]"
+                      >
+                        Extend +10m
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -584,6 +668,161 @@ export function AttendanceWorkspace({
               )}
             </div>
           </Card>
+
+          {canCorrect && sessions.length > 0 && (() => {
+            const targetSession = sessions.find((s) => s.id === rosterSessionId) ?? sessions[0];
+            const sessionStudents = roster.filter((r) => r.batchId === targetSession.batchId);
+            const recordByStudent = new Map(
+              records.filter((rec) => rec.sessionId === targetSession.id).map((rec) => [rec.studentId, rec])
+            );
+            return (
+              <Card className="overflow-hidden">
+                <div className="flex flex-col gap-3 border-b border-[var(--border)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                  <div>
+                    <h2 className="text-sm font-bold">Manual Session Roster (Mark Late / Correct)</h2>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      Select enrolled students in the table to manually mark attendance (default: LATE).
+                    </p>
+                  </div>
+                  <select
+                    value={targetSession.id}
+                    onChange={(e) => {
+                      setRosterSessionId(e.target.value);
+                      setSelectedStudentIds([]);
+                    }}
+                    aria-label="Select session for manual marking"
+                    className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium"
+                  >
+                    {sessions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.courseName} · {s.batchName} ({s.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-xs">
+                  <select
+                    value={bulkStatus}
+                    onChange={(e) => setBulkStatus(e.target.value as typeof bulkStatus)}
+                    aria-label="Manual mark status"
+                    className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 font-semibold"
+                  >
+                    <option value="LATE">Mark as LATE</option>
+                    <option value="PRESENT">Mark as PRESENT</option>
+                    <option value="EXCUSED">Mark as EXCUSED</option>
+                    <option value="ABSENT">Mark as ABSENT</option>
+                  </select>
+                  <input
+                    value={bulkReason}
+                    onChange={(e) => setBulkReason(e.target.value)}
+                    placeholder="Reason (min 5 chars)"
+                    className="h-9 min-w-[200px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3"
+                  />
+                  <button
+                    type="button"
+                    disabled={selectedStudentIds.length === 0 || bulkReason.trim().length < 5}
+                    onClick={async () => {
+                      const res = await mutate({
+                        action: "bulk_mark",
+                        sessionId: targetSession.id,
+                        studentIds: selectedStudentIds,
+                        status: bulkStatus,
+                        reason: bulkReason.trim(),
+                      });
+                      if (res) setSelectedStudentIds([]);
+                    }}
+                    className="h-9 rounded-xl bg-[var(--primary)] px-4 font-bold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-40"
+                  >
+                    Apply to {selectedStudentIds.length} selected
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] bg-[var(--background)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      <tr>
+                        <th className="w-10 px-4 py-3">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all students"
+                            checked={
+                              sessionStudents.length > 0 &&
+                              sessionStudents.every((s) => selectedStudentIds.includes(s.studentId))
+                            }
+                            onChange={(e) =>
+                              setSelectedStudentIds(
+                                e.target.checked ? sessionStudents.map((s) => s.studentId) : []
+                              )
+                            }
+                            className="h-4 w-4 rounded accent-[var(--primary)]"
+                          />
+                        </th>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Method</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {sessionStudents.map((student) => {
+                        const rec = recordByStudent.get(student.studentId);
+                        const checked = selectedStudentIds.includes(student.studentId);
+                        return (
+                          <tr key={student.studentId} className="hover:bg-[var(--surface-muted)]/60">
+                            <td className="px-4 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) =>
+                                  setSelectedStudentIds((prev) =>
+                                    e.target.checked
+                                      ? [...prev, student.studentId]
+                                      : prev.filter((id) => id !== student.studentId)
+                                  )
+                                }
+                                className="h-4 w-4 rounded accent-[var(--primary)]"
+                              />
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <b className="text-[var(--text-primary)]">{student.studentName}</b>
+                              {student.studentEmail && (
+                                <span className="block text-[11px] text-[var(--text-muted)]">
+                                  {student.studentEmail}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <StatusBadge
+                                tone={
+                                  !rec
+                                    ? "neutral"
+                                    : ["PRESENT", "MANUAL_PRESENT"].includes(rec.status)
+                                    ? "success"
+                                    : "warning"
+                                }
+                              >
+                                {rec?.status ?? "NOT MARKED"}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-4 py-2.5 text-[var(--text-muted)]">
+                              {rec?.checkInMethod ?? "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {sessionStudents.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-4 py-6 text-center text-[var(--text-muted)]">
+                            No enrolled students found for this batch.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            );
+          })()}
 
           <Card className="overflow-hidden">
             <div className="border-b border-[var(--border)] p-4 sm:p-5">

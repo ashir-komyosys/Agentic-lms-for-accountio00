@@ -7,10 +7,12 @@ import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 import { resolveEffectivePolicy } from "@/lib/policy/engine";
 
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("start_session"), scheduledClassId: z.string().min(1) }),
+  z.object({ action: z.literal("start_session"), scheduledClassId: z.string().min(1), durationMinutes: z.number().int().min(1).max(120).optional() }),
+  z.object({ action: z.literal("extend_session"), sessionId: z.string().min(1), durationMinutes: z.number().int().min(1).max(180) }),
   z.object({ action: z.literal("close_session"), sessionId: z.string().min(1) }),
   z.object({ action: z.literal("check_in"), sessionCode: z.string().trim().min(4).max(80) }),
-  z.object({ action: z.literal("correct_record"), sessionId: z.string().min(1), studentId: z.string().min(1), status: z.enum(["PRESENT", "ABSENT", "EXCUSED"]), reason: z.string().trim().min(5).max(500) }),
+  z.object({ action: z.literal("correct_record"), sessionId: z.string().min(1), studentId: z.string().min(1), status: z.enum(["PRESENT", "ABSENT", "EXCUSED", "LATE"]), reason: z.string().trim().min(5).max(500) }),
+  z.object({ action: z.literal("bulk_mark"), sessionId: z.string().min(1), studentIds: z.array(z.string().min(1)).min(1).max(200), status: z.enum(["LATE", "PRESENT", "ABSENT", "EXCUSED"]).default("LATE"), reason: z.string().trim().min(5).max(500) }),
 ]);
 
 export async function GET() {
@@ -49,8 +51,22 @@ export async function GET() {
     : visibleSessionIds.has(item.sessionId) && (context.primaryRole !== "ORGANIZATION_COORDINATOR" || item.organizationId === orgId))
     .map((item) => ({ ...item, studentName: store.users.find((userRecord) => userRecord.id === item.studentId)?.fullName ?? "Student", session: sessions.find((session) => session.id === item.sessionId) ?? null }));
   const canManage = context.primaryRole === "TEACHER" || context.primaryRole === "ADMIN" || context.primaryRole === "SUPER_ADMIN";
-  const canCorrect = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "attendance.correct").allowed;
-  return NextResponse.json({ mode: "demo_mock", simulated: true, classes, sessions, records, canManage, canCorrect });
+  const canCorrect = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "attendance.correct", { organizationId: orgId }).allowed;
+  const canCustomizeDuration = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "attendance.duration.customize", { organizationId: orgId }).allowed;
+  const roster = context.primaryRole === "STUDENT"
+    ? []
+    : store.enrollments
+        .filter((enrollment) => enrollment.status === "ACTIVE" && scopedBatch(enrollment.batchId))
+        .map((enrollment) => {
+          const student = store.users.find((u) => u.id === enrollment.studentId);
+          return {
+            batchId: enrollment.batchId,
+            studentId: enrollment.studentId,
+            studentName: student?.fullName ?? "Student",
+            studentEmail: student?.email ?? "",
+          };
+        });
+  return NextResponse.json({ mode: "demo_mock", simulated: true, classes, sessions, records, roster, canManage, canCorrect, canCustomizeDuration });
 }
 
 export async function POST(request: Request) {
@@ -92,7 +108,12 @@ export async function POST(request: Request) {
     if (scheduled.status === "CANCELLED" || scheduled.status === "COMPLETED") return NextResponse.json({ error: "CLASS_UNAVAILABLE" }, { status: 422 });
     if (store.attendanceSessions.some((item) => item.scheduledClassId === scheduled.id && item.status === "ACTIVE" && new Date(item.expiresAt).getTime() > Date.now())) return NextResponse.json({ error: "SESSION_ALREADY_ACTIVE" }, { status: 409 });
     const scope = { organizationId: store.batches.find((batch) => batch.id === scheduled.batchId)?.organizationIds[0] ?? null, courseId: scheduled.courseId };
-    const windowMinutes = Number(resolveEffectivePolicy("attendance.qr_window_minutes", store.policyVersions, store.policyExceptions, scope).value);
+    let windowMinutes = Number(resolveEffectivePolicy("attendance.qr_window_minutes", store.policyVersions, store.policyExceptions, scope).value);
+    if (input.durationMinutes !== undefined) {
+      const canCustomize = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "attendance.duration.customize", { organizationId: scope.organizationId, teacherBatchAssigned: true }).allowed;
+      if (!canCustomize) return NextResponse.json({ error: "FORBIDDEN", message: "Customizing QR duration has been disabled by Super Admin." }, { status: 403 });
+      windowMinutes = input.durationMinutes;
+    }
     const rotationSeconds = Number(resolveEffectivePolicy("attendance.qr_rotation_seconds", store.policyVersions, store.policyExceptions, scope).value);
     const lateGraceMinutes = Number(resolveEffectivePolicy("attendance.late_grace_minutes", store.policyVersions, store.policyExceptions, scope).value);
     const now = new Date();
@@ -117,7 +138,36 @@ export async function POST(request: Request) {
     appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "ATTENDANCE_SESSION_CLOSED", resourceType: "attendance_sessions", resourceId: session.id, details: { simulated: true } });
     return NextResponse.json({ mode: "demo_mock", simulated: true, session });
   }
+  if (input.action === "extend_session") {
+    if (!canCorrectSession) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    session.expiresAt = new Date(Date.now() + input.durationMinutes * 60000).toISOString();
+    session.windowMinutes = Math.max(1, Math.round((new Date(session.expiresAt).getTime() - new Date(session.startedAt).getTime()) / 60000));
+    session.status = "ACTIVE";
+    session.closedAt = null;
+    appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "ATTENDANCE_SESSION_EXTENDED", resourceType: "attendance_sessions", resourceId: session.id, details: { addedMinutes: input.durationMinutes, simulated: true } });
+    return NextResponse.json({ mode: "demo_mock", simulated: true, session });
+  }
   if (!canCorrectSession) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  if (input.action === "bulk_mark") {
+    let markedCount = 0;
+    for (const studentId of input.studentIds) {
+      const enrollment = store.enrollments.find((item) => item.studentId === studentId && item.batchId === session.batchId && item.status === "ACTIVE");
+      if (!enrollment) continue;
+      let record = store.attendanceRecords.find((item) => item.sessionId === session.id && item.studentId === studentId);
+      if (record) {
+        record.status = input.status;
+        record.checkInMethod = "MANUAL";
+        record.correctionReason = input.reason;
+        record.checkedInAt = input.status === "ABSENT" ? null : (record.checkedInAt ?? new Date().toISOString());
+      } else {
+        record = { id: crypto.randomUUID(), sessionId: session.id, studentId, organizationId: enrollment.organizationId, status: input.status, checkedInAt: input.status === "ABSENT" ? null : new Date().toISOString(), checkInMethod: "MANUAL", correctionReason: input.reason };
+        store.attendanceRecords.unshift(record);
+      }
+      markedCount += 1;
+      appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: user?.organizationId, action: "ATTENDANCE_BULK_MARKED", resourceType: "attendance_records", resourceId: record.id, details: { sessionId: session.id, studentId, status: input.status, reason: input.reason } });
+    }
+    return NextResponse.json({ mode: "demo_mock", simulated: true, markedCount });
+  }
   const enrollment = store.enrollments.find((item) => item.studentId === input.studentId && item.batchId === session.batchId && item.status === "ACTIVE");
   if (!enrollment) return NextResponse.json({ error: "NOT_ENROLLED" }, { status: 422 });
   let record = store.attendanceRecords.find((item) => item.sessionId === session.id && item.studentId === input.studentId);

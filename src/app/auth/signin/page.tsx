@@ -54,6 +54,11 @@ export default function SignInPage() {
     }>
   >([]);
   const [demoActionMessage, setDemoActionMessage] = useState<string | null>(null);
+  const safeNextPath = (() => {
+    if (typeof window === "undefined") return null;
+    const next = new URLSearchParams(window.location.search).get("next");
+    return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+  })();
 
   useEffect(() => {
     fetch("/api/v1/demo/session")
@@ -126,7 +131,7 @@ export default function SignInPage() {
         if (!response.ok || !data.success) {
           throw new Error(data.message ?? "Email, password, or selected role is incorrect.");
         }
-        router.replace(data.redirectTo);
+        router.replace(safeNextPath ?? data.redirectTo);
         return;
       }
 
@@ -172,7 +177,7 @@ export default function SignInPage() {
         STUDENT: "/dashboard/student",
         CUSTOM: "/auth/status",
       };
-      router.replace(destination[sessionData.user.primaryRole as AppRoleCode] ?? "/auth/status");
+      router.replace(safeNextPath ?? destination[sessionData.user.primaryRole as AppRoleCode] ?? "/auth/status");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
     } finally {

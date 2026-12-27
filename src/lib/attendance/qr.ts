@@ -96,3 +96,60 @@ export function verifySignedQrToken(
     return { valid: false, reason: "Corrupted QR token payload." };
   }
 }
+
+export interface QrChallengePayload {
+  sessionId: string;
+  batchId: string;
+  nonce: string;
+  scannedAtMs: number;
+  expiresAtMs: number;
+}
+
+export function signQrChallenge(params: {
+  sessionId: string;
+  batchId: string;
+  secret: string;
+  ttlSeconds?: number;
+  nowMs?: number;
+}): string {
+  const nowMs = params.nowMs ?? Date.now();
+  const ttlMs = Math.max(30, params.ttlSeconds ?? 180) * 1000;
+  const payload: QrChallengePayload = {
+    sessionId: params.sessionId,
+    batchId: params.batchId,
+    nonce: crypto.randomBytes(8).toString("hex"),
+    scannedAtMs: nowMs,
+    expiresAtMs: nowMs + ttlMs,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.createHmac("sha256", params.secret).update(`challenge:${encoded}`).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyQrChallenge(
+  challenge: string,
+  secret: string,
+  nowMs: number = Date.now()
+): { valid: true; payload: QrChallengePayload } | { valid: false; reason: string } {
+  const parts = challenge.split(".");
+  if (parts.length !== 2) return { valid: false, reason: "Invalid scan challenge." };
+  const [encoded, providedSig] = parts;
+  const expectedSig = crypto.createHmac("sha256", secret).update(`challenge:${encoded}`).digest("base64url");
+  const a = Buffer.from(providedSig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { valid: false, reason: "Invalid scan challenge signature." };
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as QrChallengePayload;
+    if (!payload.sessionId || !payload.batchId || !Number.isFinite(payload.expiresAtMs)) {
+      return { valid: false, reason: "Incomplete scan challenge." };
+    }
+    if (nowMs >= payload.expiresAtMs) {
+      return { valid: false, reason: "Your scan challenge expired. Please scan the classroom QR again." };
+    }
+    return { valid: true, payload };
+  } catch {
+    return { valid: false, reason: "Corrupted scan challenge." };
+  }
+}

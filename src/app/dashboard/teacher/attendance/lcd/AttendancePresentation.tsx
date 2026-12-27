@@ -47,8 +47,9 @@ export default function AttendancePresentation({ sessionId }: { sessionId: strin
       if (!tokenResponse.ok) {
         throw new Error(tokenData.message ?? tokenData.error ?? "QR could not be refreshed.");
       }
+      const scanUrl = `${window.location.origin}/attendance/scan?t=${encodeURIComponent(tokenData.token)}`;
       setQr(
-        await QRCode.toDataURL(tokenData.token, {
+        await QRCode.toDataURL(scanUrl, {
           width: 440,
           margin: 1,
           errorCorrectionLevel: "M",
@@ -77,6 +78,12 @@ export default function AttendancePresentation({ sessionId }: { sessionId: strin
   useEffect(() => {
     if (session?.status === "ACTIVE" && remaining === 0) void load();
   }, [remaining, session?.status, load]);
+
+  useEffect(() => {
+    if (session?.status !== "ACTIVE") return;
+    const liveRefresh = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(liveRefresh);
+  }, [session?.status, load]);
 
   const enterFullscreen = async () => {
     if (!document.fullscreenElement) {
