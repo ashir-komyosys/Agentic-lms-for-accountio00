@@ -291,7 +291,19 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes acc-float-slow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes acc-float-delayed {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(5px); }
+}
+
 .acc-hero-enter { animation: acc-hero-enter 420ms var(--ease-accountio) both; }
+.acc-float-slow { animation: acc-float-slow 5s ease-in-out infinite; }
+.acc-float-delayed { animation: acc-float-delayed 6s ease-in-out 0.8s infinite; }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html:not(.reduce-motion) .acc-research-card {

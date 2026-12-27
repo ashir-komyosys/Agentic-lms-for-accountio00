@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -20,15 +20,57 @@ import { AccountioLogo } from "@/components/brand/AccountioLogo";
 import { Accordion, TabList } from "@/components/ui/interactive";
 import { StatusBadge } from "@/components/ui/primitives";
 
+export function Reveal({
+  children,
+  className = "",
+  delayMs = 0,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  delayMs?: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -30px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      style={delayMs ? { transitionDelay: `${delayMs}ms` } : undefined}
+      className={`transition-all duration-500 ease-[var(--ease-accountio)] ${
+        visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function LandingNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navLinks = [
-    { href: "#top", label: "Home" },
-    { href: "#programs", label: "Courses" },
+    { href: "#programs", label: "Programs" },
     { href: "#how-it-works", label: "How it works" },
-    { href: "#research", label: "Research projects" },
-    { href: "#universities", label: "For universities" },
+    { href: "#universities", label: "Universities" },
     { href: "#verify", label: "Verify certificate" },
   ];
 
@@ -194,7 +236,10 @@ export function LearningExperienceShowcase() {
         />
       </div>
 
-      <div className="grid gap-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-md)] lg:grid-cols-[0.95fr_1.05fr] lg:p-8">
+      <div
+        key={active.id}
+        className="grid gap-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-md)] acc-animate-fade-up lg:grid-cols-[0.95fr_1.05fr] lg:p-8"
+      >
         <div className="flex flex-col justify-between gap-5">
           <div>
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)]">
@@ -232,12 +277,28 @@ export function LearningExperienceShowcase() {
             {active.items.map((item) => (
               <div
                 key={item.label}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-xs transition-colors hover:border-[var(--primary)]/35"
               >
                 <span className="font-semibold text-[var(--text-primary)]">{item.label}</span>
                 <StatusBadge tone={item.tone}>{item.status}</StatusBadge>
               </div>
             ))}
+          </div>
+          <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
+              <span>Cohort Progress Indicator</span>
+              <span className="tabular-nums text-[var(--primary-accessible)]">
+                {active.id === "roadmap" ? "68%" : active.id === "assessments" ? "90%" : active.id === "attendance" ? "94%" : "Live"}
+              </span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-muted)]">
+              <div
+                className="h-full rounded-full bg-[var(--primary)] transition-all duration-500"
+                style={{
+                  width: active.id === "roadmap" ? "68%" : active.id === "assessments" ? "90%" : active.id === "attendance" ? "94%" : "100%",
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
