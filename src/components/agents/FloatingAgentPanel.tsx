@@ -213,7 +213,7 @@ export function FloatingAgentPanel() {
               <div>
                 <h2 className="text-sm font-bold text-[var(--text-primary)]">Ask AI Munshi</h2>
                 <p className="text-[10px] text-[var(--text-secondary)]">
-                  {state === "ready" ? "Simulated · scoped to your role" : "Development assistant"}
+                  {state === "ready" ? "Scoped to your role & courses" : "Course-aware AI assistant"}
                 </p>
               </div>
             </div>
@@ -256,7 +256,7 @@ export function FloatingAgentPanel() {
                 Assistant unavailable
               </p>
               <p className="text-xs leading-5 text-[var(--text-secondary)]">
-                {error || "The simulated assistant is enabled in development demo mode."}
+                {error || "Munshi Tutor is currently unavailable. Check your AI provider configuration."}
               </p>
               <button
                 type="button"
@@ -273,7 +273,7 @@ export function FloatingAgentPanel() {
               <div ref={scrollRef} className="acc-scroll flex-1 space-y-3 overflow-y-auto p-3.5" aria-live="polite">
                 {!messages.length && (
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--primary-soft)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-                    Ask for a scoped summary, learning explanation, or a draft preview. Responses are simulated in development mode and never silently change records.
+                    Ask for a scoped summary, learning explanation, or course help. Responses stay scoped to your role and never silently change records.
                   </div>
                 )}
 

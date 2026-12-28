@@ -1,3 +1,19 @@
+# Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
+
+- **QR Attendance & Manual Roster (`20261228000028_qr_attendance_full_proof.sql`)**:
+  - URL-encoded LCD QR (`${origin}/attendance/scan?t=<token>`) with pre-login `httpOnly` challenge cookie (`acc_qr_challenge`) and server-timestamped confirmation (`/attendance/scan` + `/api/v1/attendance/qr/exchange`), plus `jsqr` cross-browser scanner fallback and `device_digest` same-device proxy protection.
+  - Added `attendance.duration.customize` permission, teacher custom session duration with hard cutoff at `expires_at`, Super Admin `+10m` extend, and full enrolled batch roster table with bulk manual marking (defaulting to `LATE`).
+- **Private Profile Photo Upload (`20261228000029_profile_avatar_storage.sql`)**:
+  - Enabled `/api/v1/settings/avatar` (`GET`, `POST`, `DELETE`) and private `avatars` storage bucket for all 5 roles (`PNG`, `JPG`, `WEBP` up to 2 MB).
+- **Locked Quiz Exam Mode & Per-Quiz Settings (`20261228000030_quiz_exam_lock_and_settings.sql`)**:
+  - Fullscreen exam overlay with `visibilitychange`, `blur`, and `fullscreenchange` focus proctoring (3 warnings -> auto-submit), copy/paste disable, UI + server-side Munshi Tutor lock (`423 QUIZ_IN_PROGRESS`), per-quiz `timeLimitMinutes` / `passingPercentage` / `maxAttempts` (`quizzes.settings.manage`), direct staff resets (`quizzes.reset.approve`), and Admin `Quizzes & Resets` tab.
+- **Remaining Demo-Only Modules Connected to Live Supabase (`20261228000031_group_projects_create_rpc.sql`)**:
+  - **Course Discussions** (`src/lib/discussions/supabase.ts`, `/api/v1/discussions`).
+  - **Group Projects & Capstone Teams** (`src/lib/group-projects/supabase.ts`, `/api/v1/group-projects`, `create_group_project_with_teams` RPC).
+  - **Student Portfolios & Private Artifacts** (`src/lib/portfolio/supabase.ts`, `/api/v1/portfolio`, `/api/v1/portfolio/artifacts/**`).
+  - **Custom Roles & Workspace Preview** (`src/lib/permissions/custom-roles-supabase.ts`, `src/lib/permissions/workspace-preview-supabase.ts`, `/api/v1/permissions/custom-roles`, `/api/v1/permissions/workspace-preview`).
+  - Cleaned up stale `"Simulated"` / `"501 DEMO_ONLY"` UI copy in `FloatingAgentPanel.tsx` and `SuperAdminResearchWorkspace.tsx`.
+
 # Governance, Read-Only Teacher & Live Research Pipeline (Phases 1–4) · 2026-12-28
 
 - **Phase 1 — Read-Only Teacher Defaults & Super Admin -> Admin Delegation**:

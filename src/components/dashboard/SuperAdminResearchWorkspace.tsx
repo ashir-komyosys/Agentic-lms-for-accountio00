@@ -179,8 +179,8 @@ export function SuperAdminResearchWorkspace({
       </div>
 
       {demoOnly && activeTab !== "tutor" && activeTab !== "settings" && (
-        <AlertBanner tone="warning" title="Development Demo Integration">
-          Research project tasks, dataset artifact storage, and technical usage authorizations currently run in development demo mode (API `/api/v1/research` returns `501 DEMO_ONLY` in Supabase mode). Live Supabase table bindings are ready to connect upon authorization.
+        <AlertBanner tone="warning" title="Research Storage Configuration">
+          Research workspace requires Supabase Admin credentials when running in live mode.
         </AlertBanner>
       )}
 
