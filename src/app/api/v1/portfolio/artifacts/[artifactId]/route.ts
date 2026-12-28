@@ -2,8 +2,10 @@ import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { appendDemoAuditLog, getDemoStore, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import { canViewPortfolio, portfolioOrganizationId } from "@/lib/portfolio/access";
+import { deleteSupabasePortfolioArtifact, downloadSupabasePortfolioArtifact } from "@/lib/portfolio/supabase";
 
 export const runtime = "nodejs";
 function artifactPath(storageKey: string) {
@@ -13,9 +15,12 @@ function artifactPath(storageKey: string) {
 
 export async function GET(_request: Request, { params }: { params: Promise<{ artifactId: string }> }) {
   const { context } = await loadServerAuthContext();
-  if (context && (context.mode !== "demo_mock" || context.accountStatus !== "ACTIVE" || !context.emailVerified)) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
-  if (!context && !isDemoModeRuntimeActive()) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+  if (context && (context.accountStatus !== "ACTIVE" || !context.emailVerified)) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   const { artifactId } = await params;
+  if (context?.mode === "supabase" || (!context && !isDemoModeRuntimeActive())) {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    return downloadSupabasePortfolioArtifact(context, artifactId);
+  }
   const store = getDemoStore();
   const artifact = store.portfolioArtifacts.find((item) => item.id === artifactId);
   const portfolio = artifact && store.portfolios.find((item) => item.id === artifact.portfolioId);
@@ -40,9 +45,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ art
 export async function DELETE(_request: Request, { params }: { params: Promise<{ artifactId: string }> }) {
   const { context } = await loadServerAuthContext();
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (context.mode !== "demo_mock" || !isDemoModeRuntimeActive()) return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 });
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 });
   const { artifactId } = await params;
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    return deleteSupabasePortfolioArtifact(context, artifactId);
+  }
+  if (!isDemoModeRuntimeActive()) return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 });
   const store = getDemoStore();
   const artifact = store.portfolioArtifacts.find((item) => item.id === artifactId);
   const portfolio = artifact && store.portfolios.find((item) => item.id === artifact.portfolioId);

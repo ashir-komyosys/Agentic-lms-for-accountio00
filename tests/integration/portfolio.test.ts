@@ -162,6 +162,6 @@ describe("student portfolio workflow", () => {
     expect(invalidFile.status).toBe(422);
 
     useContext(student.id, "supabase");
-    expect((await portfolioGet()).status).toBe(501);
+    expect((await portfolioGet()).status).toBe(503);
   });
 });

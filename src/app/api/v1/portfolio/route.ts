@@ -4,8 +4,10 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { appendDemoAuditLog, getDemoStore, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import { canReviewPortfolio, canViewPortfolio, portfolioOrganizationId } from "@/lib/portfolio/access";
+import { getSupabasePortfolios, postSupabasePortfolio } from "@/lib/portfolio/supabase";
 
 export const runtime = "nodejs";
 
@@ -38,8 +40,14 @@ async function authorizedContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock" || !isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) {
+      return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
+    }
+    return { context, response: null };
+  }
+  if (!isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   return { context, response: null };
 }
 
@@ -58,6 +66,7 @@ function studentEnrollment(store: ReturnType<typeof getDemoStore>, studentId: st
 export async function GET() {
   const { context, response } = await authorizedContext();
   if (!context) return response!;
+  if (context.mode === "supabase") return getSupabasePortfolios(context);
   const store = getDemoStore();
   if (context.primaryRole === "STUDENT") {
     const manageableEnrollments = store.enrollments.filter((enrollment) => enrollment.studentId === context.userId
@@ -87,6 +96,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 422 });
+  if (context.mode === "supabase") return postSupabasePortfolio(context, parsed.data);
   const input = parsed.data;
   const store = getDemoStore();
   const now = new Date().toISOString();
