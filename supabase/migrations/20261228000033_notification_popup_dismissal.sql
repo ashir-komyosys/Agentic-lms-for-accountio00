@@ -5,6 +5,8 @@ BEGIN;
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS popup_dismissed_at TIMESTAMPTZ;
 
+GRANT UPDATE (popup_dismissed_at) ON public.notifications TO service_role;
+
 CREATE INDEX IF NOT EXISTS idx_notifications_popup_pending
   ON public.notifications (recipient_user_id, created_at DESC)
   WHERE popup_dismissed_at IS NULL AND category IN ('ANNOUNCEMENT', 'ALERT');
