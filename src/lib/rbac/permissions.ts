@@ -118,6 +118,7 @@ export const REGISTERED_PERMISSIONS: RegisteredPermission[] = [
   { key: "reports.export.platform", label: "Export platform-wide reports", categoryId: "reports", description: "Generate full platform-wide dataset exports.", sensitive: true },
 
   // 18. Certificate management
+  { key: "certificates.templates.manage", label: "Upload & configure certificate templates", categoryId: "certificates", description: "Upload Certificate and Internship Letter designs and set field positions.", sensitive: true },
   { key: "certificates.recommend", label: "Recommend for certification", categoryId: "certificates", description: "Recommend eligible students for certification." },
   { key: "certificates.prepare", label: "Prepare certificates", categoryId: "certificates", description: "Prepare certificate eligibility and records.", sensitive: true },
   { key: "certificates.issue", label: "Issue & revoke certificates", categoryId: "certificates", description: "Officially approve, issue, or revoke certificates.", sensitive: true },

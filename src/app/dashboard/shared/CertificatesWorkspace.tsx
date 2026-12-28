@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Award, Download, RefreshCw, ShieldCheck } from "lucide-react";
+import { Award, Download, Eye, FileText, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { PromptDialog } from "@/components/ui/dialog";
 import {
   AlertBanner,
@@ -16,6 +16,8 @@ type Role = "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "TEACHER" | "
 type Certificate = {
   id: string;
   verificationCode: string;
+  documentType?: "CERTIFICATE" | "INTERNSHIP_LETTER";
+  registrationNumberSnapshot?: string | null;
   studentId: string;
   courseId: string;
   batchId: string;
@@ -61,6 +63,7 @@ type CertificateCorrection = {
 type Eligibility = {
   studentId: string;
   studentName: string;
+  registrationNumber?: string | null;
   courseId: string;
   courseName: string;
   batchId: string;
@@ -78,10 +81,39 @@ type Eligibility = {
   }>;
   unresolvedRequirements: string[];
 };
+type DocumentRequest = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentEmail?: string;
+  registrationNumber?: string | null;
+  organizationId: string | null;
+  organizationName: string;
+  courseId: string;
+  courseName: string;
+  batchId: string;
+  batchName: string;
+  requestScope: "CERTIFICATE" | "INTERNSHIP_LETTER" | "BOTH";
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  notes: string | null;
+  createdAt: string;
+};
+type TemplateRecord = {
+  id: string;
+  name: string;
+  documentType: "CERTIFICATE" | "INTERNSHIP_LETTER";
+  hasFile: boolean;
+  isDefault: boolean;
+  updatedAt: string;
+};
 type Payload = {
+  mode?: string;
   certificates: Certificate[];
+  requests?: DocumentRequest[];
+  templates?: TemplateRecord[];
   eligibilities: Eligibility[];
   certificateCorrections: CertificateCorrection[];
+  canManageTemplates?: boolean;
   canRecommend: boolean;
   canPrepare: boolean;
   canIssue: boolean;
@@ -122,6 +154,12 @@ export function CertificatesWorkspace({ role }: { role: Role }) {
   const [correctedStudentName, setCorrectedStudentName] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
   const [certPrompt, setCertPrompt] = useState<CertPrompt | null>(null);
+  const [tplName, setTplName] = useState("");
+  const [tplDocType, setTplDocType] = useState<"CERTIFICATE" | "INTERNSHIP_LETTER">("CERTIFICATE");
+  const [tplFile, setTplFile] = useState<File | null>(null);
+  const [tplBusy, setTplBusy] = useState(false);
+  const [reqScope, setReqScope] = useState<"CERTIFICATE" | "INTERNSHIP_LETTER" | "BOTH">("BOTH");
+  const [reqRegOverrides, setReqRegOverrides] = useState<Record<string, string>>({});
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -166,7 +204,8 @@ export function CertificatesWorkspace({ role }: { role: Role }) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Certificate action failed.");
-      setMessage(`${certificate.verificationCode} moved to ${data.certificate.status}.`);
+      const nextStatus = data.certificate?.status ?? data.status ?? "UPDATED";
+      setMessage(`${certificate.verificationCode} moved to ${nextStatus}.`);
       await reload();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Certificate action failed.");
@@ -342,23 +381,301 @@ export function CertificatesWorkspace({ role }: { role: Role }) {
     }
   }
 
+  const isLive = payload.mode === "supabase";
   const filter = payload.certificates;
   const featuredCert = filter.find((c) => c.status !== "REVOKED") ?? filter[0];
+
+  async function uploadTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tplFile || !tplName.trim()) return;
+    setTplBusy(true);
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.append("name", tplName.trim());
+      formData.append("documentType", tplDocType);
+      formData.append("isDefault", "true");
+      formData.append("file", tplFile);
+      const res = await fetch("/api/v1/certificates/templates", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? data.error ?? "Template upload failed.");
+      setTplName("");
+      setTplFile(null);
+      setMessage("Template uploaded and set as active default.");
+      await reload();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Template upload failed.");
+    } finally {
+      setTplBusy(false);
+    }
+  }
+
+  async function submitDocRequest(item: Eligibility) {
+    setBusyId(`${item.studentId}:${item.batchId}`);
+    setMessage("");
+    try {
+      const res = await fetch("/api/v1/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_document",
+          courseId: item.courseId,
+          batchId: item.batchId,
+          requestScope: reqScope,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? data.error ?? "Could not submit request.");
+      setMessage("Your certificate / internship letter request has been sent for approval.");
+      await reload();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not submit request.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function reviewDocRequest(reqItem: DocumentRequest, decision: "APPROVED" | "REJECTED", directRelease = false) {
+    setBusyId(reqItem.id);
+    setMessage("");
+    try {
+      const res = await fetch("/api/v1/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "review_request",
+          requestId: reqItem.id,
+          decision,
+          directRelease,
+          registrationNumber: reqRegOverrides[reqItem.id] ?? reqItem.registrationNumber ?? "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? data.error ?? "Could not process request.");
+      setMessage(
+        decision === "APPROVED"
+          ? `Issued ${reqItem.requestScope.toLowerCase().replace("_", " ")} for ${reqItem.studentName}.`
+          : `Request from ${reqItem.studentName} declined.`
+      );
+      await reload();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not process request.");
+    } finally {
+      setBusyId("");
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Credentials · Simulated"
-        title="Certificate Center"
-        description="Evaluate course eligibility, prepare, issue, allocate to institutions, and distribute verifiable credentials."
-        badge={<StatusBadge tone="warning">DEMO CERTIFICATES</StatusBadge>}
+        eyebrow={isLive ? "Official Credentials" : "Credentials · Simulated"}
+        title="Certificate & Internship Letter Center"
+        description="Upload certificate and internship letter designs, review student requests, issue stamped PDFs, and track institutional release."
+        badge={
+          isLive ? (
+            <StatusBadge tone="success">LIVE REGISTRY</StatusBadge>
+          ) : (
+            <StatusBadge tone="warning">DEMO CERTIFICATES</StatusBadge>
+          )
+        }
       />
 
-      <AlertBanner tone="warning" role="note" icon={<ShieldCheck className="h-4 w-4" />}>
-        Files are explicitly marked as demonstration certificates and are not official credentials.
-      </AlertBanner>
+      {!isLive && (
+        <AlertBanner tone="warning" role="note" icon={<ShieldCheck className="h-4 w-4" />}>
+          Files are explicitly marked as demonstration certificates and are not official credentials.
+        </AlertBanner>
+      )}
 
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
+
+      {isLive && payload.canManageTemplates && (
+        <Card className="p-5">
+          <SectionHeader
+            icon={<Upload className="h-4 w-4" />}
+            title="Certificate & Internship Letter Templates"
+            description="Upload your pre-signed PDF, PNG, or JPG design (max 3.5 MB). Student name, registration number, issue date, and verification code are stamped automatically."
+          />
+          <form onSubmit={(e) => void uploadTemplate(e)} className="mt-4 grid gap-3 sm:grid-cols-[1fr_180px_1fr_auto]">
+            <input
+              required
+              value={tplName}
+              onChange={(e) => setTplName(e.target.value)}
+              placeholder="Template name (e.g. Official Internship Letter 2026)"
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
+            />
+            <select
+              value={tplDocType}
+              onChange={(e) => setTplDocType(e.target.value as "CERTIFICATE" | "INTERNSHIP_LETTER")}
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium"
+            >
+              <option value="CERTIFICATE">Course Certificate</option>
+              <option value="INTERNSHIP_LETTER">Internship Letter</option>
+            </select>
+            <input
+              required
+              type="file"
+              accept="application/pdf,image/png,image/jpeg"
+              onChange={(e) => setTplFile(e.target.files?.[0] ?? null)}
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={tplBusy || !tplFile || !tplName.trim()}
+              className="h-10 rounded-xl bg-[var(--primary)] px-4 text-xs font-bold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              {tplBusy ? "Uploading…" : "Upload Template"}
+            </button>
+          </form>
+
+          {(payload.templates ?? []).length > 0 && (
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {(payload.templates ?? []).map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <b className="text-[var(--text-primary)]">{t.name}</b>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {t.documentType === "INTERNSHIP_LETTER" ? "Internship Letter" : "Certificate"}
+                      {t.isDefault ? " · Active default" : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={`/api/v1/certificates/templates?preview=${encodeURIComponent(t.id)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:bg-[var(--surface-muted)]"
+                    >
+                      <Eye className="h-3 w-3" /> Preview
+                    </a>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch(`/api/v1/certificates/templates?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
+                        await reload();
+                      }}
+                      className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                      aria-label="Delete template"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {isLive && role === "STUDENT" && payload.eligibilities.length > 0 && (
+        <Card className="p-5">
+          <SectionHeader
+            icon={<FileText className="h-4 w-4" />}
+            title="Request Certificate or Internship Letter"
+            description="Select the document(s) you need for your enrolled/completed course."
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <select
+              value={reqScope}
+              onChange={(e) => setReqScope(e.target.value as typeof reqScope)}
+              className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+            >
+              <option value="BOTH">Both (Certificate + Internship Letter)</option>
+              <option value="CERTIFICATE">Course Certificate only</option>
+              <option value="INTERNSHIP_LETTER">Internship Letter only</option>
+            </select>
+          </div>
+          <div className="mt-3 space-y-2">
+            {payload.eligibilities.map((item) => (
+              <div
+                key={`${item.studentId}:${item.batchId}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
+              >
+                <div>
+                  <b>{item.courseName}</b> · {item.batchName}
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Reg No: {item.registrationNumber ?? "Not assigned yet"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId === `${item.studentId}:${item.batchId}`}
+                  onClick={() => void submitDocRequest(item)}
+                  className="rounded-xl bg-[var(--primary)] px-3.5 py-2 font-bold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+                >
+                  Request {reqScope === "BOTH" ? "Certificate & Letter" : reqScope === "INTERNSHIP_LETTER" ? "Internship Letter" : "Certificate"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {isLive && (payload.requests ?? []).length > 0 && (
+        <Card className="p-5">
+          <SectionHeader
+            title="Certificate & Internship Letter Requests"
+            description="Pending requests await Super Admin or authorized Admin approval; partner organization records then route to the Organization Coordinator for release."
+          />
+          <div className="mt-3 space-y-2.5">
+            {(payload.requests ?? []).map((reqItem) => (
+              <div
+                key={reqItem.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 text-xs"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <b className="text-sm text-[var(--text-primary)]">{reqItem.studentName}</b>
+                    <StatusBadge tone={reqItem.status === "APPROVED" ? "success" : reqItem.status === "REJECTED" ? "error" : "warning"}>
+                      {reqItem.status}
+                    </StatusBadge>
+                    <StatusBadge tone="brand">{reqItem.requestScope.replace("_", " ")}</StatusBadge>
+                  </div>
+                  <p className="mt-1 text-[var(--text-secondary)]">
+                    {reqItem.courseName} · {reqItem.batchName} · {reqItem.organizationName}
+                  </p>
+                </div>
+                {reqItem.status === "PENDING" && payload.canIssue && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={reqRegOverrides[reqItem.id] ?? reqItem.registrationNumber ?? ""}
+                      onChange={(e) => setReqRegOverrides((prev) => ({ ...prev, [reqItem.id]: e.target.value }))}
+                      placeholder="Registration No."
+                      className="h-9 w-40 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => void reviewDocRequest(reqItem, "APPROVED", false)}
+                      className="h-9 rounded-xl bg-[var(--primary)] px-3 font-bold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+                    >
+                      Approve &amp; Issue
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => void reviewDocRequest(reqItem, "APPROVED", true)}
+                      className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 font-semibold hover:bg-[var(--surface-muted)] disabled:opacity-50"
+                    >
+                      Direct Release
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => void reviewDocRequest(reqItem, "REJECTED")}
+                      className="h-9 rounded-xl border border-[var(--danger)]/40 px-3 font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)] disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {featuredCert && (
         <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">

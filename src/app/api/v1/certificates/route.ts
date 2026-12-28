@@ -3,11 +3,15 @@ import { NextResponse } from "next/server";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { getSupabaseCertificates, postSupabaseCertificateAction } from "@/lib/certificates/supabase";
 import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 import { evaluateCertificateEligibility } from "@/lib/certificates/eligibility";
+import { checkIntegrationReadiness } from "@/lib/env";
 import type { DemoCertificate, DemoCertificateCorrection } from "@/lib/demo/types";
 
 const actionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("request_document"), courseId: z.string().uuid(), batchId: z.string().uuid(), requestScope: z.enum(["CERTIFICATE", "INTERNSHIP_LETTER", "BOTH"]), notes: z.string().trim().max(500).optional() }),
+  z.object({ action: z.literal("review_request"), requestId: z.string().uuid(), decision: z.enum(["APPROVED", "REJECTED"]), directRelease: z.boolean().optional(), registrationNumber: z.string().trim().max(80).optional(), notes: z.string().trim().max(500).optional() }),
   z.object({ action: z.literal("recommend"), studentId: z.string().uuid(), courseId: z.string().uuid(), batchId: z.string().uuid(), reason: z.string().trim().min(8).max(500) }),
   z.object({ action: z.literal("request_correction"), certificateId: z.string().min(1), requestedChanges: z.object({ studentNameSnapshot: z.string().trim().min(2).max(120).optional(), organizationNameSnapshot: z.string().trim().min(2).max(180).nullable().optional(), courseTitleSnapshot: z.string().trim().min(2).max(180).optional() }).strict().refine((changes) => Object.values(changes).some((value) => value !== undefined)), reason: z.string().trim().min(8).max(500) }),
   z.object({ action: z.literal("review_correction"), correctionId: z.string().min(1), decision: z.enum(["APPROVED", "REJECTED"]), reviewReason: z.string().trim().min(8).max(500) }),
@@ -51,15 +55,18 @@ async function getContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
   const allowed = context.primaryRole === "STUDENT" || ["SUPER_ADMIN", "ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER"].includes(context.primaryRole);
   if (!allowed) return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
+  if (context.mode === "supabase" && !checkIntegrationReadiness().supabaseAdminConfigured) {
+    return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
+  }
   return { context, response: null };
 }
 
 export async function GET(request: Request) {
   const { context, response } = await getContext(); if (!context) return response!;
+  if (context.mode === "supabase") return getSupabaseCertificates(context, request);
   const store = getDemoStore();
   const certificates = store.certificates.filter((item) => visibleCertificate(context, item));
   const downloadId = new URL(request.url).searchParams.get("download");
@@ -101,6 +108,7 @@ export async function POST(request: Request) {
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR" }, { status: 400 });
   const { context, response } = await getContext(); if (!context) return response!;
+  if (context.mode === "supabase") return postSupabaseCertificateAction(context, parsed.data as Record<string, unknown>);
   const store = getDemoStore();
   const user = store.users.find((item) => item.id === context.userId);
   const input = parsed.data;
@@ -162,6 +170,9 @@ export async function POST(request: Request) {
     store.certificates.unshift(replacement);
     appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: certificate.organizationId, action: "CERTIFICATE_REISSUE_PREPARED", resourceType: "certificates", resourceId: replacement.id, details: { reissuedFromId: certificate.id, correctionId: correction.id, changedFields: Object.keys(correction.requestedChanges), simulated: true } });
     return NextResponse.json({ mode: "demo_mock", simulated: true, certificate: replacement, correction });
+  }
+  if (input.action === "request_document" || input.action === "review_request") {
+    return NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 });
   }
   const certificate = store.certificates.find((item) => item.id === input.certificateId);
   if (!certificate) return NextResponse.json({ error: "CERTIFICATE_NOT_FOUND" }, { status: 404 });
