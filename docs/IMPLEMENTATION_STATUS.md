@@ -1,5 +1,9 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Coordinator Student Attendance Progress (`20261228000034_coordinator_attendance_progress.sql`)**:
+  - Updated `academic_attendance` (`op = 'list'`) and `/api/v1/attendance` (`demo_mock` + `supabase`) to return `minimumAttendancePercent` (resolved from `certification.min_attendance_percentage`), `canExport`, and `courseName` / `batchName` on org-scoped `roster` items.
+  - Added the **Student Attendance Progress** panel to `src/app/dashboard/shared/AttendanceWorkspace.tsx` for `ORGANIZATION_COORDINATOR`, `TEACHER`, `ADMIN`, and `SUPER_ADMIN` — computing per-student `Present`, `Late`, `Manual Present`, `Absent` (including missed sessions with no check-in record), `Attendance %`, and policy threshold status (`On Track` vs `Below Threshold`) with search, batch/status filters, and CSV export (`reports.export`).
+
 - **QR Attendance & Manual Roster (`20261228000028_qr_attendance_full_proof.sql`)**:
   - URL-encoded LCD QR (`${origin}/attendance/scan?t=<token>`) with pre-login `httpOnly` challenge cookie (`acc_qr_challenge`) and server-timestamped confirmation (`/attendance/scan` + `/api/v1/attendance/qr/exchange`), plus `jsqr` cross-browser scanner fallback and `device_digest` same-device proxy protection.
   - Added `attendance.duration.customize` permission, teacher custom session duration with hard cutoff at `expires_at`, Super Admin `+10m` extend, and full enrolled batch roster table with bulk manual marking (defaulting to `LATE`).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import jsQR from "jsqr";
 import {
@@ -8,8 +8,10 @@ import {
   CheckCircle2,
   CircleAlert,
   Clock3,
+  Download,
   QrCode,
   RefreshCw,
+  Search,
   Users,
   X,
 } from "lucide-react";
@@ -70,6 +72,8 @@ type RecordItem = {
 };
 type RosterStudent = {
   batchId: string;
+  batchName?: string;
+  courseName?: string;
   studentId: string;
   studentName: string;
   studentEmail?: string;
@@ -202,6 +206,11 @@ export function AttendanceWorkspace({
   const [canManage, setCanManage] = useState(false);
   const [canCorrect, setCanCorrect] = useState(false);
   const [canCustomizeDuration, setCanCustomizeDuration] = useState(false);
+  const [canExport, setCanExport] = useState(false);
+  const [minimumAttendancePercent, setMinimumAttendancePercent] = useState(75);
+  const [progressQuery, setProgressQuery] = useState("");
+  const [progressBatchId, setProgressBatchId] = useState("ALL");
+  const [progressFilter, setProgressFilter] = useState<"ALL" | "AT_RISK" | "ON_TRACK">("ALL");
   const [durationMinutes, setDurationMinutes] = useState<number>(10);
   const [rosterSessionId, setRosterSessionId] = useState<string>("");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -229,6 +238,10 @@ export function AttendanceWorkspace({
       setCanManage(data.canManage);
       setCanCorrect(data.canCorrect);
       setCanCustomizeDuration(Boolean(data.canCustomizeDuration));
+      setCanExport(Boolean(data.canExport));
+      if (typeof data.minimumAttendancePercent === "number") {
+        setMinimumAttendancePercent(data.minimumAttendancePercent);
+      }
       if (Array.isArray(data.sessions) && data.sessions.length > 0) {
         setRosterSessionId((prev) => prev || data.sessions[0].id);
       }
@@ -253,6 +266,158 @@ export function AttendanceWorkspace({
     ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status)
   ).length;
   const attendanceRate = records.length ? Math.round((attended / records.length) * 100) : 0;
+
+  const progressRows = useMemo(() => {
+    if (role === "STUDENT") return [];
+    const heldByBatch = new Map<string, Session[]>();
+    for (const s of sessions) {
+      if (s.status === "CANCELLED") continue;
+      const list = heldByBatch.get(s.batchId) ?? [];
+      list.push(s);
+      heldByBatch.set(s.batchId, list);
+    }
+    const recordMap = new Map<string, RecordItem>();
+    for (const rec of records) {
+      recordMap.set(`${rec.sessionId}:${rec.studentId}`, rec);
+    }
+
+    return roster.map((student) => {
+      const batchSessions = heldByBatch.get(student.batchId) ?? [];
+      let present = 0;
+      let late = 0;
+      let manualPresent = 0;
+      let excused = 0;
+      let explicitAbsent = 0;
+      let lastCheckedInAt: string | null = null;
+
+      for (const s of batchSessions) {
+        const rec = recordMap.get(`${s.id}:${student.studentId}`);
+        if (!rec) continue;
+        if (rec.status === "PRESENT") present += 1;
+        else if (rec.status === "LATE") late += 1;
+        else if (rec.status === "MANUAL_PRESENT") manualPresent += 1;
+        else if (rec.status === "EXCUSED") excused += 1;
+        else if (rec.status === "ABSENT") explicitAbsent += 1;
+
+        if (rec.checkedInAt && (!lastCheckedInAt || rec.checkedInAt > lastCheckedInAt)) {
+          lastCheckedInAt = rec.checkedInAt;
+        }
+      }
+
+      const totalSessions = batchSessions.length;
+      const attendedCount = present + late + manualPresent;
+      const unrecordedMissed = Math.max(0, totalSessions - (attendedCount + excused + explicitAbsent));
+      const absent = explicitAbsent + unrecordedMissed;
+      const percent = totalSessions > 0 ? Math.round((attendedCount / totalSessions) * 100) : null;
+      const status: "ON_TRACK" | "AT_RISK" | "NO_SESSIONS" =
+        percent === null ? "NO_SESSIONS" : percent >= minimumAttendancePercent ? "ON_TRACK" : "AT_RISK";
+
+      return {
+        ...student,
+        courseName: student.courseName ?? batchSessions[0]?.courseName ?? "Course",
+        batchName: student.batchName ?? batchSessions[0]?.batchName ?? "Batch",
+        totalSessions,
+        present,
+        late,
+        manualPresent,
+        excused,
+        absent,
+        attendedCount,
+        percent,
+        status,
+        lastCheckedInAt,
+      };
+    });
+  }, [role, roster, sessions, records, minimumAttendancePercent]);
+
+  const progressBatches = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of progressRows) {
+      map.set(row.batchId, `${row.courseName} · ${row.batchName}`);
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [progressRows]);
+
+  const filteredProgress = useMemo(() => {
+    const q = progressQuery.trim().toLowerCase();
+    return progressRows.filter((row) => {
+      if (progressBatchId !== "ALL" && row.batchId !== progressBatchId) return false;
+      if (progressFilter === "AT_RISK" && row.status !== "AT_RISK") return false;
+      if (progressFilter === "ON_TRACK" && row.status !== "ON_TRACK") return false;
+      if (
+        q &&
+        !row.studentName.toLowerCase().includes(q) &&
+        !(row.studentEmail ?? "").toLowerCase().includes(q) &&
+        !row.batchName.toLowerCase().includes(q) &&
+        !row.courseName.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [progressRows, progressBatchId, progressFilter, progressQuery]);
+
+  const progressSummary = useMemo(() => {
+    const uniqueStudents = new Set(progressRows.map((r) => r.studentId)).size;
+    const evaluated = progressRows.filter((r) => r.percent !== null);
+    const avgPercent = evaluated.length
+      ? Math.round(evaluated.reduce((sum, r) => sum + (r.percent ?? 0), 0) / evaluated.length)
+      : 0;
+    const atRiskCount = progressRows.filter((r) => r.status === "AT_RISK").length;
+    return { uniqueStudents, avgPercent, atRiskCount };
+  }, [progressRows]);
+
+  function exportProgressCsv() {
+    const headers = [
+      "Student Name",
+      "Email",
+      "Course",
+      "Batch",
+      "Sessions Held",
+      "Present",
+      "Late",
+      "Manual Present",
+      "Excused",
+      "Absent",
+      "Attendance %",
+      "Status",
+      "Last Check-In",
+    ];
+    const escape = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
+    const lines = [
+      headers.map(escape).join(","),
+      ...filteredProgress.map((row) =>
+        [
+          row.studentName,
+          row.studentEmail ?? "",
+          row.courseName,
+          row.batchName,
+          row.totalSessions,
+          row.present,
+          row.late,
+          row.manualPresent,
+          row.excused,
+          row.absent,
+          row.percent === null ? "N/A" : `${row.percent}%`,
+          row.status === "AT_RISK"
+            ? `Below ${minimumAttendancePercent}%`
+            : row.status === "ON_TRACK"
+            ? "On Track"
+            : "No Sessions",
+          row.lastCheckedInAt ? new Date(row.lastCheckedInAt).toLocaleString() : "",
+        ]
+          .map(escape)
+          .join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `student-attendance-progress-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function mutate(action: Record<string, unknown>, method = "POST") {
     setError("");
@@ -823,6 +988,153 @@ export function AttendanceWorkspace({
               </Card>
             );
           })()}
+
+          <Card className="overflow-hidden">
+            <div className="flex flex-col gap-3 border-b border-[var(--border)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                  Student Attendance Progress
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Per-student attendance across all held sessions in your authorized scope · Minimum threshold:{" "}
+                  <strong className="text-[var(--text-primary)]">{minimumAttendancePercent}%</strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 font-semibold tabular-nums">
+                  {progressSummary.uniqueStudents} students · Avg {progressSummary.avgPercent}%
+                </span>
+                {progressSummary.atRiskCount > 0 && (
+                  <StatusBadge tone="warning">
+                    {progressSummary.atRiskCount} below {minimumAttendancePercent}%
+                  </StatusBadge>
+                )}
+                {canExport && filteredProgress.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={exportProgressCsv}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-muted)]"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)]/60 px-4 py-3 text-xs">
+              <label className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  value={progressQuery}
+                  onChange={(e) => setProgressQuery(e.target.value)}
+                  placeholder="Search student name, email, or batch..."
+                  className="h-9 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pr-3 pl-8 text-xs"
+                />
+              </label>
+              <select
+                value={progressBatchId}
+                onChange={(e) => setProgressBatchId(e.target.value)}
+                aria-label="Filter by course and batch"
+                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium"
+              >
+                <option value="ALL">All batches</option>
+                {progressBatches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={progressFilter}
+                onChange={(e) => setProgressFilter(e.target.value as typeof progressFilter)}
+                aria-label="Filter by attendance threshold"
+                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium"
+              >
+                <option value="ALL">All statuses</option>
+                <option value="AT_RISK">Below {minimumAttendancePercent}% (At Risk)</option>
+                <option value="ON_TRACK">On Track ({minimumAttendancePercent}%+)</option>
+              </select>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="border-b border-[var(--border)] bg-[var(--background)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Student</th>
+                    <th className="px-4 py-3">Course / Batch</th>
+                    <th className="px-4 py-3 text-right">Held</th>
+                    <th className="px-4 py-3 text-right">Present</th>
+                    <th className="px-4 py-3 text-right">Late</th>
+                    <th className="px-4 py-3 text-right">Absent</th>
+                    <th className="px-4 py-3">Attendance %</th>
+                    <th className="px-4 py-3">Policy Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {filteredProgress.map((row) => (
+                    <tr key={`${row.batchId}:${row.studentId}`} className="hover:bg-[var(--surface-muted)]/50">
+                      <td className="px-4 py-3">
+                        <b className="text-[var(--text-primary)]">{row.studentName}</b>
+                        {row.studentEmail && (
+                          <span className="block text-[11px] text-[var(--text-muted)]">
+                            {row.studentEmail}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="font-medium text-[var(--text-primary)]">{row.courseName}</span>
+                        <span className="block text-[11px] text-[var(--text-muted)]">{row.batchName}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{row.totalSessions}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-[var(--text-primary)]">
+                        {row.present + row.manualPresent}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{row.late}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-[var(--text-secondary)]">
+                        {row.absent}
+                      </td>
+                      <td className="px-4 py-3 min-w-[140px]">
+                        {row.percent === null ? (
+                          <span className="text-[var(--text-muted)]">—</span>
+                        ) : (
+                          <ProgressBar
+                            value={row.percent}
+                            max={100}
+                            label={`${row.percent}%`}
+                            tone={row.status === "ON_TRACK" ? "success" : "warning"}
+                          />
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          tone={
+                            row.status === "ON_TRACK"
+                              ? "success"
+                              : row.status === "AT_RISK"
+                              ? "warning"
+                              : "neutral"
+                          }
+                        >
+                          {row.status === "ON_TRACK"
+                            ? "On Track"
+                            : row.status === "AT_RISK"
+                            ? `Below ${minimumAttendancePercent}%`
+                            : "No Sessions"}
+                        </StatusBadge>
+                      </td>
+                    </tr>
+                  ))}
+                  {!loading && filteredProgress.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-8 text-center text-[var(--text-muted)]">
+                        No matching enrolled students found in your authorized scope.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
 
           <Card className="overflow-hidden">
             <div className="border-b border-[var(--border)] p-4 sm:p-5">

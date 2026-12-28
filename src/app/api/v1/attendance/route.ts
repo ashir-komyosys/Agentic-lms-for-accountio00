@@ -53,20 +53,46 @@ export async function GET() {
   const canManage = context.primaryRole === "TEACHER" || context.primaryRole === "ADMIN" || context.primaryRole === "SUPER_ADMIN";
   const canCorrect = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "attendance.correct", { organizationId: orgId }).allowed;
   const canCustomizeDuration = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "attendance.duration.customize", { organizationId: orgId }).allowed;
+  const canExport = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "reports.export", { organizationId: orgId }).allowed;
+  const minPolicy = resolveEffectivePolicy("certification.min_attendance_percentage", store.policyVersions, store.policyExceptions, {
+    organizationId: orgId ?? undefined,
+    userId: context.userId,
+  });
+  const minimumAttendancePercent = typeof minPolicy.value === "number" ? minPolicy.value : 75;
   const roster = context.primaryRole === "STUDENT"
     ? []
     : store.enrollments
-        .filter((enrollment) => enrollment.status === "ACTIVE" && scopedBatch(enrollment.batchId))
+        .filter((enrollment) =>
+          enrollment.status === "ACTIVE"
+          && scopedBatch(enrollment.batchId)
+          && (context.primaryRole !== "ORGANIZATION_COORDINATOR" || enrollment.organizationId === orgId)
+        )
         .map((enrollment) => {
           const student = store.users.find((u) => u.id === enrollment.studentId);
+          const batch = store.batches.find((b) => b.id === enrollment.batchId);
+          const course = store.courses.find((c) => c.id === (batch?.courseId ?? enrollment.courseId));
           return {
             batchId: enrollment.batchId,
+            batchName: batch?.name ?? "Batch",
+            courseName: course?.title ?? "Course",
             studentId: enrollment.studentId,
             studentName: student?.fullName ?? "Student",
             studentEmail: student?.email ?? "",
           };
         });
-  return NextResponse.json({ mode: "demo_mock", simulated: true, classes, sessions, records, roster, canManage, canCorrect, canCustomizeDuration });
+  return NextResponse.json({
+    mode: "demo_mock",
+    simulated: true,
+    minimumAttendancePercent,
+    classes,
+    sessions,
+    records,
+    roster,
+    canManage,
+    canCorrect,
+    canCustomizeDuration,
+    canExport,
+  });
 }
 
 export async function POST(request: Request) {
