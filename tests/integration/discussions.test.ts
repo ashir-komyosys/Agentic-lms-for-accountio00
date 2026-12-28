@@ -138,9 +138,9 @@ describe("course discussions", () => {
     expect(restricted.canReport).toBe(false);
   });
 
-  it("keeps discussion APIs disconnected from Supabase", async () => {
+  it("returns 503 when Supabase admin client is unconfigured", async () => {
     const { student } = targetClass();
     useContext(student.id, "supabase");
-    expect((await discussionsGet(new Request("http://localhost/api/v1/discussions"))).status).toBe(501);
+    expect((await discussionsGet(new Request("http://localhost/api/v1/discussions"))).status).toBe(503);
   });
 });

@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { appendDemoAuditLog, getDemoStore, getDemoUserOrganizationIds, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import { canAccessDiscussionScope, canCreateDiscussion, canModerateDiscussion, canReplyToDiscussion, canViewDiscussion } from "@/lib/discussions/access";
+import { getSupabaseDiscussions, postSupabaseDiscussion } from "@/lib/discussions/supabase";
 import type { DemoDiscussionTopic, DemoStore } from "@/lib/demo/types";
 
 export const runtime = "nodejs";
@@ -27,8 +29,14 @@ async function authorizedContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock" || !isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) {
+      return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
+    }
+    return { context, response: null };
+  }
+  if (!isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   const store = getDemoStore();
   const user = store.users.find((item) => item.id === context.userId);
   const organizationIds = user ? getDemoUserOrganizationIds(store, user) : [];
@@ -82,6 +90,7 @@ function canReportDiscussionContent(
 export async function GET(request: Request) {
   const { context, response } = await authorizedContext();
   if (!context) return response!;
+  if (context.mode === "supabase") return getSupabaseDiscussions(context, request);
   const store = getDemoStore();
   const params = new URL(request.url).searchParams;
   const search = (params.get("q") ?? "").trim().toLocaleLowerCase();
@@ -119,6 +128,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 422 });
+  if (context.mode === "supabase") return postSupabaseDiscussion(context, parsed.data);
   const input = parsed.data;
   const store = getDemoStore();
   const actor = store.users.find((user) => user.id === context.userId);
