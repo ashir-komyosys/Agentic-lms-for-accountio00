@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { buildDemoAuthorizationSubject, DEMO_PERMISSION_KEYS, getDemoStore } from "@/lib/demo/store";
+import { postSupabaseWorkspacePreview } from "@/lib/permissions/workspace-preview-supabase";
 import { simulateEffectiveAccess } from "@/lib/rbac/engine";
 
 const previewSchema = z.object({
@@ -69,13 +71,19 @@ export async function POST(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (context.mode !== "demo_mock") return NextResponse.json({ error: "DEMO_ONLY" }, { status: 501 });
   if (context.primaryRole !== "SUPER_ADMIN" || context.accountStatus !== "ACTIVE" || !context.emailVerified) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   }
 
   const parsed = previewSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
+
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) {
+      return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    }
+    return postSupabaseWorkspacePreview(parsed.data.userId, parsed.data.organizationId ?? null);
+  }
 
   const store = getDemoStore();
   const target = store.users.find((user) => user.id === parsed.data.userId);

@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { appendDemoAuditLog, buildDemoAuthorizationSubject, DEMO_PERMISSION_KEYS, getDemoStore, getDemoUserOrganizationIds } from "@/lib/demo/store";
 import type { DemoCustomRole, DemoCustomRoleAssignment } from "@/lib/demo/types";
+import { getSupabaseCustomRoles, postSupabaseCustomRoles } from "@/lib/permissions/custom-roles-supabase";
 import { evaluatePermission, type AuthorizationSubject } from "@/lib/rbac/engine";
 
 const baseRoles = ["ADMIN", "ORGANIZATION_COORDINATOR", "TEACHER", "STUDENT"] as const;
@@ -34,9 +36,11 @@ async function requireSuperAdmin() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock") return { context: null, response: NextResponse.json({ error: "DEMO_ONLY", message: "Custom-role writes are not connected to Supabase in this development phase." }, { status: 501 }) };
   if (context.primaryRole !== "SUPER_ADMIN" || context.accountStatus !== "ACTIVE" || !context.emailVerified) {
     return { context: null, response: NextResponse.json({ error: "FORBIDDEN" }, { status: 403 }) };
+  }
+  if (context.mode === "supabase" && !checkIntegrationReadiness().supabaseAdminConfigured) {
+    return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   }
   return { context, response: null };
 }
@@ -155,6 +159,7 @@ function validateAssignmentWindow(startsAt: string, expiresAt?: string | null) {
 export async function GET() {
   const { context, response } = await requireSuperAdmin();
   if (response || !context) return response;
+  if (context.mode === "supabase") return getSupabaseCustomRoles();
   const store = getDemoStore();
   const organizations = store.organizations.filter((item) => item.status === "ACTIVE").map(({ id, name, shortCode }) => ({ id, name, shortCode }));
   const users = store.users
@@ -197,6 +202,7 @@ export async function POST(request: Request) {
     const invalid = roleInputError(input.role);
     if (invalid) return NextResponse.json({ error: "INVALID_ROLE_CONFIGURATION", message: invalid }, { status: 422 });
   }
+  if (context.mode === "supabase") return postSupabaseCustomRoles(context, input);
 
   if (input.action === "preview") {
     if (input.userId) {
