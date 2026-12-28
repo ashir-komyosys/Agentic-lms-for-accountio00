@@ -2,9 +2,11 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
+import { checkIntegrationReadiness } from "@/lib/env";
 import { appendDemoAuditLog, getDemoStore, getDemoUserOrganizationIds, isDemoModeRuntimeActive } from "@/lib/demo/store";
 import type { DemoGroupProject, DemoProjectGroup } from "@/lib/demo/types";
 import { canContributeToGroupProject, canGradeGroupProject, canManageGroupProject, canViewGroupProject, groupForUser } from "@/lib/group-projects/access";
+import { getSupabaseGroupProjects, postSupabaseGroupProject } from "@/lib/group-projects/supabase";
 
 export const runtime = "nodejs";
 
@@ -23,8 +25,14 @@ async function loadDemoContext() {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
   if (!context) return { context: null, response: NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 }) };
-  if (context.mode !== "demo_mock" || !isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return { context: null, response: NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 }) };
+  if (context.mode === "supabase") {
+    if (!checkIntegrationReadiness().supabaseAdminConfigured) {
+      return { context: null, response: NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 }) };
+    }
+    return { context, response: null };
+  }
+  if (!isDemoModeRuntimeActive()) return { context: null, response: NextResponse.json({ error: "DEMO_WORKFLOW_ONLY" }, { status: 501 }) };
   return { context, response: null };
 }
 
@@ -105,6 +113,7 @@ function projectView(context: NonNullable<Awaited<ReturnType<typeof loadDemoCont
 export async function GET() {
   const { context, response } = await loadDemoContext();
   if (!context) return response!;
+  if (context.mode === "supabase") return getSupabaseGroupProjects(context);
   const store = getDemoStore();
   if (!permissionAllowed(context, store, "group_projects.view")) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   const projects = store.groupProjects.filter((project) => canViewGroupProject(context, store, project) && (context.primaryRole !== "STUDENT" || project.status !== "DRAFT")).map((project) => projectView(context, store, project));
@@ -128,6 +137,7 @@ export async function POST(request: Request) {
   if (!context) return response!;
   const input = schema.safeParse(await request.json().catch(() => null));
   if (!input.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: input.error.flatten() }, { status: 422 });
+  if (context.mode === "supabase") return postSupabaseGroupProject(context, input.data);
   const store = getDemoStore();
   const actor = store.users.find((item) => item.id === context.userId);
   if (!actor) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });

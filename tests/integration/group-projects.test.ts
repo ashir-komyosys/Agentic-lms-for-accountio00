@@ -134,9 +134,9 @@ describe("group project workflows", () => {
     expect(store.notifications.some((item) => item.recipientUserId === student.id && item.title === "Group project graded")).toBe(true);
   });
 
-  it("keeps the project API disconnected from Supabase", async () => {
+  it("returns 503 when Supabase admin client is unconfigured", async () => {
     const { student } = seededClass();
     useContext(student.id, "supabase");
-    expect((await groupProjectsGet()).status).toBe(501);
+    expect((await groupProjectsGet()).status).toBe(503);
   });
 });
