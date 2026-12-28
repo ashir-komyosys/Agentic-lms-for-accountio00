@@ -53,6 +53,7 @@ export function AnnouncementsWorkspace({ role }: { role: Role }) {
   const [batchId, setBatchId] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [category, setCategory] = useState<"ANNOUNCEMENT" | "ALERT">("ANNOUNCEMENT");
   const [mode, setMode] = useState<"PUBLISH_NOW" | "SAVE_DRAFT" | "SCHEDULE">("PUBLISH_NOW");
   const [scheduledAt, setScheduledAt] = useState("");
   const [loading, setLoading] = useState(true);
@@ -134,6 +135,7 @@ export function AnnouncementsWorkspace({ role }: { role: Role }) {
           action: "create",
           title,
           body,
+          category,
           targetScope,
           organizationId: targetScope === "PLATFORM" ? null : organizationId,
           courseId: targetScope === "COURSE" ? courseId : null,
@@ -220,6 +222,19 @@ export function AnnouncementsWorkspace({ role }: { role: Role }) {
                   ))}
                 </select>
               </label>
+
+              {role === "SUPER_ADMIN" && (
+                <label className="acc-form-field">
+                  Message type
+                  <select
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value as "ANNOUNCEMENT" | "ALERT")}
+                  >
+                    <option value="ANNOUNCEMENT">Announcement (floating notice + bell)</option>
+                    <option value="ALERT">Urgent Alert (highlighted floating alert + bell)</option>
+                  </select>
+                </label>
+              )}
 
               {targetScope !== "PLATFORM" && (
                 <label className="acc-form-field">

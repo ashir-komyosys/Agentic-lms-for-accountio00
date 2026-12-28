@@ -77,6 +77,7 @@ type ShellNotification = {
   category: string;
   createdAt: string;
   isRead: boolean;
+  popupDismissedAt?: string | null;
   actionUrl: string | null;
 };
 
@@ -278,7 +279,7 @@ function WorkspaceShell({
   }, [cacheKey]);
 
   const updateNotificationReadState = async (
-    payload: { action: "read_all" } | { action: "read"; id: string }
+    payload: { action: "read_all" } | { action: "read"; id: string } | { action: "dismiss_popup"; id: string }
   ) => {
     setNotificationsUpdating(true);
     setNotificationsError("");
@@ -297,6 +298,37 @@ function WorkspaceShell({
       setNotificationsUpdating(false);
     }
   };
+
+  const pendingPopups = useMemo(() => {
+    const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    return notifications.filter((n) => {
+      const cat = n.category.toUpperCase();
+      return (
+        (cat === "ANNOUNCEMENT" || cat === "ALERT") &&
+        !n.popupDismissedAt &&
+        new Date(n.createdAt).getTime() >= cutoff
+      );
+    });
+  }, [notifications]);
+
+  const activePopup = !quizLocked ? pendingPopups[0] ?? null : null;
+
+  async function dismissPopup(id: string) {
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, popupDismissedAt: nowIso } : item))
+    );
+    const prevCache = shellBootstrapCache.get(cacheKey);
+    if (prevCache?.notifications) {
+      shellBootstrapCache.set(cacheKey, {
+        ...prevCache,
+        notifications: prevCache.notifications.map((item) =>
+          item.id === id ? { ...item, popupDismissedAt: nowIso } : item
+        ),
+      });
+    }
+    await updateNotificationReadState({ action: "dismiss_popup", id });
+  }
 
   useEffect(() => {
     setPendingHref(null);
@@ -1204,6 +1236,72 @@ function WorkspaceShell({
           <span>All tools</span>
         </button>
       </nav>
+
+      {activePopup && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "fixed right-4 top-20 z-[80] w-[calc(100vw-2rem)] max-w-sm rounded-2xl border p-4 shadow-[var(--shadow-float)] acc-animate-scale-in",
+            activePopup.category.toUpperCase() === "ALERT"
+              ? "border-[var(--warning)]/40 bg-[var(--warning-bg)]"
+              : "border-[var(--primary)]/30 bg-[var(--surface)]"
+          )}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <span
+                className={cn(
+                  "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl",
+                  activePopup.category.toUpperCase() === "ALERT"
+                    ? "bg-[var(--warning)] text-white"
+                    : "bg-[var(--primary-soft)] text-[var(--primary-accessible)]"
+                )}
+              >
+                <Bell className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary-accessible)]">
+                  {activePopup.category.toUpperCase() === "ALERT" ? "Urgent Alert" : "Announcement"}
+                  {pendingPopups.length > 1 ? ` · 1 of ${pendingPopups.length}` : ""}
+                </p>
+                <h3 className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
+                  {activePopup.title}
+                </h3>
+                <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-xs text-[var(--text-secondary)]">
+                  {activePopup.body}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Close floating alert"
+              onClick={() => void dismissPopup(activePopup.id)}
+              className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-3 flex items-center justify-end gap-2">
+            {activePopup.actionUrl && (
+              <Link
+                href={activePopup.actionUrl}
+                onClick={() => void dismissPopup(activePopup.id)}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+              >
+                View details
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => void dismissPopup(activePopup.id)}
+              className="rounded-xl bg-[var(--primary)] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[var(--primary-hover)]"
+            >
+              Got it
+            </button>
+          </div>
+        </aside>
+      )}
 
       {effectivePermissions?.has("agents.execute") &&
         !quizLocked &&

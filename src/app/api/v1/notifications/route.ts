@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 const schema = z.union([
   z.object({ action: z.literal("read"), id: z.string().min(1) }),
   z.object({ action: z.literal("read_all") }),
+  z.object({ action: z.literal("dismiss_popup"), id: z.string().min(1) }),
 ]);
 
 type NotificationPreferences = {
@@ -27,6 +28,7 @@ type DatabaseNotification = {
   action_url: string | null;
   is_read: boolean;
   read_at: string | null;
+  popup_dismissed_at?: string | null;
   created_at: string;
 };
 
@@ -68,6 +70,7 @@ function notificationPayload(item: DatabaseNotification) {
     actionUrl: safeActionUrl(item.action_url),
     isRead: item.is_read,
     readAt: item.read_at,
+    popupDismissedAt: item.popup_dismissed_at ?? null,
     createdAt: item.created_at,
   };
 }
@@ -94,7 +97,7 @@ export async function GET() {
     const supabase = createSupabaseAdminClient();
     const [notificationResult, preferenceResult] = await Promise.all([
       supabase.from("notifications")
-        .select("id, recipient_user_id, category, title, body, action_url, is_read, read_at, created_at")
+        .select("id, recipient_user_id, category, title, body, action_url, is_read, read_at, popup_dismissed_at, created_at")
         .eq("recipient_user_id", context.userId)
         .order("created_at", { ascending: false })
         .limit(200),
@@ -162,6 +165,17 @@ export async function PATCH(request: Request) {
     if (!z.string().uuid().safeParse(input.id).success) {
       return NextResponse.json({ error: "NOTIFICATION_NOT_FOUND" }, { status: 404 });
     }
+    if (input.action === "dismiss_popup") {
+      const { data, error } = await supabase.from("notifications")
+        .update({ popup_dismissed_at: now })
+        .eq("id", input.id)
+        .eq("recipient_user_id", context.userId)
+        .select("id")
+        .maybeSingle();
+      if (error) return NextResponse.json({ error: "NOTIFICATIONS_UNAVAILABLE" }, { status: 503 });
+      if (!data) return NextResponse.json({ error: "NOTIFICATION_NOT_FOUND" }, { status: 404 });
+      return NextResponse.json({ updated: true });
+    }
     const { data, error } = await supabase.from("notifications")
       .update({ is_read: true, read_at: now })
       .eq("id", input.id)
@@ -185,6 +199,10 @@ export async function PATCH(request: Request) {
   }
   const notification = store.notifications.find((item) => item.id === input.id && item.recipientUserId === context.userId);
   if (!notification) return NextResponse.json({ error: "NOTIFICATION_NOT_FOUND" }, { status: 404 });
+  if (input.action === "dismiss_popup") {
+    (notification as { popupDismissedAt?: string | null }).popupDismissedAt = now;
+    return NextResponse.json({ updated: true });
+  }
   notification.isRead = true;
   notification.readAt = now;
   return NextResponse.json({ updated: true });

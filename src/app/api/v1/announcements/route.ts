@@ -7,7 +7,7 @@ import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 import type { DemoAnnouncement, DemoStore } from "@/lib/demo/types";
 
 const scopes = ["PLATFORM", "ORGANIZATION", "COURSE", "BATCH"] as const;
-const createSchema = z.object({ action: z.literal("create"), title: z.string().trim().min(4).max(160), body: z.string().trim().min(10).max(8000), targetScope: z.enum(scopes), organizationId: z.string().uuid().nullable().default(null), courseId: z.string().uuid().nullable().default(null), batchId: z.string().uuid().nullable().default(null), mode: z.enum(["PUBLISH_NOW", "SAVE_DRAFT", "SCHEDULE"]), scheduledAt: z.string().datetime().nullable().default(null) });
+const createSchema = z.object({ action: z.literal("create"), title: z.string().trim().min(4).max(160), body: z.string().trim().min(10).max(8000), category: z.enum(["ANNOUNCEMENT", "ALERT"]).optional().default("ANNOUNCEMENT"), targetScope: z.enum(scopes), organizationId: z.string().uuid().nullable().default(null), courseId: z.string().uuid().nullable().default(null), batchId: z.string().uuid().nullable().default(null), mode: z.enum(["PUBLISH_NOW", "SAVE_DRAFT", "SCHEDULE"]), scheduledAt: z.string().datetime().nullable().default(null) });
 const transitionSchema = z.union([z.object({ action: z.literal("publish"), announcementId: z.string().min(1) }), z.object({ action: z.literal("archive"), announcementId: z.string().min(1) })]);
 const schema = z.union([createSchema, transitionSchema]);
 
@@ -60,13 +60,13 @@ function announcementAudience(store: DemoStore, announcement: Pick<DemoAnnouncem
   });
 }
 
-function deliverAnnouncement(store: DemoStore, announcement: DemoAnnouncement) {
+function deliverAnnouncement(store: DemoStore, announcement: DemoAnnouncement, category: "ANNOUNCEMENT" | "ALERT" = "ANNOUNCEMENT") {
   for (const recipient of announcementAudience(store, announcement)) {
     if (recipient.id === announcement.authorId) continue;
     const actionUrl = recipient.primaryRole === "STUDENT" && announcement.courseId
       ? `/dashboard/student/learning-path?courseId=${encodeURIComponent(announcement.courseId)}`
       : `${getRoleDashboardPath(recipient.primaryRole)}/announcements#announcement-${announcement.id}`;
-    store.notifications.unshift({ id: crypto.randomUUID(), recipientUserId: recipient.id, category: "ANNOUNCEMENT", title: announcement.title, body: announcement.body, actionUrl, isRead: false, readAt: null, createdAt: new Date().toISOString() });
+    store.notifications.unshift({ id: crypto.randomUUID(), recipientUserId: recipient.id, category, title: announcement.title, body: announcement.body, actionUrl, isRead: false, readAt: null, createdAt: new Date().toISOString() });
   }
 }
 
@@ -150,7 +150,7 @@ export async function POST(request: Request) {
     };
     store.announcements.unshift(announcement);
     appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: announcement.organizationId, action: `ANNOUNCEMENT_${announcement.status}`, resourceType: "announcements", resourceId: announcement.id, details: { targetScope: announcement.targetScope, courseId: announcement.courseId, batchId: announcement.batchId } });
-    if (announcement.status === "PUBLISHED") deliverAnnouncement(store, announcement);
+    if (announcement.status === "PUBLISHED") deliverAnnouncement(store, announcement, input.category);
     return NextResponse.json({ announcement }, { status: 201 });
   }
 
