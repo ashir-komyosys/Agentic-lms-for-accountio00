@@ -35,17 +35,24 @@ type Lecture = {
 type Quiz = {
   status?: "DRAFT" | "PUBLISHED";
   canManage?: boolean;
+  canManageSettings?: boolean;
   id: string;
   title: string;
   batchId?: string;
   questionIds: string[];
   timeLimitMinutes: number;
+  passingPercentage?: number;
+  maxAttempts?: number;
   isMandatory: boolean;
 };
 type QuizAttempt = {
   id: string;
   quizId: string;
   quizTitle: string;
+  studentId?: string;
+  studentName?: string | null;
+  studentEmail?: string | null;
+  passed?: boolean | null;
   status: string;
   earnedMarks: number;
   totalMarks: number;
@@ -87,6 +94,14 @@ export function TeacherQuizzesWorkspace() {
   const [batchId, setBatchId] = useState("");
   const [lectureId, setLectureId] = useState("");
   const [timeLimit, setTimeLimit] = useState(20);
+  const [passingPercentage, setPassingPercentage] = useState(70);
+  const [maxAttempts, setMaxAttempts] = useState(3);
+  const [canManageSettings, setCanManageSettings] = useState(true);
+  const [canReset, setCanReset] = useState(true);
+  const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
+  const [editTimeLimit, setEditTimeLimit] = useState(20);
+  const [editPassing, setEditPassing] = useState(70);
+  const [editMaxAttempts, setEditMaxAttempts] = useState(3);
   const [selectedQuestions, setSelectedQuestions] = useState<string[]>([]);
   const [mandatory, setMandatory] = useState(true);
   const [message, setMessage] = useState("");
@@ -99,6 +114,8 @@ export function TeacherQuizzesWorkspace() {
       return;
     }
     setLive(data.source === "supabase");
+    setCanManageSettings(data.canManageSettings !== false);
+    setCanReset(data.canReset !== false);
     setQuestions(data.questions);
     setQuizzes(data.quizzes);
     setAttempts(data.attempts);
@@ -250,6 +267,7 @@ export function TeacherQuizzesWorkspace() {
         title: quizTitle,
         instructions: "Answer each question before the timer expires.",
         timeLimitMinutes: timeLimit,
+        ...(canManageSettings ? { passingPercentage, maxAttempts } : {}),
         isMandatory: mandatory,
         questionIds: selectedQuestions,
       });
@@ -503,16 +521,40 @@ export function TeacherQuizzesWorkspace() {
                   </option>
                 ))}
               </select>
-              <label className="acc-form-field">
-                Time limit in minutes
-                <input
-                  type="number"
-                  min={1}
-                  max={600}
-                  value={timeLimit}
-                  onChange={(e) => setTimeLimit(Number(e.target.value))}
-                />
-              </label>
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <label className="acc-form-field">
+                  Time limit (min)
+                  <input
+                    type="number"
+                    min={1}
+                    max={600}
+                    value={timeLimit}
+                    onChange={(e) => setTimeLimit(Number(e.target.value))}
+                  />
+                </label>
+                <label className="acc-form-field">
+                  Passing %
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    disabled={!canManageSettings}
+                    value={passingPercentage}
+                    onChange={(e) => setPassingPercentage(Number(e.target.value))}
+                  />
+                </label>
+                <label className="acc-form-field">
+                  Retry limit
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    disabled={!canManageSettings}
+                    value={maxAttempts}
+                    onChange={(e) => setMaxAttempts(Number(e.target.value))}
+                  />
+                </label>
+              </div>
               <label className="flex items-center gap-2 text-xs font-medium">
                 <input
                   type="checkbox"
@@ -546,19 +588,130 @@ export function TeacherQuizzesWorkspace() {
                 {quizzes.map((quiz) => (
                   <div
                     key={quiz.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
+                    className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
                   >
-                    <span className="font-semibold">{quiz.title}{quiz.status === "DRAFT" ? " · Draft" : ""}</span>
-                    {live && quiz.canManage && <button type="button" className="underline" onClick={() => void changeStatus(quiz)}>
-                      {quiz.status === "DRAFT" ? "Publish" : "Archive"}
-                    </button>}
-                    <StatusBadge tone="neutral">
-                      {quiz.questionIds.length} questions · {quiz.timeLimitMinutes} min
-                    </StatusBadge>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">{quiz.title}{quiz.status === "DRAFT" ? " · Draft" : ""}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(canManageSettings || quiz.canManageSettings) && (
+                          <button
+                            type="button"
+                            className="underline"
+                            onClick={() => {
+                              setEditingQuiz(quiz);
+                              setEditTimeLimit(quiz.timeLimitMinutes);
+                              setEditPassing(quiz.passingPercentage ?? 70);
+                              setEditMaxAttempts(quiz.maxAttempts ?? 3);
+                            }}
+                          >
+                            Edit settings
+                          </button>
+                        )}
+                        {live && quiz.canManage && (
+                          <button type="button" className="underline" onClick={() => void changeStatus(quiz)}>
+                            {quiz.status === "DRAFT" ? "Publish" : "Archive"}
+                          </button>
+                        )}
+                        <StatusBadge tone="neutral">
+                          {quiz.questionIds.length}Q · {quiz.timeLimitMinutes}m · {quiz.passingPercentage ?? 70}% pass · {quiz.maxAttempts ?? 3} tries
+                        </StatusBadge>
+                      </div>
+                    </div>
+                    {editingQuiz?.id === quiz.id && (
+                      <div className="grid gap-2 border-t border-[var(--border)] pt-2 sm:grid-cols-4">
+                        <label className="acc-form-field">
+                          Time (m)
+                          <input type="number" min={1} max={600} value={editTimeLimit} onChange={(e) => setEditTimeLimit(Number(e.target.value))} />
+                        </label>
+                        <label className="acc-form-field">
+                          Pass %
+                          <input type="number" min={0} max={100} value={editPassing} onChange={(e) => setEditPassing(Number(e.target.value))} />
+                        </label>
+                        <label className="acc-form-field">
+                          Retry limit
+                          <input type="number" min={1} max={100} value={editMaxAttempts} onChange={(e) => setEditMaxAttempts(Number(e.target.value))} />
+                        </label>
+                        <div className="flex items-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await post({
+                                  action: "update_quiz",
+                                  quizId: quiz.id,
+                                  timeLimitMinutes: editTimeLimit,
+                                  passingPercentage: editPassing,
+                                  maxAttempts: editMaxAttempts,
+                                });
+                                setEditingQuiz(null);
+                                setMessage("Quiz settings updated.");
+                                await reload();
+                              } catch (err) {
+                                setMessage(err instanceof Error ? err.message : "Could not update quiz settings.");
+                              }
+                            }}
+                            className="h-9 rounded-lg bg-[var(--primary)] px-3 font-semibold text-white"
+                          >
+                            Save
+                          </button>
+                          <button type="button" onClick={() => setEditingQuiz(null)} className="h-9 rounded-lg border border-[var(--border)] px-2.5 font-semibold">
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
+
+            {canReset && attempts.some((item) => item.status === "GRADED" && item.passed === false && item.studentId) && (
+              <div className="mt-6 border-t border-[var(--border)] pt-5">
+                <h3 className="text-sm font-bold">Failed Quiz Attempts · Direct Reset</h3>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Grant extra retry attempts directly to students who failed.
+                </p>
+                <div className="mt-2.5 space-y-2">
+                  {attempts
+                    .filter((item) => item.status === "GRADED" && item.passed === false && item.studentId)
+                    .map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs"
+                      >
+                        <div>
+                          <b>{item.studentName ?? "Student"}</b>{" "}
+                          {item.studentEmail && <span className="text-[var(--text-muted)]">({item.studentEmail})</span>}
+                          <p className="text-[var(--text-muted)]">
+                            {item.quizTitle} · {item.scorePercentage ?? 0}%
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await post({
+                                action: "direct_reset",
+                                quizId: item.quizId,
+                                studentId: item.studentId,
+                                grantedAttempts: 1,
+                                reason: "Direct staff reset after failed attempt",
+                              });
+                              setMessage(`Granted +1 retry attempt to ${item.studentName ?? "student"}.`);
+                              await reload();
+                            } catch (err) {
+                              setMessage(err instanceof Error ? err.message : "Could not reset quiz attempt.");
+                            }
+                          }}
+                          className="rounded-lg bg-[var(--primary)] px-3 py-1.5 font-semibold text-white hover:bg-[var(--primary-hover)]"
+                        >
+                          Reset (+1 try)
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
 
             <div className="mt-6 border-t border-[var(--border)] pt-5">
               <h3 className="text-sm font-bold tabular-nums">

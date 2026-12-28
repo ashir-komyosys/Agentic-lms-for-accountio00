@@ -82,8 +82,9 @@ export const REGISTERED_PERMISSIONS: RegisteredPermission[] = [
 
   // 11. Quiz management
   { key: "quizzes.create", label: "Create & publish quizzes", categoryId: "quizzes", description: "Manage question banks and publish quizzes." },
+  { key: "quizzes.settings.manage", label: "Manage quiz time, pass & retry limits", categoryId: "quizzes", description: "Edit quiz time limit, passing percentage, and retry limits." },
   { key: "quizzes.grade", label: "Grade subjective quizzes", categoryId: "quizzes", description: "Grade written quiz responses." },
-  { key: "quizzes.reset.approve", label: "Approve quiz attempt resets", categoryId: "quizzes", description: "Approve or reject student quiz attempt reset requests.", sensitive: true },
+  { key: "quizzes.reset.approve", label: "Approve or grant quiz resets", categoryId: "quizzes", description: "Reset failed quizzes or approve student attempt reset requests.", sensitive: true },
 
   // 12. Attendance management
   { key: "attendance.start", label: "Start live QR attendance", categoryId: "attendance", description: "Start and close live dynamic QR attendance sessions." },

@@ -206,6 +206,8 @@ export function StudentAssessmentsHub() {
   const [remaining, setRemaining] = useState(0);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [flagged, setFlagged] = useState<string[]>([]);
+  const [proctorViolations, setProctorViolations] = useState(0);
+  const [proctorWarning, setProctorWarning] = useState("");
   const [saveState, setSaveState] = useState("Saved");
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [resetQuizId, setResetQuizId] = useState<string | null>(null);
@@ -323,8 +325,56 @@ export function StudentAssessmentsHub() {
     );
     setActiveAttempt(null);
     setRemaining(0);
+    setProctorViolations(0);
+    setProctorWarning("");
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
     await loadAll(true);
   }, [activeAttempt, answers, loadAll]);
+
+  // Fullscreen & Focus Proctor Lock while activeAttempt is running
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("accountio:quiz-lock", { detail: { locked: Boolean(activeAttempt) } }));
+    if (!activeAttempt) return;
+
+    const recordViolation = (reason: string) => {
+      setProctorViolations((prev) => {
+        const next = prev + 1;
+        if (next >= 3) {
+          setProctorWarning("Focus lock violated 3 times — submitting your quiz automatically.");
+          void submitAttempt();
+        } else {
+          setProctorWarning(
+            `${reason} Warning ${next}/3 — stay in fullscreen on this quiz or it will auto-submit.`
+          );
+        }
+        return next;
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) recordViolation("Tab or window switch detected.");
+    };
+    const onBlur = () => {
+      recordViolation("Window focus lost.");
+    };
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) {
+        recordViolation("Exited fullscreen exam mode.");
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.dispatchEvent(new CustomEvent("accountio:quiz-lock", { detail: { locked: false } }));
+    };
+  }, [activeAttempt, submitAttempt]);
 
   useEffect(() => {
     if (activeAttempt && remaining === 0) void submitAttempt();
@@ -520,7 +570,12 @@ export function StudentAssessmentsHub() {
     setRemaining(data.remainingSeconds ?? quiz.timeLimitMinutes * 60);
     setQuestionIndex(0);
     setFlagged([]);
+    setProctorViolations(0);
+    setProctorWarning("");
     setActiveTab("quizzes");
+    if (document.documentElement.requestFullscreen) {
+      void document.documentElement.requestFullscreen().catch(() => undefined);
+    }
   };
 
   const submitResetRequest = async (reason: string) => {
@@ -969,7 +1024,36 @@ export function StudentAssessmentsHub() {
           )}
 
           {activeAttempt && activeQuestion ? (
-            <Card className="space-y-4 p-5">
+            <div
+              onCopy={(e) => e.preventDefault()}
+              onCut={(e) => e.preventDefault()}
+              onContextMenu={(e) => e.preventDefault()}
+              className="fixed inset-0 z-[90] flex select-none flex-col overflow-y-auto bg-[var(--background)] p-4 sm:p-8"
+            >
+              <div className="mx-auto w-full max-w-4xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary-soft)] px-4 py-2.5 text-xs">
+                  <span className="font-bold text-[var(--primary-accessible)]">
+                    Locked Exam Mode · Munshi Tutor &amp; page switching disabled
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-nums text-[var(--text-secondary)]">
+                      Focus warnings: {proctorViolations}/3
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void document.documentElement.requestFullscreen?.().catch(() => undefined)}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:bg-[var(--surface-muted)]"
+                    >
+                      Fullscreen
+                    </button>
+                  </div>
+                </div>
+
+                {proctorWarning && (
+                  <AlertBanner tone="warning">{proctorWarning}</AlertBanner>
+                )}
+
+                <Card className="space-y-4 p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--primary-accessible)]">
@@ -1065,7 +1149,9 @@ export function StudentAssessmentsHub() {
                   Submit Quiz
                 </button>
               </div>
-            </Card>
+                </Card>
+              </div>
+            </div>
           ) : quizzes.length === 0 ? (
             <Card className="p-8 text-center text-xs text-[var(--text-muted)]">
               No quizzes available yet.

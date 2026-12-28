@@ -208,6 +208,21 @@ export async function POST(request: Request) {
     }
 
     const admin = createSupabaseAdminClient();
+    if (context.primaryRole === "STUDENT") {
+      const { data: activeQuiz } = await admin
+        .from("quiz_attempts")
+        .select("id")
+        .eq("student_id", context.userId)
+        .eq("status", "IN_PROGRESS")
+        .gt("expires_at", new Date().toISOString())
+        .limit(1);
+      if (activeQuiz && activeQuiz.length > 0) {
+        return NextResponse.json(
+          { error: "QUIZ_IN_PROGRESS", message: "Munshi Tutor is locked while you have an active quiz in progress." },
+          { status: 423 }
+        );
+      }
+    }
     const courses = await loadAuthorizedCoursesForSupabase(context, admin);
     const requestedCourseId = parsed.data.courseId;
     const matchedCourse = requestedCourseId ? courses.find((c) => c.id === requestedCourseId) ?? null : courses[0] ?? null;
@@ -359,6 +374,20 @@ export async function POST(request: Request) {
   catch { return NextResponse.json({ error: "INVALID_REQUEST" }, { status: 400 }); }
   const body = requestData.body as Record<string, unknown>;
   if (body.action === "send_message") {
+    if (context.primaryRole === "STUDENT") {
+      const activeQuiz = store.quizAttempts.find((item) => {
+        if (item.studentId !== context.userId || item.status !== "IN_PROGRESS") return false;
+        const quiz = store.quizzes.find((q) => q.id === item.quizId);
+        const limitMs = (quiz?.timeLimitMinutes ?? 30) * 60_000;
+        return Date.now() < new Date(item.startedAt).getTime() + limitMs;
+      });
+      if (activeQuiz) {
+        return NextResponse.json(
+          { error: "QUIZ_IN_PROGRESS", message: "Munshi Tutor is locked while you have an active quiz in progress." },
+          { status: 423 }
+        );
+      }
+    }
     const result = messageInput.safeParse(body);
     if (!result.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: result.error.flatten() }, { status: 422 });
     if (requestData.attachments.length > 3 || requestData.attachments.some((file) => file.size > 2 * 1024 * 1024)) return NextResponse.json({ error: "ATTACHMENT_LIMIT", message: "Attach up to 3 files, 2 MB each." }, { status: 413 });

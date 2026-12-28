@@ -11,14 +11,16 @@ const questionFields = z.object({ courseId: z.string().uuid(), topic: z.string()
 const questionSchema = questionFields.extend({ action: z.literal("create_question") });
 const editQuestionSchema = questionFields.extend({ action: z.literal("edit_question"), questionId: z.string().uuid() });
 const questionOperationSchema = z.object({ action: z.enum(["duplicate_question", "archive_question"]), questionId: z.string().uuid() });
-const quizSchema = z.object({ action: z.literal("create_quiz"), courseId: z.string().uuid(), lectureId: z.string().uuid(), batchId: z.string().uuid(), title: z.string().trim().min(3).max(160), instructions: z.string().max(5000).default(""), timeLimitMinutes: z.number().int().min(1).max(600), isMandatory: z.boolean(), questionIds: z.array(z.string().uuid()).min(1).max(100) });
+const quizSchema = z.object({ action: z.literal("create_quiz"), courseId: z.string().uuid(), lectureId: z.string().uuid(), batchId: z.string().uuid(), title: z.string().trim().min(3).max(160), instructions: z.string().max(5000).default(""), timeLimitMinutes: z.number().int().min(1).max(600), passingPercentage: z.number().min(0).max(100).optional(), maxAttempts: z.number().int().min(1).max(100).optional(), isMandatory: z.boolean(), questionIds: z.array(z.string().uuid()).min(1).max(100) });
+const updateQuizSchema = z.object({ action: z.literal("update_quiz"), quizId: z.string().uuid(), title: z.string().trim().min(3).max(160).optional(), instructions: z.string().max(5000).optional(), timeLimitMinutes: z.number().int().min(1).max(600).optional(), passingPercentage: z.number().min(0).max(100).optional(), maxAttempts: z.number().int().min(1).max(100).optional(), isMandatory: z.boolean().optional() });
+const directResetSchema = z.object({ action: z.literal("direct_reset"), quizId: z.string().uuid(), studentId: z.string().uuid(), grantedAttempts: z.number().int().min(1).max(20).default(1), reason: z.string().trim().min(5).max(500) });
 const attemptSchema = z.object({ action: z.literal("start_attempt"), quizId: z.string().uuid() });
 const resumeAttemptSchema = z.object({ action: z.literal("resume_attempt"), attemptId: z.string().uuid() });
 const saveAnswersSchema = z.object({ action: z.literal("save_answers"), attemptId: z.string().uuid(), answers: z.record(z.string(), z.string().max(5000)) });
 const gradeAttemptSchema = z.object({ action: z.literal("grade_attempt"), attemptId: z.string().uuid(), scores: z.record(z.string(), z.number().nonnegative()), feedback: z.string().trim().min(1).max(5000) });
 const submitSchema = z.object({ action: z.literal("submit_attempt"), attemptId: z.string().uuid(), answers: z.record(z.string(), z.string().max(5000)) });
 const resetSchema = z.object({ action: z.literal("request_reset"), quizId: z.string().uuid(), reason: z.string().trim().min(10).max(2000) });
-const bodySchema = z.discriminatedUnion("action", [questionSchema, editQuestionSchema, questionOperationSchema.extend({ action: z.literal("duplicate_question") }), questionOperationSchema.extend({ action: z.literal("archive_question") }), quizSchema, attemptSchema, resumeAttemptSchema, saveAnswersSchema, gradeAttemptSchema, submitSchema, resetSchema]);
+const bodySchema = z.discriminatedUnion("action", [questionSchema, editQuestionSchema, questionOperationSchema.extend({ action: z.literal("duplicate_question") }), questionOperationSchema.extend({ action: z.literal("archive_question") }), quizSchema, updateQuizSchema, directResetSchema, attemptSchema, resumeAttemptSchema, saveAnswersSchema, gradeAttemptSchema, submitSchema, resetSchema]);
 
 const liveSchema = z.union([
   quizSchema.extend({ status: z.enum(["DRAFT", "PUBLISHED"]).default("PUBLISHED"),
@@ -40,18 +42,24 @@ export async function GET() {
   }).map((batch) => batch.id));
   const visibleCourseIds = new Set(store.batches.filter((batch) => visibleBatchIds.has(batch.id)).map((batch) => batch.courseId));
   const quizzes = store.quizzes.filter((quiz) => quiz.batchId ? visibleBatchIds.has(quiz.batchId) : visibleCourseIds.has(quiz.courseId)).map((quiz) => {
-    const maximumAttempts = Number(resolveEffectivePolicy("quiz.max_attempts", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
+    const q = quiz as typeof quiz & { passingPercentage?: number; maxAttempts?: number };
+    const maximumAttempts = q.maxAttempts ?? Number(resolveEffectivePolicy("quiz.max_attempts", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
+    const passingPercentage = q.passingPercentage ?? Number(resolveEffectivePolicy("quiz.passing_percentage", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
     const additionalAttempts = store.quizAttemptGrants.filter((item) => item.quizId === quiz.id && item.studentId === context.userId).reduce((sum, item) => sum + item.grantedAttempts, 0);
-    return { ...quiz, effectiveAttemptLimit: maximumAttempts + additionalAttempts };
+    return { ...quiz, passingPercentage, maxAttempts: maximumAttempts, effectiveAttemptLimit: maximumAttempts + additionalAttempts, canManage: context.primaryRole === "SUPER_ADMIN" || context.primaryRole === "ADMIN" || authorizeAction(context, "quizzes.create").allowed, canManageSettings: context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "quizzes.settings.manage").allowed };
   });
   const quizIds = new Set(quizzes.map((quiz) => quiz.id));
+  const userMap = new Map(store.users.map((u) => [u.id, u]));
   const attempts = store.quizAttempts.filter((attempt) => quizIds.has(attempt.quizId) && (context.primaryRole !== "STUDENT" || attempt.studentId === context.userId)).map((attempt) => {
     const quiz = store.quizzes.find((item) => item.id === attempt.quizId);
+    const student = userMap.get(attempt.studentId);
     const questions = context.primaryRole === "STUDENT" ? undefined : (quiz?.questionIds ?? []).map((id) => store.questions.find((question) => question.id === id)).filter((question): question is DemoQuestion => Boolean(question)).map((question) => ({ id: question.id, prompt: question.prompt, questionType: question.questionType, marks: question.marks, answer: attempt.answers[question.id] ?? "" }));
-    return { ...attempt, scorePercentage: attempt.status === "GRADED" ? attempt.scorePercentage : null, earnedMarks: attempt.status === "GRADED" ? attempt.earnedMarks : null, passed: attempt.status === "GRADED" ? attempt.passed : null, quizTitle: quiz?.title ?? "Quiz", ...(questions ? { questions } : {}) };
+    return { ...attempt, studentName: student?.fullName ?? null, studentEmail: student?.email ?? null, scorePercentage: attempt.status === "GRADED" ? attempt.scorePercentage : null, earnedMarks: attempt.status === "GRADED" ? attempt.earnedMarks : null, passed: attempt.status === "GRADED" ? attempt.passed : null, quizTitle: quiz?.title ?? "Quiz", ...(questions ? { questions } : {}) };
   });
   const questions = context.primaryRole === "TEACHER" || context.primaryRole === "ADMIN" || context.primaryRole === "SUPER_ADMIN" ? store.questions.filter((question) => question.status !== "ARCHIVED" && visibleCourseIds.has(question.courseId)) : [];
-  return NextResponse.json({ quizzes, questions, attempts, courses: store.courses.filter((course) => visibleCourseIds.has(course.id)), batches: store.batches.filter((batch) => visibleBatchIds.has(batch.id)), lectures: store.lectures.filter((lecture) => visibleCourseIds.has(lecture.courseId)), source: "demo_mock" });
+  const canManageSettings = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "quizzes.settings.manage").allowed;
+  const canReset = context.primaryRole === "SUPER_ADMIN" || authorizeAction(context, "quizzes.reset.approve").allowed;
+  return NextResponse.json({ quizzes, questions, attempts, canManageSettings, canReset, courses: store.courses.filter((course) => visibleCourseIds.has(course.id)), batches: store.batches.filter((batch) => visibleBatchIds.has(batch.id)), lectures: store.lectures.filter((lecture) => visibleCourseIds.has(lecture.courseId)), source: "demo_mock" });
 }
 
 export async function POST(request: Request) {
@@ -118,10 +126,52 @@ export async function POST(request: Request) {
     const lecture = store.lectures.find((item) => item.id === lectureId);
     if (!batch || !lecture || batch.courseId !== courseId || lecture.courseId !== courseId || questionIds.some((id) => !store.questions.some((question) => question.id === id && question.courseId === courseId && question.status !== "ARCHIVED"))) return NextResponse.json({ error: "INVALID_RELATIONSHIP" }, { status: 422 });
     if (context.primaryRole === "TEACHER" && !batch.teacherIds.includes(context.userId)) return NextResponse.json({ error: "FORBIDDEN", message: "You are not assigned to the selected batch." }, { status: 403 });
-    const quiz = { id: crypto.randomUUID(), courseId, lectureId, batchId, title: data.title, instructions: data.instructions, isMandatory: data.isMandatory, timeLimitMinutes: data.timeLimitMinutes, questionIds, status: "PUBLISHED" as const };
+    const quiz = {
+      id: crypto.randomUUID(),
+      courseId,
+      lectureId,
+      batchId,
+      title: data.title,
+      instructions: data.instructions,
+      isMandatory: data.isMandatory,
+      timeLimitMinutes: data.timeLimitMinutes,
+      ...(data.passingPercentage !== undefined ? { passingPercentage: data.passingPercentage } : {}),
+      ...(data.maxAttempts !== undefined ? { maxAttempts: data.maxAttempts } : {}),
+      questionIds,
+      status: "PUBLISHED" as const,
+    };
     store.quizzes.unshift(quiz);
     appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "QUIZ_PUBLISHED", resourceType: "quiz", resourceId: quiz.id, details: { batchId, questionCount: questionIds.length } });
     return NextResponse.json({ quiz }, { status: 201 });
+  }
+
+  if (data.action === "update_quiz") {
+    const decision = authorizeAction(context, "quizzes.settings.manage");
+    if (context.primaryRole !== "SUPER_ADMIN" && !decision.allowed) {
+      return NextResponse.json({ error: "FORBIDDEN", message: decision.reason }, { status: 403 });
+    }
+    const quiz = store.quizzes.find((item) => item.id === data.quizId) as (typeof store.quizzes[number] & { passingPercentage?: number; maxAttempts?: number }) | undefined;
+    if (!quiz) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    if (data.title !== undefined) quiz.title = data.title;
+    if (data.instructions !== undefined) quiz.instructions = data.instructions;
+    if (data.timeLimitMinutes !== undefined) quiz.timeLimitMinutes = data.timeLimitMinutes;
+    if (data.passingPercentage !== undefined) quiz.passingPercentage = data.passingPercentage;
+    if (data.maxAttempts !== undefined) quiz.maxAttempts = data.maxAttempts;
+    if (data.isMandatory !== undefined) quiz.isMandatory = data.isMandatory;
+    appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "QUIZ_SETTINGS_UPDATED", resourceType: "quiz", resourceId: quiz.id, details: { timeLimitMinutes: quiz.timeLimitMinutes, passingPercentage: quiz.passingPercentage, maxAttempts: quiz.maxAttempts } });
+    return NextResponse.json({ quiz });
+  }
+
+  if (data.action === "direct_reset") {
+    const decision = authorizeAction(context, "quizzes.reset.approve");
+    if (context.primaryRole !== "SUPER_ADMIN" && !decision.allowed) {
+      return NextResponse.json({ error: "FORBIDDEN", message: decision.reason }, { status: 403 });
+    }
+    const quiz = store.quizzes.find((item) => item.id === data.quizId);
+    if (!quiz) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    store.quizAttemptGrants.unshift({ quizId: quiz.id, studentId: data.studentId, grantedAttempts: data.grantedAttempts, reason: data.reason });
+    appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "QUIZ_DIRECT_RESET", resourceType: "quiz", resourceId: quiz.id, details: { studentId: data.studentId, grantedAttempts: data.grantedAttempts, reason: data.reason } });
+    return NextResponse.json({ grantedAttempts: data.grantedAttempts });
   }
 
   if (data.action === "start_attempt") {
@@ -131,14 +181,15 @@ export async function POST(request: Request) {
     if (quiz.batchId && !store.enrollments.some((item) => item.studentId === context.userId && item.batchId === quiz.batchId && item.status === "ACTIVE")) return NextResponse.json({ error: "FORBIDDEN", message: "You are not enrolled in this quiz's batch." }, { status: 403 });
     const progression = evaluateDemoLectureProgression(store, context.userId, quiz.courseId).find((item) => item.lecture.id === quiz.lectureId);
     if (!progression?.unlocked) return NextResponse.json({ error: "LECTURE_LOCKED", message: progression?.lockReasons.join(" ") ?? "This lecture is locked." }, { status: 423 });
-    const maxAttempts = Number(resolveEffectivePolicy("quiz.max_attempts", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
+    const quizOverrides = quiz as typeof quiz & { passingPercentage?: number; maxAttempts?: number };
+    const maxAttempts = quizOverrides.maxAttempts ?? Number(resolveEffectivePolicy("quiz.max_attempts", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
     const granted = store.quizAttemptGrants.filter((item) => item.quizId === quiz.id && item.studentId === context.userId).reduce((sum, item) => sum + item.grantedAttempts, 0);
     const priorAttempts = store.quizAttempts.filter((item) => item.quizId === quiz.id && item.studentId === context.userId);
     if (priorAttempts.some((item) => item.status === "IN_PROGRESS")) return NextResponse.json({ error: "ATTEMPT_IN_PROGRESS" }, { status: 409 });
     if (priorAttempts.length >= maxAttempts + granted) return NextResponse.json({ error: "ATTEMPTS_EXHAUSTED", attemptsUsed: priorAttempts.length, maxAttempts: maxAttempts + granted }, { status: 429 });
     const questions = quiz.questionIds.map((id) => store.questions.find((question) => question.id === id)).filter((question): question is DemoQuestion => Boolean(question));
     const totalMarks = questions.reduce((sum, question) => sum + question.marks, 0);
-    const passingPercentageSnapshot = Number(resolveEffectivePolicy("quiz.passing_percentage", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
+    const passingPercentageSnapshot = quizOverrides.passingPercentage ?? Number(resolveEffectivePolicy("quiz.passing_percentage", store.policyVersions, store.policyExceptions, { organizationId: context.assignedRoles[0]?.organizationId, courseId: quiz.courseId, userId: context.userId }).value);
     const attempt: DemoQuizAttempt = { id: crypto.randomUUID(), quizId: quiz.id, studentId: context.userId, organizationId: context.assignedRoles[0]?.organizationId ?? null, attemptNumber: priorAttempts.length + 1, status: "IN_PROGRESS", totalMarks, earnedMarks: 0, scorePercentage: 0, passingPercentageSnapshot, passed: false, startedAt: new Date().toISOString(), submittedAt: null, answers: {} };
     store.quizAttempts.unshift(attempt);
     const safeQuestions = questions.map((question) => {

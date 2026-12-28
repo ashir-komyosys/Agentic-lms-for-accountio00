@@ -202,6 +202,16 @@ function WorkspaceShell({
   );
   const [notificationsUpdating, setNotificationsUpdating] = useState(false);
   const [signoutError, setSignoutError] = useState("");
+  const [quizLocked, setQuizLocked] = useState(false);
+
+  useEffect(() => {
+    const onQuizLock = (event: Event) => {
+      const custom = event as CustomEvent<{ locked?: boolean }>;
+      setQuizLocked(Boolean(custom.detail?.locked));
+    };
+    window.addEventListener("accountio:quiz-lock", onQuizLock);
+    return () => window.removeEventListener("accountio:quiz-lock", onQuizLock);
+  }, []);
 
   function openDrawer(trigger: HTMLElement) {
     drawerTrigger.current = trigger;
@@ -1196,6 +1206,7 @@ function WorkspaceShell({
       </nav>
 
       {effectivePermissions?.has("agents.execute") &&
+        !quizLocked &&
         !pathname.endsWith("/ai") &&
         !pathname.startsWith("/dashboard/super-admin/settings") &&
         !pathname.startsWith("/dashboard/super-admin/users") &&
