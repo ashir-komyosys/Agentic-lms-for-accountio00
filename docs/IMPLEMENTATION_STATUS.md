@@ -1,5 +1,8 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Phase C Admin Navigation & Teacher Read-Only Clarity (`RoleNav.tsx`, `CourseManager.tsx`)**:
+  - Reorganized `ADMIN_NAV` into collapsible grouped 1-click sections (`People & Orgs`, `Academics`, `Credentials & AI`, `Communication`) pointing directly to existing Admin routes (`Users & Approvals`, `Organizations`, `Courses & Batches`, `Grading & Quizzes`, `Schedules & Attendance`, `Resources`, `Certificates`, `Reports`, `Research & Collaboration`, `Announcements & Alerts`).
+  - Added a clear read-only info banner in `CourseManager.tsx` when `!canCreate` so read-only Teachers immediately understand their view-only curriculum scope.
 - **Phase B Onboarding & Batch Enrollment (`EnrollmentManager.tsx`, `UsersAccessWorkspace.tsx`)**:
   - Added multi-select eligible student enrollment (with search filter and `Select all` / `Clear all`) to `EnrollmentManager.tsx`, preserving single-student enrollment and duplicate-skip handling.
   - Added the **Bulk CSV user invite** modal (`+ Bulk CSV invite`) to `UsersAccessWorkspace.tsx`, supporting CSV file upload or pasted rows (`Full Name, email, phone`) up to 100 accounts per batch via `/api/v1/accounts` (`create_user`).

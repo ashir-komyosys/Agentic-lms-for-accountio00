@@ -214,6 +214,12 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
         }
       />
 
+      {!canCreate && !error && courses.length > 0 && (
+        <AlertBanner tone="info">
+          Read-only view: Course creation and curriculum editing are managed by Super Admin. Expand any course below to inspect its published modules and lectures.
+        </AlertBanner>
+      )}
+
       {isDemoMode && (
         <AlertBanner tone="warning">
           Demo changes are saved locally in this development workspace.

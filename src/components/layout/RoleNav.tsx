@@ -83,10 +83,36 @@ export const ADMIN_NAV: NavGroup[] = [
     title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/admin", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "Users & Organizations", href: "/dashboard/admin/users", icon: <Users className="h-4 w-4" /> },
-      { label: "Academic Operations", href: "/dashboard/admin/academics", icon: <BookOpen className="h-4 w-4" /> },
+    ],
+  },
+  {
+    title: "People & Orgs",
+    items: [
+      { label: "Users & Approvals", href: "/dashboard/admin/users", icon: <Users className="h-4 w-4" /> },
+      { label: "Organizations", href: "/dashboard/admin/organizations", icon: <Building2 className="h-4 w-4" />, permissionKey: "organizations.manage" },
+    ],
+  },
+  {
+    title: "Academics",
+    items: [
+      { label: "Courses & Batches", href: "/dashboard/admin/academics", icon: <BookOpen className="h-4 w-4" /> },
+      { label: "Grading & Quizzes", href: "/dashboard/admin/academics?tab=assignments", icon: <ClipboardList className="h-4 w-4" /> },
+      { label: "Schedules & Attendance", href: "/dashboard/admin/attendance", icon: <Calendar className="h-4 w-4" /> },
+      { label: "Resources", href: "/dashboard/admin/resources", icon: <GraduationCap className="h-4 w-4" /> },
+    ],
+  },
+  {
+    title: "Credentials & AI",
+    items: [
+      { label: "Certificates", href: "/dashboard/admin/certificates", icon: <Award className="h-4 w-4" /> },
+      { label: "Reports", href: "/dashboard/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
       { label: "Research & Collaboration", href: "/dashboard/admin/research", icon: <FlaskConical className="h-4 w-4" /> },
-      { label: "Reports & Certificates", href: "/dashboard/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
+    ],
+  },
+  {
+    title: "Communication",
+    items: [
+      { label: "Announcements & Alerts", href: "/dashboard/admin/announcements", icon: <Megaphone className="h-4 w-4" /> },
     ],
   },
 ];
