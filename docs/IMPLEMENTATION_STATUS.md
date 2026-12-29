@@ -1,5 +1,8 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Phase B Onboarding & Batch Enrollment (`EnrollmentManager.tsx`, `UsersAccessWorkspace.tsx`)**:
+  - Added multi-select eligible student enrollment (with search filter and `Select all` / `Clear all`) to `EnrollmentManager.tsx`, preserving single-student enrollment and duplicate-skip handling.
+  - Added the **Bulk CSV user invite** modal (`+ Bulk CSV invite`) to `UsersAccessWorkspace.tsx`, supporting CSV file upload or pasted rows (`Full Name, email, phone`) up to 100 accounts per batch via `/api/v1/accounts` (`create_user`).
 - **Course Cover Images, Lecture Videos & Inline Student Lecture Materials (`20261230000035_course_covers_and_lecture_media.sql`)**:
   - Added `/api/v1/courses/cover` (`POST`, 5 MB `PNG`/`JPG`/`WEBP` upload to `course-covers` bucket + URL support) and `coverImageUrl` persistence in `CourseManager.tsx` and `academic_courses`.
   - Added `lectures.video_url` (`videoUrl`) in `CurriculumEditor.tsx`, `/api/v1/curriculum`, `academic_curriculum`, and `academic_roadmap`.

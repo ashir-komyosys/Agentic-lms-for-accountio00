@@ -172,6 +172,12 @@ export function UsersAccessWorkspace({
   const [addRole, setAddRole] = useState<"ADMIN" | "ORGANIZATION_COORDINATOR" | "TEACHER" | "STUDENT">("ADMIN");
   const [addOrgId, setAddOrgId] = useState("");
   const [addPhone, setAddPhone] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkRole, setBulkRole] = useState<"STUDENT" | "TEACHER" | "ORGANIZATION_COORDINATOR" | "ADMIN">("STUDENT");
+  const [bulkOrgId, setBulkOrgId] = useState("");
+  const [bulkCsv, setBulkCsv] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const [modalBusy, setModalBusy] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -567,6 +573,16 @@ export function UsersAccessWorkspace({
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
           >
             <Plus className="h-4 w-4" /> Add user
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBulkError(null);
+              setBulkOpen(true);
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)]"
+          >
+            <UserPlus className="h-3.5 w-3.5 text-[var(--primary)]" /> Bulk CSV invite
           </button>
           <button
             type="button"
@@ -1181,6 +1197,147 @@ export function UsersAccessWorkspace({
           initialTypeFilter={initialApprovalType}
         />
       )}
+
+      {/* BULK CSV INVITE MODAL */}
+      <Dialog
+        open={bulkOpen}
+        onClose={() => !bulkBusy && setBulkOpen(false)}
+        title="Bulk CSV user invite"
+        description="Onboard a cohort of students, teachers, or coordinators in one step. Format: Full Name, email, phone (optional)."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBulkBusy(true);
+            setBulkError(null);
+            try {
+              const rows = bulkCsv
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter(Boolean)
+                .map((line) => line.split(",").map((cell) => cell.replace(/^"|"$/g, "").trim()))
+                .filter((cells, idx) => !(idx === 0 && (cells[1] ?? "").toLowerCase() === "email"))
+                .map((cells) => ({
+                  fullName: cells[0] ?? "",
+                  email: (cells[1] ?? "").toLowerCase(),
+                  phone: cells[2] ?? "",
+                }))
+                .filter((r) => r.fullName.length >= 2 && r.email.includes("@"));
+              if (!rows.length) {
+                throw new Error("Add at least one valid row: Full Name, email@domain.com");
+              }
+              if (bulkRole === "ORGANIZATION_COORDINATOR" && !bulkOrgId) {
+                throw new Error("Select an active organization for Organization Coordinators.");
+              }
+              let created = 0;
+              let existing = 0;
+              let failed = 0;
+              for (const row of rows.slice(0, 100)) {
+                const res = await fetch("/api/v1/accounts", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "create_user",
+                    fullName: row.fullName,
+                    email: row.email,
+                    role: bulkRole,
+                    organizationId: bulkRole === "ADMIN" ? null : (bulkOrgId || null),
+                    phone: row.phone,
+                  }),
+                });
+                if (res.status === 201) created += 1;
+                else if (res.status === 200 || res.status === 409) existing += 1;
+                else failed += 1;
+              }
+              setNoticeMsg(
+                `Bulk invite complete: ${created} invited${existing ? `, ${existing} already existed` : ""}${failed ? `, ${failed} failed` : ""}.`
+              );
+              setBulkOpen(false);
+              setBulkCsv("");
+              await loadUsers(0, { bypassCache: true });
+            } catch (err) {
+              setBulkError(err instanceof Error ? err.message : "Bulk invite failed.");
+            } finally {
+              setBulkBusy(false);
+            }
+          }}
+          className="space-y-3.5 text-xs"
+        >
+          {bulkError && <AlertBanner tone="error" role="alert">{bulkError}</AlertBanner>}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="acc-form-field">
+              Role
+              <select value={bulkRole} onChange={(e) => setBulkRole(e.target.value as typeof bulkRole)}>
+                <option value="STUDENT">Student</option>
+                <option value="TEACHER">Teacher</option>
+                <option value="ORGANIZATION_COORDINATOR">Organization Coordinator</option>
+                <option value="ADMIN">Accountio Admin</option>
+              </select>
+            </label>
+            {bulkRole !== "ADMIN" && (
+              <label className="acc-form-field">
+                Organization {bulkRole === "ORGANIZATION_COORDINATOR" ? "(required)" : "(optional)"}
+                <select
+                  required={bulkRole === "ORGANIZATION_COORDINATOR"}
+                  value={bulkOrgId}
+                  onChange={(e) => setBulkOrgId(e.target.value)}
+                >
+                  <option value="">Platform / Independent</option>
+                  {organizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} ({org.shortCode})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--text-primary)]">CSV rows (max 100 per batch)</span>
+            <label className="cursor-pointer rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--primary)]">
+              Upload .csv file
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.currentTarget.files?.[0];
+                  if (file) setBulkCsv(await file.text());
+                }}
+              />
+            </label>
+          </div>
+
+          <textarea
+            required
+            rows={6}
+            value={bulkCsv}
+            onChange={(e) => setBulkCsv(e.target.value)}
+            placeholder={"Ayesha Khan, ayesha@uaf.edu.pk, +923001234567\nBilal Ahmed, bilal@uaf.edu.pk"}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 font-mono text-[11px]"
+          />
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => setBulkOpen(false)}
+              className="h-9 rounded-xl border border-[var(--border)] px-3.5 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={bulkBusy || !bulkCsv.trim()}
+              className="h-9 rounded-xl bg-[var(--primary)] px-4 font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              {bulkBusy ? "Inviting…" : "Send bulk invites"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
 
       {/* ADD USER MODAL */}
       <Dialog
