@@ -25,6 +25,7 @@ export async function GET() {
       id: course.id,
       title: course.title,
       description: course.description,
+      coverImageUrl: (course as { coverImageUrl?: string | null }).coverImageUrl ?? null,
       batchName: store.batches.find((batch) => batch.id === enrollment.batchId)?.name ?? "Enrolled course",
       modules: store.modules.filter((item) => item.courseId === course.id).sort((a, b) => a.moduleNumber - b.moduleNumber).map((module) => ({
         id: module.id,
@@ -36,6 +37,18 @@ export async function GET() {
           title: item.lecture.title,
           summary: item.lecture.summary,
           contentMarkdown: item.unlocked ? item.lecture.contentMarkdown : "",
+          videoUrl: item.unlocked ? ((item.lecture as { videoUrl?: string }).videoUrl ?? "") : "",
+          resources: item.unlocked
+            ? store.learningResources
+                .filter((r) => r.lectureId === item.lecture.id && r.publicationStatus === "PUBLISHED" && !r.isArchived)
+                .map((r) => ({
+                  id: r.id,
+                  title: r.description || r.category || "Lecture material",
+                  resourceType: r.resourceType,
+                  resourceUrl: r.resourceUrl ?? null,
+                  noteContent: r.noteContent ?? null,
+                }))
+            : [],
           durationMinutes: item.lecture.durationMinutes,
           status: item.lecture.status,
           unlocked: item.unlocked,

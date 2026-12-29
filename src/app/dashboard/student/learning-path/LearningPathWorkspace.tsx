@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Circle,
   Clock3,
+  ExternalLink,
+  FileText,
   LockKeyhole,
   PlayCircle,
   RotateCw,
@@ -20,12 +22,21 @@ import {
   StatusBadge,
 } from "@/components/ui/primitives";
 
+type LectureResource = {
+  id: string;
+  title: string;
+  resourceType: "FILE" | "URL" | "NOTE";
+  resourceUrl?: string | null;
+  noteContent?: string | null;
+};
 type Lecture = {
   id: string;
   lectureNumber: number;
   title: string;
   summary: string;
   contentMarkdown: string;
+  videoUrl?: string;
+  resources?: LectureResource[];
   durationMinutes: number;
   status: string;
   unlocked: boolean;
@@ -42,9 +53,39 @@ type Course = {
   id: string;
   title: string;
   description: string;
+  coverImageUrl?: string | null;
   batchName: string;
   modules: Array<{ id: string; moduleNumber: number; title: string; lectures: Lecture[] }>;
 };
+
+function resolveVideoEmbed(raw?: string): { kind: "iframe" | "video" | "link"; src: string } | null {
+  const url = (raw ?? "").trim();
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      const id = parsed.searchParams.get("v");
+      if (id) return { kind: "iframe", src: `https://www.youtube.com/embed/${encodeURIComponent(id)}` };
+      if (parsed.pathname.startsWith("/embed/")) return { kind: "iframe", src: url };
+    }
+    if (host === "youtu.be") {
+      const id = parsed.pathname.slice(1).split("/")[0];
+      if (id) return { kind: "iframe", src: `https://www.youtube.com/embed/${encodeURIComponent(id)}` };
+    }
+    if (host === "vimeo.com") {
+      const id = parsed.pathname.slice(1).split("/")[0];
+      if (id && /^\d+$/.test(id)) return { kind: "iframe", src: `https://player.vimeo.com/video/${id}` };
+    }
+    if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(parsed.pathname)) {
+      return { kind: "video", src: url };
+    }
+    return { kind: "link", src: url };
+  } catch {
+    return null;
+  }
+}
 
 const LEARNING_PATH_CACHE_TTL_MS = 60_000;
 let learningPathCache: { courses: Course[]; fetchedAt: number } | null = null;
@@ -168,7 +209,14 @@ export function LearningPathWorkspace() {
 
       {course && (
         <Card className="border-[var(--primary)]/25 bg-[var(--primary-soft)] p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {course.coverImageUrl && (
+              <img
+                src={course.coverImageUrl}
+                alt={`${course.title} cover`}
+                className="h-16 w-28 shrink-0 rounded-xl border border-[var(--border)] object-cover"
+              />
+            )}
             <div className="flex-1 space-y-2">
               {courses.length > 1 && (
                 <label className="acc-form-field max-w-md">
@@ -320,9 +368,88 @@ export function LearningPathWorkspace() {
                   </p>
                 )}
 
+                {(() => {
+                  const media = resolveVideoEmbed(selected.videoUrl);
+                  if (!media) return null;
+                  if (media.kind === "iframe") {
+                    return (
+                      <div className="mt-5 overflow-hidden rounded-2xl border border-[var(--border)] bg-black">
+                        <iframe
+                          src={media.src}
+                          title={`${selected.title} video`}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="aspect-video w-full"
+                        />
+                      </div>
+                    );
+                  }
+                  if (media.kind === "video") {
+                    return (
+                      <div className="mt-5 overflow-hidden rounded-2xl border border-[var(--border)] bg-black">
+                        <video src={media.src} controls className="aspect-video w-full" />
+                      </div>
+                    );
+                  }
+                  return (
+                    <a
+                      href={media.src}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-5 inline-flex items-center gap-2 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary-soft)] px-4 py-2.5 text-xs font-bold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
+                    >
+                      <PlayCircle className="h-4 w-4" />
+                      Open Lecture Video
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  );
+                })()}
+
                 <article className="mt-5 whitespace-pre-wrap text-sm leading-7 text-[var(--text-secondary)]">
                   {selected.contentMarkdown || "Your instructor has not added lecture notes yet."}
                 </article>
+
+                {Boolean(selected.resources?.length) && (
+                  <div className="mt-6 space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
+                    <p className="text-xs font-bold text-[var(--text-primary)]">
+                      Attached Lecture Slides, Notes &amp; Materials
+                    </p>
+                    <div className="divide-y divide-[var(--border)]">
+                      {selected.resources!.map((res) => (
+                        <div key={res.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-[var(--text-primary)]">{res.title}</p>
+                              {res.resourceType === "NOTE" && res.noteContent && (
+                                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap">
+                                  {res.noteContent}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {res.resourceType === "URL" && res.resourceUrl ? (
+                            <a
+                              href={res.resourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                            >
+                              Open link <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : res.resourceType === "FILE" ? (
+                            <Link
+                              href="/dashboard/student/resources"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                            >
+                              Download in Resources
+                            </Link>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
                   <Link

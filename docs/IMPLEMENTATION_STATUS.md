@@ -1,5 +1,9 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Course Cover Images, Lecture Videos & Inline Student Lecture Materials (`20261230000035_course_covers_and_lecture_media.sql`)**:
+  - Added `/api/v1/courses/cover` (`POST`, 5 MB `PNG`/`JPG`/`WEBP` upload to `course-covers` bucket + URL support) and `coverImageUrl` persistence in `CourseManager.tsx` and `academic_courses`.
+  - Added `lectures.video_url` (`videoUrl`) in `CurriculumEditor.tsx`, `/api/v1/curriculum`, `academic_curriculum`, and `academic_roadmap`.
+  - Updated `LearningPathWorkspace.tsx` to display the course cover thumbnail, inline YouTube/Vimeo/MP4 video player, and attached lecture `resources` (slides/notes/links) directly inside the student's lecture reader, and cleaned up stale `"development demo mode only"` fallback strings across 6 workspace components.
 - **Super Admin UI/UX Redesign (`RoleNav.tsx`, `AppShell.tsx`, `SuperAdminDashboardClient.tsx`, `UsersAccessWorkspace.tsx`, `SuperAdminAcademicsWorkspace.tsx`, `SuperAdminReportsWorkspace.tsx`, `SuperAdminSettingsWorkspace.tsx`)**:
   - Reorganized `SUPER_ADMIN_NAV` into collapsible grouped 1-click sections (`People & Access`, `Academics`, `Credentials & AI`, `Governance`) with separate `Users`, `Approvals`, `Organizations`, `Roles & Permissions`, `Courses & Curriculum`, `Timetable & Schedules`, `Attendance`, `Resources`, `Certificates & Letters`, `Research & AI`, `Reports`, `Announcements & Alerts`, `Policies & Audit`, and `Support` destinations, query-aware active highlighting, and live pending `Approvals` badge in `AppShell.tsx`.
   - Redesigned `SuperAdminDashboardClient.tsx` with an actionable 2-column command grid (`Action center & live queue` + `Broadcast announcement or one-time floating alert` card + `Platform snapshot` / `Quick workspace launchpad`), removing empty placeholder boxes and truncated labels.

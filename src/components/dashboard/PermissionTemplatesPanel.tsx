@@ -195,7 +195,7 @@ export function PermissionTemplatesPanel({ embedded = false }: { embedded?: bool
 
       {demoOnlyUnavailable && (
         <AlertBanner tone="warning" role="alert">
-          Permission templates are currently available in development demo mode only. Use the Manage Authorities panel for live Supabase Super Admin overrides.
+          Permission templates are unavailable in this environment. Use the Manage Authorities drawer for Super Admin overrides.
         </AlertBanner>
       )}
       {message && <AlertBanner tone="info">{message}</AlertBanner>}

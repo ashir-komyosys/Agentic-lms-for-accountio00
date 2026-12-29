@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { BookOpen, LayoutGrid, List, Plus, Search } from "lucide-react";
+import { BookOpen, ImagePlus, LayoutGrid, List, Plus, Search } from "lucide-react";
 import {
   AlertBanner,
   Card,
@@ -14,6 +14,8 @@ import type { CourseScope } from "@/lib/supabase/academic";
 
 interface Course extends Partial<CourseScope> {
   description: string;
+  cover_image_url?: string | null;
+  coverImageUrl?: string | null;
   training_hours?: number;
   is_free?: boolean;
   fee_amount_pkr?: number;
@@ -31,6 +33,8 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
   const [courses, setCourses] = useState<Course[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [durationWeeks, setDurationWeeks] = useState(24);
   const [totalSessions, setTotalSessions] = useState(48);
   const [trainingHours, setTrainingHours] = useState(144);
@@ -92,6 +96,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
     setOwner("");
     setTitle(item?.title ?? "");
     setDescription(item?.description ?? "");
+    setCoverImageUrl(item?.coverImageUrl ?? item?.cover_image_url ?? "");
     setDurationWeeks(item?.duration_weeks ?? 24);
     setTotalSessions(item?.total_sessions ?? 48);
     setTrainingHours(item?.training_hours ?? 144);
@@ -110,6 +115,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
         body: JSON.stringify({
           title,
           description,
+          coverImageUrl: coverImageUrl.trim() || null,
           durationWeeks,
           totalSessions,
           trainingHours,
@@ -278,6 +284,53 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
               placeholder="Describe program goals, prerequisites, and practical projects."
             />
           </label>
+          <div className="acc-form-field sm:col-span-2">
+            <span>Course cover image (optional · PNG, JPG, WEBP up to 5 MB)</span>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
+              <label className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)]">
+                <ImagePlus className="h-3.5 w-3.5 text-[var(--primary)]" />
+                <span>{uploadingCover ? "Uploading…" : "Upload cover"}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  disabled={uploadingCover}
+                  onChange={async (e) => {
+                    const file = e.currentTarget.files?.[0];
+                    if (!file) return;
+                    setUploadingCover(true);
+                    setError(null);
+                    try {
+                      const fd = new FormData();
+                      fd.set("file", file);
+                      const res = await fetch("/api/v1/courses/cover", { method: "POST", body: fd });
+                      const json = await res.json();
+                      if (!res.ok) throw new Error(json.message ?? "Unable to upload cover image.");
+                      setCoverImageUrl(String(json.url ?? ""));
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Unable to upload cover image.");
+                    } finally {
+                      setUploadingCover(false);
+                    }
+                  }}
+                />
+              </label>
+              <input
+                type="url"
+                value={coverImageUrl}
+                onChange={(e) => setCoverImageUrl(e.target.value)}
+                placeholder="Or paste cover image URL (https://...)"
+                className="h-10 min-w-[220px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
+              />
+              {coverImageUrl && (
+                <img
+                  src={coverImageUrl}
+                  alt="Course cover preview"
+                  className="h-10 w-16 rounded-lg border border-[var(--border)] object-cover"
+                />
+              )}
+            </div>
+          </div>
           <label className="acc-form-field">
             Sessions
             <input
@@ -327,7 +380,19 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
             }
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-3">
+                {(course.coverImageUrl || course.cover_image_url) ? (
+                  <img
+                    src={course.coverImageUrl ?? course.cover_image_url ?? ""}
+                    alt={`${course.title} cover`}
+                    className="h-12 w-18 shrink-0 rounded-xl border border-[var(--border)] object-cover"
+                  />
+                ) : (
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-subtle)] text-[var(--primary)]">
+                    <BookOpen className="h-5 w-5" />
+                  </span>
+                )}
+                <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-[var(--text-primary)]">
                   {course.title}
                 </p>
@@ -335,6 +400,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
                   {!isDemoMode && (course.ownerName ?? "Accountio")} · {course.slug} · {course.durationWeeks ?? course.duration_weeks} weeks ·{" "}
                   {course.totalSessions ?? course.total_sessions} sessions
                 </p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge

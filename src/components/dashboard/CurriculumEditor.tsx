@@ -17,6 +17,7 @@ interface Lecture {
   lectureNumber: number;
   weekNumber: number;
   content: string;
+  videoUrl: string;
   prerequisite: string;
   title: string;
   status: string;
@@ -32,6 +33,7 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
   const [lectureNumber, setLectureNumber] = useState(1);
   const [lectureTitle, setLectureTitle] = useState("");
   const [lectureContent, setLectureContent] = useState("");
+  const [lectureVideoUrl, setLectureVideoUrl] = useState("");
   const [moduleId, setModuleId] = useState("");
   const [weekNumber, setWeekNumber] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
       id: String(item.id),
       moduleId: String(item.moduleId ?? item.module_id),
       content: String(item.content_markdown ?? ""),
+      videoUrl: String(item.videoUrl ?? item.video_url ?? ""),
       prerequisite: String(item.prerequisite_lecture_id ?? ""),
       lectureNumber: Number(item.lectureNumber ?? item.lecture_number),
       weekNumber: Number(item.weekNumber ?? item.week_number),
@@ -67,7 +70,7 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
     setLectureNumber(Math.max(1, ...nextLectures.map((item: Lecture) => item.lectureNumber + 1)));
     setModuleId(nextModules.find((m: Module) => !m.archived)?.id ?? "");
     setEditingModule(""); setEditingLecture(""); setPrior("");
-    setModuleTitle(""); setLectureTitle(""); setLectureContent("");
+    setModuleTitle(""); setLectureTitle(""); setLectureContent(""); setLectureVideoUrl("");
   }, [courseId]);
 
   useEffect(() => {
@@ -187,6 +190,7 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
             weekNumber,
             title: lectureTitle,
             contentMarkdown: lectureContent,
+            videoUrl: lectureVideoUrl.trim() || null,
             durationMinutes: editingLecture ? undefined : 180,
           })
         }
@@ -239,6 +243,15 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
           />
         </label>
         <label className="acc-form-field sm:col-span-5">
+          Lecture video URL (optional · YouTube, Vimeo, or MP4)
+          <input
+            type="url"
+            value={lectureVideoUrl}
+            onChange={(e) => setLectureVideoUrl(e.target.value)}
+            placeholder="https://www.youtube.com/watch?v=... or https://.../lecture.mp4"
+          />
+        </label>
+        <label className="acc-form-field sm:col-span-5">
           Lecture content (Markdown; at least 20 characters to publish)
           <textarea
             required
@@ -249,6 +262,13 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
             rows={4}
           />
         </label>
+        {live && <p className="text-[11px] text-[var(--text-muted)] sm:col-span-5">
+          Need to attach PPTX slides, PDFs, or downloadable files to a lecture? Upload them under{" "}
+          <a href="/dashboard/super-admin/resources" className="font-semibold text-[var(--primary-accessible)] underline">
+            Academics → Resources
+          </a>{" "}
+          and target this lecture — they will appear automatically inside the student&apos;s lecture view.
+        </p>}
         {live && <label className="acc-form-field sm:col-span-3">Prerequisite
           <select value={prior} onChange={e=>setPrior(e.target.value)}>
             <option value="">Use course policy</option>
@@ -267,12 +287,13 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
               Lecture {lecture.lectureNumber} · {lecture.title}
             </p>
             <div className="flex items-center gap-2.5">
+              {lecture.videoUrl && <StatusBadge tone="brand">Video</StatusBadge>}
               <StatusBadge tone={lecture.status === "PUBLISHED" ? "success" : "neutral"}>
                 {lecture.status}
               </StatusBadge>
               {live && canAuthor && (lecture.status !== "PUBLISHED" || canPublish) && <button className="text-xs" disabled={busy}
                 onClick={() => {setEditingLecture(lecture.id);setModuleId(lecture.moduleId);setLectureNumber(lecture.lectureNumber);
-                  setLectureTitle(lecture.title);setLectureContent(lecture.content);setWeekNumber(lecture.weekNumber);setPrior(lecture.prerequisite);}}>Edit lecture</button>}
+                  setLectureTitle(lecture.title);setLectureContent(lecture.content);setLectureVideoUrl(lecture.videoUrl);setWeekNumber(lecture.weekNumber);setPrior(lecture.prerequisite);}}>Edit lecture</button>}
               {canPublish && (live || lecture.status !== "PUBLISHED") && (
                 <button
                   type="button"

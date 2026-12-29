@@ -168,7 +168,7 @@ export function CertificatesWorkspace({ role }: { role: Role }) {
       const data = await response.json();
       if (response.status === 501 || data.error === "DEMO_WORKFLOW_ONLY") {
         setPayload(emptyPayload);
-        setMessage("Certificates are currently available in development demo mode only. Live institutional issuance integration is pending.");
+        setMessage("Certificates are not enabled in this environment.");
         return;
       }
       if (!response.ok) throw new Error(data.error ?? "Could not load certificates.");

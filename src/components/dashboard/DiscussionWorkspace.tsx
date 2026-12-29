@@ -136,7 +136,7 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
       const response = await fetch(`/api/v1/discussions?${params}`, { cache: "no-store" });
       const body = await response.json();
       if (response.status === 501 || body.error === "DEMO_WORKFLOW_ONLY") {
-        throw new Error("Course discussions are currently available in development demo mode only. Live Supabase persistence for this module is pending.");
+        throw new Error("Course discussions are not enabled in this environment.");
       }
       if (!response.ok) throw new Error(body.error ?? "Discussion access is unavailable.");
       const nextScopes = body.scopes as ScopeOption[];
@@ -145,19 +145,18 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
       setLectures(body.lectures as LectureOption[]);
       setDraft((current) =>
         current.scopeKey &&
-        nextScopes.some(
-          (item) => `${item.courseId}|${item.organizationId}|${item.batchId ?? "course"}` === current.scopeKey
-        )
+          nextScopes.some(
+            (item) => `${item.courseId}|${item.organizationId}|${item.batchId ?? "course"}` === current.scopeKey
+          )
           ? current
           : {
-              ...current,
-              courseId: nextScopes[0]?.courseId ?? "",
-              scopeKey: nextScopes[0]
-                ? `${nextScopes[0].courseId}|${nextScopes[0].organizationId}|${
-                    nextScopes[0].batchId ?? "course"
-                  }`
-                : "",
-            }
+            ...current,
+            courseId: nextScopes[0]?.courseId ?? "",
+            scopeKey: nextScopes[0]
+              ? `${nextScopes[0].courseId}|${nextScopes[0].organizationId}|${nextScopes[0].batchId ?? "course"
+              }`
+              : "",
+          }
       );
       setError("");
     } catch (cause) {
@@ -231,8 +230,8 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
     role === "STUDENT"
       ? "Ask course questions, share helpful answers, and report concerns within your enrolled classes."
       : role === "TEACHER"
-      ? "Answer learner questions and moderate discussions within your assigned courses and batches."
-      : "Review course discussions, support learning conversations, and moderate reports within your authorized scope.";
+        ? "Answer learner questions and moderate discussions within your assigned courses and batches."
+        : "Review course discussions, support learning conversations, and moderate reports within your authorized scope.";
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -262,9 +261,8 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
                 }
               >
                 {scopes.map((scope) => {
-                  const key = `${scope.courseId}|${scope.organizationId}|${
-                    scope.batchId ?? "course"
-                  }`;
+                  const key = `${scope.courseId}|${scope.organizationId}|${scope.batchId ?? "course"
+                    }`;
                   return (
                     <option key={key} value={key}>
                       {scope.courseTitle} · {scope.batchName}
@@ -371,15 +369,15 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
                         topic.status === "OPEN"
                           ? "success"
                           : topic.status === "RESOLVED"
-                          ? "neutral"
-                          : "warning"
+                            ? "neutral"
+                            : "warning"
                       }
                     >
                       {topic.status === "OPEN"
                         ? "Open"
                         : topic.status === "RESOLVED"
-                        ? "Resolved"
-                        : "Archived"}
+                          ? "Resolved"
+                          : "Archived"}
                     </StatusBadge>
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
@@ -463,11 +461,10 @@ export function DiscussionWorkspace({ role }: { role: AppRoleCode }) {
               {topic.replies.map((reply) => (
                 <div
                   key={reply.id}
-                  className={`ml-3 space-y-2 border-l-2 pl-4 ${
-                    reply.isInstructorResponse
+                  className={`ml-3 space-y-2 border-l-2 pl-4 ${reply.isInstructorResponse
                       ? "border-[var(--primary)]"
                       : "border-[var(--border-strong)]"
-                  }`}
+                    }`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold">{reply.authorName}</span>
