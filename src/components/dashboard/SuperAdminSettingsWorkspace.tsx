@@ -8,6 +8,7 @@ import {
   BookOpen,
   Calendar,
   Check,
+  ChevronDown,
   Eye,
   FileCheck2,
   Globe,
@@ -135,6 +136,7 @@ export function SuperAdminSettingsWorkspace({
   const [scope, setScope] = useState<"GLOBAL" | "ORGANIZATION" | "COURSE" | "BATCH">("GLOBAL");
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
   const [loadingPolicies, setLoadingPolicies] = useState(true);
+  const [openPolicyGroups, setOpenPolicyGroups] = useState<Record<string, boolean>>({ progression: true });
   const [savedValues, setSavedValues] = useState<Record<string, string | number | boolean>>({});
   const [draftValues, setDraftValues] = useState<Record<string, string | number | boolean>>({});
   const [changeReason, setChangeReason] = useState("");
@@ -364,19 +366,47 @@ export function SuperAdminSettingsWorkspace({
                   Loading centralized policies…
                 </Card>
               ) : (
-                POLICY_GROUPS.map((group) => (
+                POLICY_GROUPS.map((group) => {
+                  const isOpen = Boolean(openPolicyGroups[group.id]);
+                  const dirtyCount = group.keys.filter(
+                    (item) => String(draftValues[item.key]) !== String(savedValues[item.key])
+                  ).length;
+                  return (
                   <Card key={group.id} className="overflow-hidden">
-                    <div className="flex items-start gap-3 border-b border-[var(--border)] bg-[var(--primary-soft)] px-5 py-3.5">
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] shadow-xs">
-                        {group.icon}
-                      </span>
-                      <div>
-                        <h2 className="text-sm font-bold text-[var(--text-primary)]">{group.title}</h2>
-                        <p className="text-xs text-[var(--text-secondary)]">{group.subtitle}</p>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() =>
+                        setOpenPolicyGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
+                      }
+                      className="flex w-full items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--primary-soft)] px-5 py-3.5 text-left transition hover:bg-[var(--primary-subtle)]/60"
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] shadow-xs">
+                          {group.icon}
+                        </span>
+                        <div>
+                          <h2 className="text-sm font-bold text-[var(--text-primary)]">{group.title}</h2>
+                          <p className="text-xs text-[var(--text-secondary)]">{group.subtitle}</p>
+                        </div>
                       </div>
-                    </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {dirtyCount > 0 ? (
+                          <StatusBadge tone="brand">{dirtyCount} modified</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="neutral">{group.keys.length} rules</StatusBadge>
+                        )}
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-[var(--text-muted)] transition-transform duration-150",
+                            isOpen && "rotate-180"
+                          )}
+                        />
+                      </div>
+                    </button>
 
-                    <div className="divide-y divide-[var(--border)] px-5">
+                    {isOpen && (
+                    <div className="divide-y divide-[var(--border)] px-5 acc-animate-fade-up">
                       {group.keys.map((item) => {
                         const policyMeta = policies.find((p) => p.key === item.key);
                         const valueType = policyMeta?.value_type ?? policyMeta?.valueType ?? "NUMBER";
@@ -436,8 +466,10 @@ export function SuperAdminSettingsWorkspace({
                         );
                       })}
                     </div>
+                    )}
                   </Card>
-                ))
+                  );
+                })
               )}
 
               {/* Account Security Invariant Notice Card */}

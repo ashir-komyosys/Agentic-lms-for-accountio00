@@ -67,11 +67,13 @@ describe("Super Admin consolidation & API contracts", () => {
     ]);
     expect(items.map((i) => i.label)).toEqual([
       "Dashboard",
-      "Users & Approvals",
+      "Users",
+      "Approvals",
       "Organizations",
       "Roles & Permissions",
       "Courses & Curriculum",
-      "Attendance & Schedules",
+      "Timetable & Schedules",
+      "Attendance",
       "Resources",
       "Certificates & Letters",
       "Research & AI",

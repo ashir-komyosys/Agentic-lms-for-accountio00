@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   Calendar,
+  CheckSquare,
   ClipboardList,
   Download,
   FlaskConical,
@@ -28,7 +29,8 @@ export const SUPER_ADMIN_NAV: NavGroup[] = [
   {
     title: "People & Access",
     items: [
-      { label: "Users & Approvals", href: "/dashboard/super-admin/users", icon: <Users className="h-4 w-4" /> },
+      { label: "Users", href: "/dashboard/super-admin/users", icon: <Users className="h-4 w-4" /> },
+      { label: "Approvals", href: "/dashboard/super-admin/users?tab=approvals", icon: <CheckSquare className="h-4 w-4" />, permissionKey: "students.approve" },
       { label: "Organizations", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-4 w-4" />, permissionKey: "organizations.manage" },
       { label: "Roles & Permissions", href: "/dashboard/super-admin/permissions", icon: <ShieldCheck className="h-4 w-4" />, permissionKey: "permissions.manage" },
     ],
@@ -37,7 +39,8 @@ export const SUPER_ADMIN_NAV: NavGroup[] = [
     title: "Academics",
     items: [
       { label: "Courses & Curriculum", href: "/dashboard/super-admin/academics", icon: <GraduationCap className="h-4 w-4" /> },
-      { label: "Attendance & Schedules", href: "/dashboard/super-admin/attendance", icon: <Calendar className="h-4 w-4" />, permissionKey: "attendance.correct" },
+      { label: "Timetable & Schedules", href: "/dashboard/super-admin/schedules", icon: <Calendar className="h-4 w-4" />, permissionKey: "schedules.manage" },
+      { label: "Attendance", href: "/dashboard/super-admin/attendance", icon: <ClipboardList className="h-4 w-4" />, permissionKey: "attendance.correct" },
       { label: "Resources", href: "/dashboard/super-admin/resources", icon: <BookOpen className="h-4 w-4" />, permissionKey: "resources.manage" },
     ],
   },

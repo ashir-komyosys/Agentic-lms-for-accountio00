@@ -204,6 +204,29 @@ function WorkspaceShell({
   const [notificationsUpdating, setNotificationsUpdating] = useState(false);
   const [signoutError, setSignoutError] = useState("");
   const [quizLocked, setQuizLocked] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (roleCode !== "SUPER_ADMIN") return;
+    let active = true;
+    void fetch("/api/v1/approvals?status=PENDING", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json) return;
+        const count = Array.isArray(json.approvals)
+          ? json.approvals.length
+          : Array.isArray(json.items)
+          ? json.items.length
+          : typeof json.total === "number"
+          ? json.total
+          : 0;
+        setPendingApprovalsCount(count);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [roleCode, pathname]);
 
   useEffect(() => {
     const onQuizLock = (event: Event) => {
@@ -690,7 +713,7 @@ function WorkspaceShell({
           if (!permissionCheckComplete) return;
           try { sessionStorage.setItem(scrollKey, String(event.currentTarget.scrollTop)); } catch {}
         }}
-        className="acc-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4"
+        className="acc-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3"
       >
         {visibleNavGroups.map((group) => {
           const isGroupCollapsed = Boolean(group.title) && Boolean(collapsedGroups[group.title]) && (!collapsed || isMobile);
@@ -720,32 +743,51 @@ function WorkspaceShell({
               {!isGroupCollapsed && (
                 <ul className="space-y-0.5">
                   {group.items.map((item) => {
-                    const effectivePath = pendingHref ?? pathname;
+                    const currentSearch =
+                      pendingHref && pendingHref.includes("?")
+                        ? pendingHref.slice(pendingHref.indexOf("?"))
+                        : typeof window !== "undefined"
+                        ? window.location.search
+                        : "";
+                    const effectivePath = (pendingHref ?? pathname).split("?")[0];
                     const mappedStudentParent = roleCode === "STUDENT" ? STUDENT_ROUTE_GROUPS[effectivePath] : undefined;
                     const mappedOrgParent = roleCode === "ORGANIZATION_COORDINATOR" ? ORG_ROUTE_GROUPS[effectivePath] : undefined;
                     const mappedTeacherParent = roleCode === "TEACHER" ? TEACHER_ROUTE_GROUPS[effectivePath] : undefined;
                     const mappedAdminParent = roleCode === "ADMIN" ? ADMIN_ROUTE_GROUPS[effectivePath] : undefined;
+                    const [itemPath, itemQuery] = item.href.split("?");
+                    const hasQueryMatch = itemQuery
+                      ? currentSearch.includes(itemQuery)
+                      : !group.items.some(
+                          (sibling) =>
+                            sibling.href !== item.href &&
+                            sibling.href.startsWith(`${itemPath}?`) &&
+                            currentSearch.includes(sibling.href.split("?")[1] ?? "")
+                        );
                     const isActive =
-                      effectivePath === item.href ||
+                      (effectivePath === itemPath && hasQueryMatch) ||
                       mappedStudentParent === item.href ||
                       mappedOrgParent === item.href ||
                       mappedTeacherParent === item.href ||
                       mappedAdminParent === item.href ||
-                      (item.href.split("/").length > 3 && effectivePath.startsWith(item.href));
+                      (!itemQuery && itemPath.split("/").length > 3 && effectivePath.startsWith(itemPath) && hasQueryMatch);
+                    const resolvedBadge =
+                      item.href === "/dashboard/super-admin/users?tab=approvals" && pendingApprovalsCount > 0
+                        ? pendingApprovalsCount
+                        : item.badge;
                     return (
                       <li key={item.href}>
                         <Link
                           href={item.href}
                           prefetch={true}
                           onClick={() => {
-                            if (item.href !== pathname) setPendingHref(item.href);
+                            if (item.href !== `${pathname}${currentSearch}`) setPendingHref(item.href);
                             if (isMobile) setMobileOpen(false);
                           }}
                           aria-current={isActive ? "page" : undefined}
                           aria-label={collapsed && !isMobile ? item.label : undefined}
                           title={collapsed && !isMobile ? item.label : undefined}
                           className={cn(
-                            "group flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-colors duration-150",
+                            "group flex items-center gap-3 rounded-xl px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150",
                             isActive
                               ? "bg-[var(--primary-subtle)] font-semibold text-[var(--primary-accessible)]"
                               : "text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]"
@@ -764,16 +806,16 @@ function WorkspaceShell({
                           {(!collapsed || isMobile) && (
                             <>
                               <span className="flex-1 truncate">{item.label}</span>
-                              {item.badge !== undefined && (
+                              {resolvedBadge !== undefined && (
                                 <span
                                   className={cn(
                                     "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
                                     isActive
                                       ? "bg-[var(--primary)] text-white"
-                                      : "bg-[var(--surface-muted)] text-[var(--text-secondary)]"
+                                      : "bg-[var(--primary-subtle)] text-[var(--primary-accessible)]"
                                   )}
                                 >
-                                  {item.badge}
+                                  {resolvedBadge}
                                 </span>
                               )}
                             </>

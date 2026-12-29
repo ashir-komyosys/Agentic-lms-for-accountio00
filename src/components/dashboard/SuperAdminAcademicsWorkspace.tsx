@@ -312,9 +312,6 @@ export function SuperAdminAcademicsWorkspace({
     { id: "batches", label: "Batches" },
     { id: "curriculum", label: "Curriculum" },
     { id: "assessments", label: "Assessments" },
-    { id: "attendance", label: "Attendance" },
-    { id: "timetable", label: "Timetable" },
-    { id: "resources", label: "Resources" },
   ];
 
   return (

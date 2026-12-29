@@ -27,7 +27,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { AlertBanner, Card, StatusBadge, type BadgeTone } from "@/components/ui/primitives";
+import { AlertBanner, Card, SkeletonBlock, StatusBadge, type BadgeTone } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/dialog";
 import {
   ManageAuthoritiesPanel,
@@ -534,8 +534,6 @@ export function UsersAccessWorkspace({
 
   const tabs: Array<{ id: MainTab; label: string }> = [
     { id: "users", label: "All users" },
-    { id: "orgs", label: "Organizations" },
-    { id: "roles", label: "Roles & permissions" },
     { id: "approvals", label: "Approvals" },
   ];
 
@@ -609,7 +607,7 @@ export function UsersAccessWorkspace({
 
       {/* TAB 1: ALL USERS + SLIDE-OVER MANAGE AUTHORITIES */}
       {activeTab === "users" && (
-        <div className={cn("grid gap-5", authorityUser ? "xl:grid-cols-[minmax(0,1fr)_400px]" : "grid-cols-1")}>
+        <div className={cn("grid gap-5 acc-animate-fade-up", authorityUser ? "xl:grid-cols-[minmax(0,1fr)_400px]" : "grid-cols-1")}>
           <Card className="overflow-visible p-4 sm:p-5">
             {/* Filters Row */}
             <div className="flex flex-wrap items-center gap-3 pb-4">
@@ -696,11 +694,15 @@ export function UsersAccessWorkspace({
                 </thead>
                 <tbody className="divide-y divide-[var(--border)] bg-[var(--surface)]">
                   {loading ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
-                        Loading directory…
-                      </td>
-                    </tr>
+                    Array.from({ length: 4 }).map((_, idx) => (
+                      <tr key={`skeleton-${idx}`}>
+                        <td className="px-4 py-3.5"><SkeletonBlock className="h-8 w-44 rounded-lg" /></td>
+                        <td className="px-4 py-3.5"><SkeletonBlock className="h-6 w-24 rounded-full" /></td>
+                        <td className="px-4 py-3.5"><SkeletonBlock className="h-4 w-28 rounded" /></td>
+                        <td className="px-4 py-3.5"><SkeletonBlock className="h-6 w-16 rounded-full" /></td>
+                        <td className="px-4 py-3.5 text-right"><SkeletonBlock className="ml-auto h-7 w-16 rounded-lg" /></td>
+                      </tr>
+                    ))
                   ) : users.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
