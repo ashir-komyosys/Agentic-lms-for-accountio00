@@ -266,16 +266,17 @@ BEGIN
     END IF;
     lec_resources := '[]'::jsonb;
     IF opened THEN
-      SELECT coalesce(jsonb_agg(jsonb_build_object(
-        'id', r.id,
-        'title', coalesce(nullif(trim(r.description), ''), r.category, 'Lecture material'),
-        'resourceType', r.resource_type,
-        'resourceUrl', r.resource_url,
-        'noteContent', r.note_content
-      ) ORDER BY r.created_at), '[]'::jsonb)
-      INTO lec_resources
-      FROM public.learning_resources r
-      WHERE r.lecture_id = l.id AND r.publication_status = 'PUBLISHED' AND r.archived_at IS NULL;
+      lec_resources := coalesce((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', r.id,
+          'title', coalesce(nullif(trim(r.description), ''), r.category, 'Lecture material'),
+          'resourceType', r.resource_type,
+          'resourceUrl', r.resource_url,
+          'noteContent', r.note_content
+        ) ORDER BY r.created_at)
+        FROM public.learning_resources r
+        WHERE r.lecture_id = l.id AND r.publication_status = 'PUBLISHED' AND r.archived_at IS NULL
+      ), '[]'::jsonb);
     END IF;
     lessons:=lessons||jsonb_build_object('id',l.id,'title',l.title,'lectureNumber',l.lecture_number,'status',l.status,'durationMinutes',l.duration_minutes,
       'summary',CASE WHEN opened THEN coalesce(l.summary,'') ELSE '' END,
