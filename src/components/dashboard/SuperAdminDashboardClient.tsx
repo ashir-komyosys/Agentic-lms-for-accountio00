@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  ArrowRight,
   Award,
   BookOpen,
   Building2,
@@ -17,9 +18,11 @@ import {
   FlaskConical,
   GraduationCap,
   Layers,
+  Megaphone,
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -230,14 +233,15 @@ export function SuperAdminDashboardClient({ data }: { data: SuperAdminDashboardD
 
   const quickActions = [
     { label: "Add user", href: "/dashboard/super-admin/users?action=add-user", icon: <UserPlus className="h-3.5 w-3.5" /> },
-    { label: "Create organization", href: "/dashboard/super-admin/users?tab=orgs&action=create-org", icon: <Building2 className="h-3.5 w-3.5" /> },
+    { label: "Create organization", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-3.5 w-3.5" /> },
     { label: "Create course", href: "/dashboard/super-admin/academics?tab=courses&action=create-course", icon: <BookOpen className="h-3.5 w-3.5" /> },
     { label: "Create batch", href: "/dashboard/super-admin/academics?tab=batches&action=create-batch", icon: <Layers className="h-3.5 w-3.5" /> },
+    { label: "Send announcement / alert", href: "/dashboard/super-admin/announcements", icon: <Megaphone className="h-3.5 w-3.5" /> },
+    { label: "Manage certificates & letters", href: "/dashboard/super-admin/certificates", icon: <Award className="h-3.5 w-3.5" /> },
     { label: "Review applications", href: "/dashboard/super-admin/users?tab=approvals&type=STUDENT_APPLICATION", icon: <CheckSquare className="h-3.5 w-3.5" /> },
     { label: "Review quiz reset requests", href: "/dashboard/super-admin/users?tab=approvals&type=QUIZ_RESET", icon: <RotateCcw className="h-3.5 w-3.5" /> },
     { label: "Assign research task", href: "/dashboard/super-admin/research?tab=tasks&action=assign-task", icon: <FlaskConical className="h-3.5 w-3.5" /> },
     { label: "Generate report", href: "/dashboard/super-admin/reports", icon: <FileBarChart2 className="h-3.5 w-3.5" /> },
-    { label: "Review certificate eligibility", href: "/dashboard/super-admin/reports?tab=certificates", icon: <Award className="h-3.5 w-3.5" /> },
   ];
 
   const kpiCards = [
@@ -252,7 +256,7 @@ export function SuperAdminDashboardClient({ data }: { data: SuperAdminDashboardD
       label: "Organizations",
       value: data.kpis.organizations ?? "Unavailable",
       sub: data.kpis.organizationsSublabel,
-      href: "/dashboard/super-admin/users?tab=orgs",
+      href: "/dashboard/super-admin/organizations",
       icon: <Building2 className="h-5 w-5" />,
     },
     {
@@ -370,122 +374,204 @@ export function SuperAdminDashboardClient({ data }: { data: SuperAdminDashboardD
         ))}
       </div>
 
-      {/* 3-Column Analytics & Action Center Row */}
+      {/* 2-Column Command Grid: Action Center & Broadcast + Platform Snapshot */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Student Enrollment Area Chart */}
-        <Card className="p-5 lg:col-span-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
-                Student enrollment
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                Enrolled learners ({data.rangeLabel})
-              </p>
+        {/* Action Center + Quick Broadcast */}
+        <div className="flex flex-col gap-4 lg:col-span-7">
+          <div className="rounded-2xl border border-[var(--primary)]/15 bg-[var(--primary-soft)] p-5 shadow-[var(--shadow-sm)]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
+                  Action center & live queue
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  1-click access to items waiting for review
+                </p>
+              </div>
+              <Link
+                href="/dashboard/super-admin/users?tab=approvals"
+                className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              <Link
+                href="/dashboard/super-admin/users?tab=approvals&type=STUDENT_APPLICATION"
+                className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 transition duration-150 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-sm)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
+                    <Users className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Student approvals
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">New registrations</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--primary-accessible)] tabular-nums">
+                    {data.actionCenter.studentApprovals ?? "—"}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+                </div>
+              </Link>
+
+              <Link
+                href="/dashboard/super-admin/users?tab=approvals&type=TEACHER_APPLICATION"
+                className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 transition duration-150 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-sm)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
+                    <GraduationCap className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Teacher requests
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Instructor onboarding</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--primary-accessible)] tabular-nums">
+                    {data.actionCenter.teacherRequests ?? "—"}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+                </div>
+              </Link>
+
+              <Link
+                href="/dashboard/super-admin/users?tab=approvals&type=QUIZ_RESET"
+                className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 transition duration-150 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-sm)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
+                    <RotateCcw className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Quiz reset requests
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Student retry requests</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--primary-accessible)] tabular-nums">
+                    {data.actionCenter.quizResets ?? "—"}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+                </div>
+              </Link>
+
+              <Link
+                href="/dashboard/super-admin/certificates"
+                className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 transition duration-150 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-[var(--shadow-sm)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
+                    <Award className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Certificates & letters
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Templates & issuance</p>
+                  </div>
+                </div>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+              </Link>
             </div>
           </div>
-          <div className="mt-4">
-            <EnrollmentTrendChart data={data.enrollmentTrend} valueLabel="Students" height={200} />
-          </div>
-        </Card>
 
-        {/* Academic Progress Donut */}
-        <Card className="p-5 lg:col-span-4">
-          <div>
-            <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
-              Academic progress
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              Course completion across active enrollments
-            </p>
-          </div>
-          <div className="mt-5">
-            <AcademicProgressDonut progress={data.academicProgress} />
-          </div>
-        </Card>
-
-        {/* Action Center Card */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[var(--primary)]/15 bg-[var(--primary-soft)] p-5 shadow-[var(--shadow-sm)] lg:col-span-4">
-          <div>
-            <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
-              Action center
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Items that need your attention
-            </p>
-          </div>
-
-          <div className="mt-4 space-y-2.5">
-            <Link
-              href="/dashboard/super-admin/users?tab=approvals&type=STUDENT_APPLICATION"
-              className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 transition hover:border-[var(--primary)]/40"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
-                  <Users className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                    Pending student approvals
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">New student registrations</p>
-                </div>
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-subtle)] text-[var(--primary)]">
+                <Megaphone className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-[var(--text-primary)]">
+                  Broadcast announcement or one-time floating alert
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Notify roles or cohorts with a dismissible login popup + notification bell entry.
+                </p>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--primary-accessible)] tabular-nums">
-                  {data.actionCenter.studentApprovals ?? "—"}
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] group-hover:text-[var(--primary)]" />
-              </div>
-            </Link>
-
-            <Link
-              href="/dashboard/super-admin/users?tab=approvals&type=TEACHER_APPLICATION"
-              className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 transition hover:border-[var(--primary)]/40"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
-                  <GraduationCap className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                    Teacher requests
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">Instructor onboarding & role access</p>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--primary-accessible)] tabular-nums">
-                  {data.actionCenter.teacherRequests ?? "—"}
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] group-hover:text-[var(--primary)]" />
-              </div>
-            </Link>
-
-            <Link
-              href="/dashboard/super-admin/users?tab=approvals&type=QUIZ_RESET"
-              className="group flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 transition hover:border-[var(--primary)]/40"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)]">
-                  <RotateCcw className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                    Quiz resets
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">Reset attempts for students</p>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="rounded-full bg-[var(--primary-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--primary-accessible)] tabular-nums">
-                  {data.actionCenter.quizResets ?? "—"}
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] group-hover:text-[var(--primary)]" />
-              </div>
-            </Link>
-          </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/dashboard/super-admin/permissions"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--primary)]/40 hover:text-[var(--text-primary)]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Permissions
+              </Link>
+              <Link
+                href="/dashboard/super-admin/announcements"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
+              >
+                Send alert <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </Card>
         </div>
+
+        {/* Platform Snapshot */}
+        <Card className="flex flex-col justify-between p-5 lg:col-span-5">
+          {data.enrollmentTrend.length > 0 || data.academicProgress.available ? (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
+                  Platform snapshot
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Enrollment trend ({data.rangeLabel}) & course completion
+                </p>
+              </div>
+              {data.enrollmentTrend.length > 0 && (
+                <EnrollmentTrendChart data={data.enrollmentTrend} valueLabel="Students" height={160} />
+              )}
+              {data.academicProgress.available && (
+                <AcademicProgressDonut progress={data.academicProgress} />
+              )}
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[var(--primary)]" />
+                <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
+                  Quick workspace launchpad
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                Jump directly to any core setup or monitoring workflow without digging through tabs.
+              </p>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {[
+                  { label: "Courses & Curriculum", href: "/dashboard/super-admin/academics", icon: <BookOpen className="h-4 w-4" /> },
+                  { label: "Attendance & Schedules", href: "/dashboard/super-admin/attendance", icon: <Calendar className="h-4 w-4" /> },
+                  { label: "Organizations", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-4 w-4" /> },
+                  { label: "Research & AI", href: "/dashboard/super-admin/research", icon: <FlaskConical className="h-4 w-4" /> },
+                  { label: "Reports & Exports", href: "/dashboard/super-admin/reports", icon: <FileBarChart2 className="h-4 w-4" /> },
+                  { label: "Policies & Audit", href: "/dashboard/super-admin/settings", icon: <ShieldCheck className="h-4 w-4" /> },
+                ].map((shortcut) => (
+                  <Link
+                    key={shortcut.href}
+                    href={shortcut.href}
+                    className="group flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition duration-150 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:bg-[var(--primary-soft)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="text-[var(--primary)]">{shortcut.icon}</span>
+                      {shortcut.label}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
       </div>
 
       {/* Recent Activity Table */}

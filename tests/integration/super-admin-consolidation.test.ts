@@ -56,16 +56,29 @@ describe("Super Admin consolidation & API contracts", () => {
     activeContext = null;
   });
 
-  it("keeps SUPER_ADMIN_NAV strictly at 6 primary workspaces with secondary route guards preserved", () => {
+  it("organizes SUPER_ADMIN_NAV into grouped 1-click destinations with secondary route guards preserved", () => {
     const items = SUPER_ADMIN_NAV.flatMap((g) => g.items);
-    expect(items).toHaveLength(6);
+    expect(SUPER_ADMIN_NAV.map((g) => g.title)).toEqual([
+      "",
+      "People & Access",
+      "Academics",
+      "Credentials & AI",
+      "Governance",
+    ]);
     expect(items.map((i) => i.label)).toEqual([
       "Dashboard",
-      "Users & Access",
-      "Academic Management",
+      "Users & Approvals",
+      "Organizations",
+      "Roles & Permissions",
+      "Courses & Curriculum",
+      "Attendance & Schedules",
+      "Resources",
+      "Certificates & Letters",
       "Research & AI",
-      "Reports & Certificates",
-      "Settings & Governance",
+      "Reports",
+      "Announcements & Alerts",
+      "Policies & Audit",
+      "Support",
     ]);
     expect(SECONDARY_ROUTE_PERMISSIONS["/dashboard/super-admin/organizations"]).toBe("organizations.manage");
     expect(SECONDARY_ROUTE_PERMISSIONS["/dashboard/super-admin/policies"]).toBe("policies.manage");

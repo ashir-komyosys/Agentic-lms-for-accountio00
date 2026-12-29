@@ -430,7 +430,7 @@ export function SuperAdminReportsWorkspace({
                   </div>
                 ) : (
                   <p className="mt-4 rounded-xl bg-[var(--background)] p-3 text-xs text-[var(--text-muted)]">
-                    Certificate issuance workflows are currently active in development demo mode.
+                    Prepare, approve, and distribute verifiable certificates and internship letters from the Certificate Center.
                   </p>
                 )}
               </div>

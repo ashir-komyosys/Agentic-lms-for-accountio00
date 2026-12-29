@@ -323,10 +323,10 @@ export function SuperAdminAcademicsWorkspace({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[28px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[32px]">
-            Academic Management
+            Courses & Curriculum
           </h1>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Manage courses, cohorts, sequential curricula, assessments, attendance, and schedules across all partner organizations.
+            Manage courses, cohorts, sequential curricula, and assessments across all partner organizations.
           </p>
         </div>
 
@@ -544,13 +544,15 @@ export function SuperAdminAcademicsWorkspace({
                 </select>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowFullCourseManager((v) => !v)}
-                className="h-10 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary-soft)] px-3.5 text-xs font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
-              >
-                {showFullCourseManager ? "Hide course editor" : "+ Create / edit course"}
-              </button>
+              {showFullCourseManager && (
+                <button
+                  type="button"
+                  onClick={() => setShowFullCourseManager(false)}
+                  className="h-10 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary-soft)] px-3.5 text-xs font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
+                >
+                  Hide course editor
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-[var(--border)]">

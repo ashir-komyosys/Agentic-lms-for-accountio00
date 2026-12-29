@@ -1,5 +1,9 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Super Admin UI/UX Redesign (`RoleNav.tsx`, `SuperAdminDashboardClient.tsx`, `SuperAdminAcademicsWorkspace.tsx`, `SuperAdminReportsWorkspace.tsx`)**:
+  - Reorganized `SUPER_ADMIN_NAV` into collapsible grouped 1-click sections (`People & Access`, `Academics`, `Credentials & AI`, `Governance`) pointing directly to existing dedicated routes (`Users & Approvals`, `Organizations`, `Roles & Permissions`, `Courses & Curriculum`, `Attendance & Schedules`, `Resources`, `Certificates & Letters`, `Research & AI`, `Reports`, `Announcements & Alerts`, `Policies & Audit`, `Support`).
+  - Redesigned `SuperAdminDashboardClient.tsx` with an actionable 2-column command grid (`Action center & live queue` + `Broadcast announcement or one-time floating alert` card + `Platform snapshot` / `Quick workspace launchpad`), removing empty placeholder boxes and truncated labels.
+  - Removed duplicate `+ Create / edit course` CTA in `SuperAdminAcademicsWorkspace.tsx` and stale demo copy in `SuperAdminReportsWorkspace.tsx`.
 - **Coordinator Student Attendance Progress (`20261228000034_coordinator_attendance_progress.sql`)**:
   - Updated `academic_attendance` (`op = 'list'`) and `/api/v1/attendance` (`demo_mock` + `supabase`) to return `minimumAttendancePercent` (resolved from `certification.min_attendance_percentage`), `canExport`, and `courseName` / `batchName` on org-scoped `roster` items.
   - Added the **Student Attendance Progress** panel to `src/app/dashboard/shared/AttendanceWorkspace.tsx` for `ORGANIZATION_COORDINATOR`, `TEACHER`, `ADMIN`, and `SUPER_ADMIN` — computing per-student `Present`, `Late`, `Manual Present`, `Absent` (including missed sessions with no check-in record), `Attendance %`, and policy threshold status (`On Track` vs `Below Threshold`) with search, batch/status filters, and CSV export (`reports.export`).

@@ -1,14 +1,19 @@
 import React from "react";
 import {
+  Award,
   BarChart3,
   BookOpen,
+  Building2,
   Calendar,
   ClipboardList,
   Download,
   FlaskConical,
   GraduationCap,
   LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
   Settings,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/AppShell";
@@ -18,11 +23,38 @@ export const SUPER_ADMIN_NAV: NavGroup[] = [
     title: "",
     items: [
       { label: "Dashboard", href: "/dashboard/super-admin", icon: <LayoutDashboard className="h-4 w-4" /> },
-      { label: "Users & Access", href: "/dashboard/super-admin/users", icon: <Users className="h-4 w-4" /> },
-      { label: "Academic Management", href: "/dashboard/super-admin/academics", icon: <GraduationCap className="h-4 w-4" /> },
+    ],
+  },
+  {
+    title: "People & Access",
+    items: [
+      { label: "Users & Approvals", href: "/dashboard/super-admin/users", icon: <Users className="h-4 w-4" /> },
+      { label: "Organizations", href: "/dashboard/super-admin/organizations", icon: <Building2 className="h-4 w-4" />, permissionKey: "organizations.manage" },
+      { label: "Roles & Permissions", href: "/dashboard/super-admin/permissions", icon: <ShieldCheck className="h-4 w-4" />, permissionKey: "permissions.manage" },
+    ],
+  },
+  {
+    title: "Academics",
+    items: [
+      { label: "Courses & Curriculum", href: "/dashboard/super-admin/academics", icon: <GraduationCap className="h-4 w-4" /> },
+      { label: "Attendance & Schedules", href: "/dashboard/super-admin/attendance", icon: <Calendar className="h-4 w-4" />, permissionKey: "attendance.correct" },
+      { label: "Resources", href: "/dashboard/super-admin/resources", icon: <BookOpen className="h-4 w-4" />, permissionKey: "resources.manage" },
+    ],
+  },
+  {
+    title: "Credentials & AI",
+    items: [
+      { label: "Certificates & Letters", href: "/dashboard/super-admin/certificates", icon: <Award className="h-4 w-4" />, permissionKey: "certificates.prepare" },
       { label: "Research & AI", href: "/dashboard/super-admin/research", icon: <FlaskConical className="h-4 w-4" />, permissionKey: "research.manage" },
-      { label: "Reports & Certificates", href: "/dashboard/super-admin/reports", icon: <BarChart3 className="h-4 w-4" />, permissionKey: "reports.export" },
-      { label: "Settings & Governance", href: "/dashboard/super-admin/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "Reports", href: "/dashboard/super-admin/reports", icon: <BarChart3 className="h-4 w-4" />, permissionKey: "reports.export" },
+    ],
+  },
+  {
+    title: "Governance",
+    items: [
+      { label: "Announcements & Alerts", href: "/dashboard/super-admin/announcements", icon: <Megaphone className="h-4 w-4" /> },
+      { label: "Policies & Audit", href: "/dashboard/super-admin/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "Support", href: "/dashboard/super-admin/support", icon: <LifeBuoy className="h-4 w-4" /> },
     ],
   },
 ];
