@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { Check, Eye, Search, Shield } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { SUPER_ADMIN_NAV } from "@/components/layout/RoleNav";
+import { UsersAccessWorkspace } from "@/components/dashboard/UsersAccessWorkspace";
 import {
   AlertBanner,
   Card,
@@ -12,6 +13,7 @@ import {
   SectionHeader,
   StatusBadge,
 } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
 
 interface SimulationResult {
   userId: string;
@@ -72,11 +74,28 @@ export default function PermissionSimulatorPage() {
   const [roleEffect, setRoleEffect] = useState<"ALLOW" | "DENY" | "INHERIT">("ALLOW");
   const [roleOrganizationId, setRoleOrganizationId] = useState("");
   const [changeReason, setChangeReason] = useState("");
+  const [hubTab, setHubTab] = useState<"matrix" | "override">("matrix");
+  const [organizations, setOrganizations] = useState<Array<{ id: string; name: string; shortCode: string }>>([]);
 
   useEffect(() => {
     fetch("/api/v1/auth/session", { cache: "no-store" }).then(async response => {
       if (response.ok) setViewer((await response.json()).user);
     }).catch(() => setError("Unable to read your session."));
+    fetch("/api/v1/organizations", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data?.organizations) ? data.organizations : [];
+        setOrganizations(
+          list
+            .filter((o: { status?: string }) => !o.status || o.status === "ACTIVE")
+            .map((o: { id: string; name: string; shortCode?: string; short_code?: string }) => ({
+              id: o.id,
+              name: o.name,
+              shortCode: o.shortCode ?? o.short_code ?? "",
+            }))
+        );
+      })
+      .catch(() => {});
     fetch("/api/v1/demo/session")
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
@@ -209,7 +228,7 @@ export default function PermissionSimulatorPage() {
 
   return (
     <AppShell
-      roleLabel="Super Admin · Permission Simulator"
+      roleLabel="Super Admin · Roles & Permissions"
       roleCode="SUPER_ADMIN"
       userName={viewer.fullName || "Super Admin"}
       userEmail={viewer.email}
@@ -217,10 +236,63 @@ export default function PermissionSimulatorPage() {
       navGroups={SUPER_ADMIN_NAV}
       breadcrumbs={[
         { label: "Super Admin", href: "/dashboard/super-admin" },
-        { label: "Permission Simulator" },
+        { label: "Roles & Permissions" },
       ]}
     >
-      {isDemoMode === null ? <p>Checking access…</p> : !isDemoMode ? <AcademicPermissions /> : (
+      <div className="space-y-5 acc-animate-fade-up">
+        <div>
+          <h1 className="text-[28px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[32px]">
+            Roles &amp; Permissions
+          </h1>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            Configure role authorities, custom roles, permission templates, and individual account overrides.
+          </p>
+        </div>
+
+        <div role="tablist" aria-label="Roles & Permissions sections" className="flex flex-wrap gap-6 border-b border-[var(--border)]">
+          {[
+            { id: "matrix" as const, label: "Role Matrix & Templates" },
+            { id: "override" as const, label: "User Override & Simulator" },
+          ].map((tab) => {
+            const active = hubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => setHubTab(tab.id)}
+                className={cn(
+                  "relative pb-3 text-[13px] font-semibold transition-colors",
+                  active
+                    ? "text-[var(--primary-accessible)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                )}
+              >
+                {tab.label}
+                {active && (
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[var(--primary)]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {hubTab === "matrix" ? (
+          isDemoMode === null ? (
+            <p className="text-xs text-[var(--text-muted)]">Loading role matrix…</p>
+          ) : (
+            <UsersAccessWorkspace
+              mode={isDemoMode ? "demo_mock" : "supabase"}
+              userName={viewer.fullName || "Super Admin"}
+              userEmail={viewer.email}
+              initialTab="roles"
+              organizations={organizations}
+              hideHeaderAndTabs
+            />
+          )
+        ) : (
+          isDemoMode === null ? <p>Checking access…</p> : !isDemoMode ? <AcademicPermissions /> : (
       <div className="space-y-6">
         <PageHeader
           eyebrow="Access & Security Console"
@@ -550,7 +622,9 @@ export default function PermissionSimulatorPage() {
           </div>
         )}
       </div>
-      )}
+      )
+        )}
+      </div>
     </AppShell>
   );
 }

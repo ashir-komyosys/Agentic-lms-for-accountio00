@@ -118,6 +118,7 @@ export function UsersAccessWorkspace({
   initialAction = "",
   initialApprovalType = "",
   organizations,
+  hideHeaderAndTabs = false,
 }: {
   mode: "demo_mock" | "supabase";
   userName: string;
@@ -128,6 +129,7 @@ export function UsersAccessWorkspace({
   initialAction?: string;
   initialApprovalType?: string;
   organizations: OrgOption[];
+  hideHeaderAndTabs?: boolean;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<MainTab>(initialTab);
@@ -542,6 +544,8 @@ export function UsersAccessWorkspace({
 
   return (
     <div className="space-y-5 acc-animate-fade-up">
+      {!hideHeaderAndTabs && (
+        <>
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -601,16 +605,18 @@ export function UsersAccessWorkspace({
           );
         })}
       </div>
+        </>
+      )}
 
       {noticeMsg && <AlertBanner tone="success">{noticeMsg}</AlertBanner>}
       {errorMsg && <AlertBanner tone="error" role="alert">{errorMsg}</AlertBanner>}
 
       {/* TAB 1: ALL USERS + SLIDE-OVER MANAGE AUTHORITIES */}
       {activeTab === "users" && (
-        <div className={cn("grid gap-5 acc-animate-fade-up", authorityUser ? "xl:grid-cols-[minmax(0,1fr)_400px]" : "grid-cols-1")}>
+        <div className="grid grid-cols-1 gap-5 acc-animate-fade-up">
           <Card className="overflow-visible p-4 sm:p-5">
             {/* Filters Row */}
-            <div className="flex flex-wrap items-center gap-3 pb-4">
+            <div className="grid gap-2.5 pb-4 sm:grid-cols-[minmax(200px,1fr)_165px_185px_160px_auto]">
               <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
@@ -1055,18 +1061,25 @@ export function UsersAccessWorkspace({
             </div>
           </Card>
 
-          {/* Right Slide-Over Manage Authorities Panel */}
+          {/* Slide-Over Manage Authorities Drawer */}
           {authorityUser && (
-            <div className="xl:sticky xl:top-4 xl:max-h-[calc(100dvh-7rem)]">
-              <ManageAuthoritiesPanel
-                key={authorityUser.id}
-                user={authorityUser}
-                organizations={organizations}
-                mode={mode}
-                focusExpiry={focusExpiry}
-                onClose={() => setAuthorityUser(null)}
-                onSaved={() => void loadUsers(offset)}
-              />
+            <div
+              className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setAuthorityUser(null);
+              }}
+            >
+              <div className="h-full w-full max-w-[540px] p-3 sm:p-4 acc-animate-slide-right">
+                <ManageAuthoritiesPanel
+                  key={authorityUser.id}
+                  user={authorityUser}
+                  organizations={organizations}
+                  mode={mode}
+                  focusExpiry={focusExpiry}
+                  onClose={() => setAuthorityUser(null)}
+                  onSaved={() => void loadUsers(offset)}
+                />
+              </div>
             </div>
           )}
         </div>
