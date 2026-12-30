@@ -905,7 +905,7 @@ function WorkspaceShell({
       <aside
         className={cn(
           "hidden lg:block h-full min-h-0 shrink-0 border-r border-[var(--border)] transition-[width] duration-200 ease-[var(--ease-accountio)]",
-          collapsed ? "w-[74px]" : "w-[260px]"
+          collapsed ? "w-[72px]" : "w-[248px]"
         )}
       >
         {renderSidebarContent(false)}

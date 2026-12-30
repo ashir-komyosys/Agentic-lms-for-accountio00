@@ -17,6 +17,12 @@ import {
   FileText,
   Layers,
   LockKeyhole,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   PlayCircle,
   RotateCw,
   StickyNote,
@@ -28,6 +34,7 @@ import {
   SkeletonBlock,
   StatusBadge,
 } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/dialog";
 import { MarkdownReader } from "@/components/ui/MarkdownReader";
 import { cn } from "@/lib/utils";
 
@@ -127,6 +134,10 @@ export function LearningPathWorkspace() {
   const [lessonTab, setLessonTab] = useState<"lesson" | "materials">("lesson");
   const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
   const [mobileOutlineOpen, setMobileOutlineOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(true);
+  const [requirementsOpen, setRequirementsOpen] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const [activeNote, setActiveNote] = useState<LectureResource | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(!hasFreshInit);
   const [saving, setSaving] = useState(false);
@@ -172,6 +183,15 @@ export function LearningPathWorkspace() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFocusMode(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusMode]);
 
   const course = courses.find((item) => (item.enrollmentId ?? item.id) === selectedCourseId);
   const lectures = useMemo(
@@ -284,14 +304,41 @@ export function LearningPathWorkspace() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setMobileOutlineOpen((v) => !v)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold xl:hidden"
               >
                 <Layers className="h-3.5 w-3.5 text-[var(--primary)]" />
-                Course Outline
+                Outline
+              </button>
+              <button
+                type="button"
+                onClick={() => setOutlineOpen((v) => !v)}
+                title={outlineOpen ? "Hide course outline" : "Show course outline"}
+                className="hidden h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold hover:border-[var(--primary)] xl:inline-flex"
+              >
+                {outlineOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+                Outline
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequirementsOpen((v) => !v)}
+                title={requirementsOpen ? "Hide requirements panel" : "Show requirements panel"}
+                className="hidden h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold hover:border-[var(--primary)] xl:inline-flex"
+              >
+                {requirementsOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+                Checklist
+              </button>
+              <button
+                type="button"
+                onClick={() => setFocusMode((v) => !v)}
+                title={focusMode ? "Exit focus reading mode" : "Fullscreen focus reading mode"}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold hover:border-[var(--primary)]"
+              >
+                {focusMode ? <Minimize2 className="h-3.5 w-3.5 text-[var(--primary)]" /> : <Maximize2 className="h-3.5 w-3.5 text-[var(--primary)]" />}
+                {focusMode ? "Exit focus" : "Focus mode"}
               </button>
               <button
                 type="button"
@@ -322,9 +369,23 @@ export function LearningPathWorkspace() {
           </p>
         </Card>
       ) : (
-        <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)_240px] xl:items-start">
+        <div
+          className={cn(
+            "grid gap-5 xl:items-start",
+            focusMode
+              ? "grid-cols-1"
+              : outlineOpen && requirementsOpen
+              ? "xl:grid-cols-[248px_minmax(0,1fr)_248px]"
+              : outlineOpen
+              ? "xl:grid-cols-[248px_minmax(0,1fr)]"
+              : requirementsOpen
+              ? "xl:grid-cols-[minmax(0,1fr)_248px]"
+              : "grid-cols-1"
+          )}
+        >
           {/* LEFT: Course Outline */}
-          <Card className={cn("p-4", !mobileOutlineOpen && "hidden xl:block")}>
+          {!focusMode && (
+          <Card className={cn("p-4", !mobileOutlineOpen && "hidden", outlineOpen && "xl:block")}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-bold text-[var(--text-primary)]">Course Outline</h2>
               <StatusBadge tone="neutral">
@@ -404,9 +465,10 @@ export function LearningPathWorkspace() {
               })}
             </div>
           </Card>
+          )}
 
           {/* CENTER: Main Lesson Reader */}
-          <Card className="min-w-0 p-5 sm:p-6">
+          <Card className={cn("min-w-0 p-5 sm:p-6", focusMode && "mx-auto w-full max-w-4xl shadow-[var(--shadow-md)]")}>
             {selected ? (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -541,7 +603,7 @@ export function LearningPathWorkspace() {
                               {res.resourceType === "NOTE" ? (
                                 <button
                                   type="button"
-                                  onClick={() => setLessonTab("materials")}
+                                  onClick={() => setActiveNote(res)}
                                   className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
                                 >
                                   <Eye className="h-3 w-3" /> Read note
@@ -665,8 +727,8 @@ export function LearningPathWorkspace() {
                   </div>
                 )}
 
-                {/* Bottom Lesson Stepper */}
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
+                {/* Sticky Bottom Lesson Stepper */}
+                <div className="sticky bottom-2 z-10 mt-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 px-3.5 py-3 shadow-[var(--shadow-sm)] backdrop-blur-sm">
                   <button
                     type="button"
                     disabled={!previousLecture || !previousLecture.unlocked}
@@ -710,7 +772,7 @@ export function LearningPathWorkspace() {
           </Card>
 
           {/* RIGHT: Complete this lesson panel */}
-          {selected && (
+          {selected && !focusMode && requirementsOpen && (
             <Card className="space-y-4 p-4 sm:p-5">
               <div>
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">Complete this lesson</h3>
@@ -734,23 +796,23 @@ export function LearningPathWorkspace() {
                   </StatusBadge>
                 </div>
 
-                <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5">
-                  <span className="font-medium text-[var(--text-primary)]">Assignments</span>
-                  <StatusBadge tone={selected.mandatoryAssignmentCount > 0 ? "warning" : "neutral"}>
-                    {selected.mandatoryAssignmentCount > 0
-                      ? `${selected.mandatoryAssignmentCount} required`
-                      : "Optional"}
-                  </StatusBadge>
-                </div>
+                {selected.mandatoryAssignmentCount > 0 && (
+                  <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5">
+                    <span className="font-medium text-[var(--text-primary)]">Assignments</span>
+                    <StatusBadge tone="warning">
+                      {selected.mandatoryAssignmentCount} required
+                    </StatusBadge>
+                  </div>
+                )}
 
-                <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5">
-                  <span className="font-medium text-[var(--text-primary)]">Quizzes</span>
-                  <StatusBadge tone={selected.mandatoryQuizCount > 0 ? "warning" : "neutral"}>
-                    {selected.mandatoryQuizCount > 0
-                      ? `${selected.mandatoryQuizCount} required`
-                      : "Optional"}
-                  </StatusBadge>
-                </div>
+                {selected.mandatoryQuizCount > 0 && (
+                  <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5">
+                    <span className="font-medium text-[var(--text-primary)]">Quizzes</span>
+                    <StatusBadge tone="warning">
+                      {selected.mandatoryQuizCount} required
+                    </StatusBadge>
+                  </div>
+                )}
               </div>
 
               {Boolean(selected.requirements?.length) && (
@@ -762,26 +824,49 @@ export function LearningPathWorkspace() {
                 </div>
               )}
 
-              <div className="space-y-2 border-t border-[var(--border)] pt-3">
-                <Link
-                  href={`/dashboard/student/assessments?courseId=${course.id}&lectureId=${selected.id}`}
-                  className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
-                >
-                  <span>Open assignment</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-                <Link
-                  href={`/dashboard/student/assessments?tab=quizzes&courseId=${course.id}&lectureId=${selected.id}`}
-                  className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
-                >
-                  <span>Take quiz</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
+              {(selected.mandatoryAssignmentCount > 0 || selected.mandatoryQuizCount > 0) && (
+                <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                  {selected.mandatoryAssignmentCount > 0 && (
+                    <Link
+                      href={`/dashboard/student/assessments?courseId=${course.id}&lectureId=${selected.id}`}
+                      className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                    >
+                      <span>Open assignment</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                  {selected.mandatoryQuizCount > 0 && (
+                    <Link
+                      href={`/dashboard/student/assessments?tab=quizzes&courseId=${course.id}&lectureId=${selected.id}`}
+                      className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                    >
+                      <span>Take quiz</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                </div>
+              )}
             </Card>
           )}
         </div>
       )}
+
+      {/* Spacious Note Reader Dialog */}
+      <Dialog
+        open={Boolean(activeNote)}
+        onClose={() => setActiveNote(null)}
+        title={activeNote?.title ?? "Reading Note"}
+        description="Formatted lecture reading material."
+        maxWidth="max-w-3xl"
+      >
+        {activeNote?.noteContent ? (
+          <div className="max-h-[70vh] overflow-y-auto pr-1">
+            <MarkdownReader content={activeNote.noteContent} />
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--text-muted)]">No note content available.</p>
+        )}
+      </Dialog>
     </div>
   );
 }

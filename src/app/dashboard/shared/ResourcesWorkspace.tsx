@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import {
   Download,
   ExternalLink,
+  Eye,
   FileArchive,
   FileText,
   Link as LinkIcon,
@@ -22,6 +23,8 @@ import {
   SectionHeader,
   StatusBadge,
 } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/dialog";
+import { MarkdownReader } from "@/components/ui/MarkdownReader";
 
 type Role = "SUPER_ADMIN" | "ADMIN" | "ORGANIZATION_COORDINATOR" | "TEACHER" | "STUDENT";
 type Target = {
@@ -80,6 +83,8 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
   });
   const [loading, setLoading] = useState(true);
   const [sent, setSent] = useState<number | null>(null);
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "FILE" | "URL" | "NOTE">("ALL");
+  const [readingNote, setReadingNote] = useState<Resource | null>(null);
 
   function transfer(form: FormData) {
     return new Promise<Response>((resolve, reject) => {
@@ -524,7 +529,20 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
               {visible.length} resources in your authorized scope
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {role === "STUDENT" && (
+              <select
+                aria-label="Filter by resource type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as "ALL" | "FILE" | "URL" | "NOTE")}
+                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium"
+              >
+                <option value="ALL">All types</option>
+                <option value="FILE">Slides &amp; Files</option>
+                <option value="URL">Links &amp; Videos</option>
+                <option value="NOTE">Reading Notes</option>
+              </select>
+            )}
             <label className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
@@ -547,7 +565,9 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
         </div>
 
         <div className="divide-y divide-[var(--border)]">
-          {visible.map((resource) => {
+          {visible
+            .filter((r) => role !== "STUDENT" || typeFilter === "ALL" || r.resourceType === typeFilter)
+            .map((resource) => {
             const version = resource.versions.find(
               (item) => item.version === resource.currentVersion
             );
@@ -589,7 +609,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
                         {resource.description}
                       </p>
                     )}
-                    {resource.resourceType === "FILE" && version && (
+                    {role !== "STUDENT" && resource.resourceType === "FILE" && version && (
                       <>
                         <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                           Version {resource.currentVersion} · SHA-256{" "}
@@ -611,7 +631,8 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
                         </details>
                       </>
                     )}
-                    {resource.resourceType === "URL" &&
+                    {role !== "STUDENT" &&
+                      resource.resourceType === "URL" &&
                       resource.resourceUrl &&
                       !resource.isArchived &&
                       resource.publicationStatus === "PUBLISHED" && (
@@ -624,7 +645,7 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
                           Open external resource <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       )}
-                    {resource.resourceType === "NOTE" && resource.noteContent && (
+                    {role !== "STUDENT" && resource.resourceType === "NOTE" && resource.noteContent && (
                       <details className="mt-2 text-xs text-[var(--text-secondary)]">
                         <summary className="cursor-pointer font-semibold text-[var(--primary-accessible)]">
                           Read note
@@ -696,17 +717,38 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge
-                    tone={
-                      resource.isArchived
-                        ? "neutral"
-                        : resource.publicationStatus === "PUBLISHED"
-                        ? "success"
-                        : "warning"
-                    }
-                  >
-                    {resource.isArchived ? "ARCHIVED" : resource.publicationStatus}
-                  </StatusBadge>
+                  {role !== "STUDENT" && (
+                    <StatusBadge
+                      tone={
+                        resource.isArchived
+                          ? "neutral"
+                          : resource.publicationStatus === "PUBLISHED"
+                          ? "success"
+                          : "warning"
+                      }
+                    >
+                      {resource.isArchived ? "ARCHIVED" : resource.publicationStatus}
+                    </StatusBadge>
+                  )}
+                  {role === "STUDENT" && resource.resourceType === "NOTE" && resource.noteContent && (
+                    <button
+                      type="button"
+                      onClick={() => setReadingNote(resource)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Read
+                    </button>
+                  )}
+                  {role === "STUDENT" && resource.resourceType === "URL" && resource.resourceUrl && (
+                    <a
+                      href={resource.resourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                    >
+                      Open <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                   {!resource.isArchived &&
                     resource.publicationStatus === "PUBLISHED" &&
                     resource.resourceType === "FILE" &&
@@ -716,18 +758,20 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
                           href={resource.previewUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-muted)]"
+                          className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-muted)]"
                         >
-                          Preview
+                          <Eye className="h-3.5 w-3.5" /> Preview
                         </a>
-                        {resource.downloadUrl && (
+                        {resource.downloadUrl ? (
                           <a
                             href={resource.downloadUrl}
-                            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-muted)]"
+                            className="inline-flex items-center gap-1 rounded-xl bg-[var(--primary-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
                           >
                             <Download className="h-3.5 w-3.5" /> Download
                           </a>
-                        )}
+                        ) : role === "STUDENT" ? (
+                          <StatusBadge tone="neutral">View-only</StatusBadge>
+                        ) : null}
                       </>
                     )}
                   {payload.canManage &&
@@ -812,6 +856,20 @@ export function ResourcesWorkspace({ role }: { role: Role }) {
           )}
         </div>
       </Card>
+
+      <Dialog
+        open={Boolean(readingNote)}
+        onClose={() => setReadingNote(null)}
+        title={readingNote?.description || readingNote?.category || "Reading Note"}
+        description="Formatted lecture reading material."
+        maxWidth="max-w-3xl"
+      >
+        {readingNote?.noteContent && (
+          <div className="max-h-[70vh] overflow-y-auto pr-1">
+            <MarkdownReader content={readingNote.noteContent} />
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

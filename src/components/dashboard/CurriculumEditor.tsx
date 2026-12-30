@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { AlertBanner, Card, StatusBadge } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/dialog";
+import { MarkdownReader } from "@/components/ui/MarkdownReader";
 
 interface Module {
   id: string;
@@ -103,6 +104,7 @@ export function CurriculumEditor({
   const [prior, setPrior] = useState("");
   const [lectureInitialFile, setLectureInitialFile] = useState<File | null>(null);
   const [lectureInitialAllowDownload, setLectureInitialAllowDownload] = useState(true);
+  const [lecturePreviewMode, setLecturePreviewMode] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: "module"; id: string; label: string }
     | { kind: "lecture"; id: string; label: string }
@@ -934,17 +936,72 @@ export function CurriculumEditor({
               placeholder="https://www.youtube.com/watch?v=... or https://.../lecture.mp4"
             />
           </label>
-          <label className="acc-form-field">
-            Lecture content (Markdown · min 20 characters to publish)
-            <textarea
-              required
-              minLength={20}
-              maxLength={50000}
-              value={lectureContent}
-              onChange={(e) => setLectureContent(e.target.value)}
-              rows={5}
-            />
-          </label>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                Lecture content (Markdown · min 20 characters to publish)
+              </span>
+              <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setLecturePreviewMode(false)}
+                  className={`rounded-md px-2.5 py-1 ${!lecturePreviewMode ? "bg-[var(--surface)] text-[var(--primary-accessible)] shadow-xs" : "text-[var(--text-muted)]"}`}
+                >
+                  Write
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLecturePreviewMode(true)}
+                  className={`rounded-md px-2.5 py-1 ${lecturePreviewMode ? "bg-[var(--surface)] text-[var(--primary-accessible)] shadow-xs" : "text-[var(--text-muted)]"}`}
+                >
+                  Preview as Student
+                </button>
+              </div>
+            </div>
+
+            {!lecturePreviewMode && (
+              <div className="flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--background)] p-1.5 text-[11px] font-semibold">
+                {[
+                  { label: "H2", snippet: "\n## Section Heading\n" },
+                  { label: "Bold", snippet: "**bold text**" },
+                  { label: "List", snippet: "\n- Key point 1\n- Key point 2\n" },
+                  { label: "Code", snippet: "\n```python\ndef example():\n    return True\n```\n" },
+                  { label: "Table", snippet: "\n| Concept | Description |\n| --- | --- |\n| Item | Details |\n" },
+                  { label: "Math", snippet: " $$\\Sigma = \\{0, 1\\}$$ " },
+                  { label: "Image", snippet: "\n![Diagram](https://example.com/diagram.png)\n" },
+                ].map((tool) => (
+                  <button
+                    key={tool.label}
+                    type="button"
+                    onClick={() => setLectureContent((prev) => `${prev}${tool.snippet}`)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                  >
+                    + {tool.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {lecturePreviewMode ? (
+              <div className="max-h-64 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                {lectureContent.trim() ? (
+                  <MarkdownReader content={lectureContent} />
+                ) : (
+                  <p className="text-xs text-[var(--text-muted)]">Add Markdown content to preview how students will read it.</p>
+                )}
+              </div>
+            ) : (
+              <textarea
+                required
+                minLength={20}
+                maxLength={50000}
+                value={lectureContent}
+                onChange={(e) => setLectureContent(e.target.value)}
+                rows={6}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 font-mono text-xs"
+              />
+            )}
+          </div>
           {!editingLecture && (
             <div className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
