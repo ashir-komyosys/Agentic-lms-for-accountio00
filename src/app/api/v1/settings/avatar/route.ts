@@ -153,7 +153,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "UPLOAD_FAILED", message: "Could not upload profile photo." }, { status: 503 });
   }
 
-  await supabase.from("user_profiles").update({ avatar_url: storagePath }).eq("id", context.userId);
+  const { error: updateError } = await supabase
+    .from("user_profiles")
+    .update({ avatar_url: storagePath, updated_at: new Date().toISOString() })
+    .eq("id", context.userId);
+  if (updateError) {
+    return NextResponse.json({ error: "UPDATE_FAILED", message: "Could not save profile photo." }, { status: 503 });
+  }
   await supabase.from("audit_logs").insert({
     actor_user_id: context.userId,
     actor_role: context.primaryRole,
@@ -194,6 +200,12 @@ export async function DELETE() {
   if (profile?.avatar_url) {
     await supabase.storage.from("avatars").remove([profile.avatar_url]);
   }
-  await supabase.from("user_profiles").update({ avatar_url: null }).eq("id", context.userId);
+  const { error: clearError } = await supabase
+    .from("user_profiles")
+    .update({ avatar_url: null, updated_at: new Date().toISOString() })
+    .eq("id", context.userId);
+  if (clearError) {
+    return NextResponse.json({ error: "UPDATE_FAILED", message: "Could not remove profile photo." }, { status: 503 });
+  }
   return NextResponse.json({ avatarUrl: null });
 }

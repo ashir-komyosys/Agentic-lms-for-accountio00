@@ -132,6 +132,7 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
   const [data, setData] = useState<SettingsResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -247,6 +248,8 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
       setData((current) =>
         current ? { ...current, profile: { ...current.profile, avatarUrl: body.avatarUrl } } : current
       );
+      setAvatarLoadFailed(false);
+      window.dispatchEvent(new CustomEvent("accountio:user-avatar-updated", { detail: { avatarUrl: body.avatarUrl } }));
       setMessage("Profile photo updated.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Photo upload failed.");
@@ -265,6 +268,8 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
       setData((current) =>
         current ? { ...current, profile: { ...current.profile, avatarUrl: null } } : current
       );
+      setAvatarLoadFailed(false);
+      window.dispatchEvent(new CustomEvent("accountio:user-avatar-updated", { detail: { avatarUrl: null } }));
       setMessage("Profile photo removed.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not remove profile photo.");
@@ -354,11 +359,12 @@ export function UserSettingsWorkspace({ roleLabel }: { roleLabel: string }) {
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--primary-soft)] p-4">
               <div className="flex items-center gap-4">
-                {data.profile.avatarUrl ? (
+                {data.profile.avatarUrl && !avatarLoadFailed ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={data.profile.avatarUrl}
                     alt={`${data.profile.displayName || data.profile.fullName} profile photo`}
+                    onError={() => setAvatarLoadFailed(true)}
                     className="h-14 w-14 shrink-0 rounded-full border border-[var(--border)] object-cover"
                   />
                 ) : (

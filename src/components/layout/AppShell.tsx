@@ -88,6 +88,7 @@ type ShellCacheEntry = {
   reducedMotion?: boolean;
   sessionFetchedAt?: number;
   identity?: { name: string; email: string };
+  avatarUrl?: string | null;
   effectivePermissions?: string[];
   notificationsFetchedAt?: number;
   notifications?: ShellNotification[];
@@ -177,6 +178,8 @@ function WorkspaceShell({
   const sidebarRef = useRef<HTMLElement>(null);
   const scrollKey = `accountio:nav-scroll:${roleCode}`;
   const [identity, setIdentity] = useState(cachedShell?.identity ?? { name: userName, email: userEmail });
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(cachedShell?.avatarUrl ?? null);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [remoteSearchResults, setRemoteSearchResults] = useState<GlobalSearchItem[]>([]);
@@ -394,10 +397,14 @@ function WorkspaceShell({
             "reduce-motion",
             Boolean(data.settings.reducedMotion)
           );
+          const nextAvatarUrl = typeof data?.profile?.avatarUrl === "string" && data.profile.avatarUrl ? data.profile.avatarUrl : null;
+          setAvatarUrl(nextAvatarUrl);
+          setAvatarLoadFailed(false);
           const prev = shellBootstrapCache.get(cacheKey) ?? {};
           shellBootstrapCache.set(cacheKey, {
             ...prev,
             settingsFetchedAt: Date.now(),
+            avatarUrl: nextAvatarUrl,
             sidebarCollapsed: Boolean(data.settings.sidebarCollapsed),
             theme: data.settings.theme,
             reducedMotion: Boolean(data.settings.reducedMotion),
@@ -428,10 +435,19 @@ function WorkspaceShell({
         ...(settings?.reducedMotion !== undefined ? { reducedMotion: settings.reducedMotion } : {}),
       });
     };
+    const applyAvatarUpdate = (event: Event) => {
+      const nextUrl = (event as CustomEvent<{ avatarUrl?: string | null }>).detail?.avatarUrl ?? null;
+      setAvatarUrl(nextUrl);
+      setAvatarLoadFailed(false);
+      const prev = shellBootstrapCache.get(cacheKey) ?? {};
+      shellBootstrapCache.set(cacheKey, { ...prev, avatarUrl: nextUrl });
+    };
     window.addEventListener("accountio:user-settings-updated", applyUpdatedSettings);
+    window.addEventListener("accountio:user-avatar-updated", applyAvatarUpdate);
     return () => {
       active = false;
       window.removeEventListener("accountio:user-settings-updated", applyUpdatedSettings);
+      window.removeEventListener("accountio:user-avatar-updated", applyAvatarUpdate);
     };
   }, [cacheKey, hasFreshSettings, setTheme]);
 
@@ -842,15 +858,25 @@ function WorkspaceShell({
           <Link
             href={settingsHref}
             title="Profile & Settings"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-xs font-bold text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--primary)] text-xs font-bold text-white"
           >
-            {identity.name
-              .split(/\s+/)
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((p) => p[0])
-              .join("")
-              .toUpperCase() || "AC"}
+            {avatarUrl && !avatarLoadFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarUrl}
+                alt={identity.name}
+                onError={() => setAvatarLoadFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              identity.name
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((p) => p[0])
+                .join("")
+                .toUpperCase() || "AC"
+            )}
           </Link>
           {(!collapsed || isMobile) && (
             <Link href={settingsHref} className="min-w-0 flex-1">
@@ -1116,15 +1142,25 @@ function WorkspaceShell({
                 aria-label="Profile menu"
                 aria-expanded={profileMenuOpen}
                 title={`${identity.name} (${roleLabel})`}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--primary)]/25 bg-[var(--primary-subtle)] text-xs font-bold text-[var(--primary-accessible)] transition hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-white"
+                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[var(--primary)]/25 bg-[var(--primary-subtle)] text-xs font-bold text-[var(--primary-accessible)] transition hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-white"
               >
-                {identity.name
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((p) => p[0])
-                  .join("")
-                  .toUpperCase() || "AC"}
+                {avatarUrl && !avatarLoadFailed ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl}
+                    alt={identity.name}
+                    onError={() => setAvatarLoadFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  identity.name
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join("")
+                    .toUpperCase() || "AC"
+                )}
               </button>
               {profileMenuOpen && (
                 <div className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)] acc-animate-scale-in">
