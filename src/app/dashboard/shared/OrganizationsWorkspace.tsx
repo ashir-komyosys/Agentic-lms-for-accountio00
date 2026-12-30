@@ -47,6 +47,8 @@ export function OrganizationsWorkspace({ mode, readOnly = false, embedded = fals
   const [coordinatorName, setCoordinatorName] = useState("");
   const [coordinatorEmail, setCoordinatorEmail] = useState("");
   const [coordinatorPhone, setCoordinatorPhone] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Organization | null>(null);
+  const [deleteConfirmCode, setDeleteConfirmCode] = useState("");
 
   const load = useCallback(async () => {
     request.current?.abort();
@@ -379,8 +381,23 @@ export function OrganizationsWorkspace({ mode, readOnly = false, embedded = fals
                             <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ACTIVE")}>Reactivate</button>}
                           {["ACTIVE", "SUSPENDED"].includes(organization.status) &&
                             <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ARCHIVED")}>Archive</button>}
-                          {organization.status === "ARCHIVED" &&
-                            <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ACTIVE")}>Restore</button>}
+                          {organization.status === "ARCHIVED" && (
+                            <>
+                              <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ACTIVE")}>Restore</button>
+                              <button
+                                type="button"
+                                disabled={busy || loading}
+                                onClick={() => {
+                                  setErrorMsg("");
+                                  setDeleteConfirmCode("");
+                                  setDeleteTarget(organization);
+                                }}
+                                className="text-red-600 hover:underline dark:text-red-400"
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </td>
@@ -484,6 +501,71 @@ export function OrganizationsWorkspace({ mode, readOnly = false, embedded = fals
           </div>
         </form>
       </Card>}
+
+      {!readOnly && (
+        <Dialog
+          open={Boolean(deleteTarget)}
+          onClose={() => { if (!busy) setDeleteTarget(null); }}
+          title={deleteTarget ? `Permanently delete ${deleteTarget.name}` : "Delete institution"}
+          description="This permanently removes the archived institution. Institutions with linked users, batches, courses, or certificates cannot be deleted."
+        >
+          {deleteTarget && (
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setBusy(true);
+                setErrorMsg("");
+                setMessage("");
+                try {
+                  const res = await fetch("/api/v1/organizations", {
+                    method: "DELETE",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: deleteTarget.id }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) throw new Error(data.message ?? data.error ?? "Could not delete institution.");
+                  setOrganizations((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+                  setMessage(`${deleteTarget.name} was permanently deleted.`);
+                  setDeleteTarget(null);
+                } catch (err) {
+                  setErrorMsg(err instanceof Error ? err.message : "Could not delete institution.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="space-y-3.5 text-xs"
+            >
+              {errorMsg && <AlertBanner tone="error" role="alert">{errorMsg}</AlertBanner>}
+              <label className="acc-form-field">
+                Type <strong>{deleteTarget.shortCode}</strong> to confirm permanent deletion
+                <input
+                  required
+                  value={deleteConfirmCode}
+                  onChange={(e) => setDeleteConfirmCode(e.target.value)}
+                  placeholder={deleteTarget.shortCode}
+                />
+              </label>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDeleteTarget(null)}
+                  className="h-9 rounded-xl border border-[var(--border)] px-3.5 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || deleteConfirmCode.trim().toUpperCase() !== deleteTarget.shortCode.toUpperCase()}
+                  className="h-9 rounded-xl bg-red-600 px-4 font-semibold text-white transition hover:bg-red-700 disabled:opacity-45"
+                >
+                  {busy ? "Deleting…" : "Delete permanently"}
+                </button>
+              </div>
+            </form>
+          )}
+        </Dialog>
+      )}
     </div>
   );
 }

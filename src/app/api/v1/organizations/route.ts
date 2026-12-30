@@ -223,3 +223,58 @@ export async function PATCH(request: Request) {
   if (!row) return NextResponse.json({ error: "ORGANIZATION_OPERATION_FAILED" }, { status: 500 });
   return NextResponse.json({ mode: "supabase", simulated: false, organization: toWorkspaceOrganization(row) });
 }
+
+export async function DELETE(request: Request) {
+  const { context, errorCode } = await loadServerAuthContext();
+  if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+  if (context.primaryRole !== "SUPER_ADMIN") {
+    return NextResponse.json({ error: "FORBIDDEN", message: "Only Super Admin can permanently delete an institution." }, { status: 403 });
+  }
+
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "VALIDATION_ERROR", message: "Valid organization id is required." }, { status: 400 });
+  }
+
+  if (context.mode === "demo_mock") {
+    const store = getDemoStore();
+    const index = store.organizations.findIndex((item) => item.id === parsed.data.id);
+    if (index === -1) return NextResponse.json({ error: "ORGANIZATION_NOT_FOUND" }, { status: 404 });
+    const org = store.organizations[index];
+    if (org.status !== "ARCHIVED") {
+      return NextResponse.json({ error: "ARCHIVE_REQUIRED", message: "Archive this institution first before deleting it permanently." }, { status: 409 });
+    }
+    const inUse =
+      store.users.some((u) => u.organizationId === org.id) ||
+      store.enrollments.some((e) => e.organizationId === org.id) ||
+      store.batches.some((b) => b.organizationIds.includes(org.id));
+    if (inUse) {
+      return NextResponse.json({ error: "ORGANIZATION_IN_USE", message: "This institution has linked users, batches, or enrollments and cannot be permanently deleted." }, { status: 409 });
+    }
+    store.organizations.splice(index, 1);
+    appendDemoAuditLog(store, {
+      actorUserId: context.userId, actorRole: context.primaryRole,
+      action: "ORGANIZATION_DELETED", resourceType: "organizations", resourceId: org.id,
+      details: { name: org.name, shortCode: org.shortCode, simulated: true },
+    });
+    return NextResponse.json({ mode: "demo_mock", deleted: true, id: org.id });
+  }
+
+  if (!checkIntegrationReadiness().supabaseAdminConfigured) return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  const supabase = createSupabaseAdminClient();
+  const { error } = await supabase.rpc("delete_organization_for_super_admin", {
+    p_actor_user_id: context.userId,
+    p_organization_id: parsed.data.id,
+  });
+  if (error) {
+    if (error.message?.includes("ARCHIVE_REQUIRED")) {
+      return NextResponse.json({ error: "ARCHIVE_REQUIRED", message: "Archive this institution first before deleting it permanently." }, { status: 409 });
+    }
+    if (error.code === "23503" || error.message?.includes("ORGANIZATION_IN_USE")) {
+      return NextResponse.json({ error: "ORGANIZATION_IN_USE", message: "This institution has linked users, batches, courses, or certificates. Keep it archived instead." }, { status: 409 });
+    }
+    return mapOrganizationRpcError(error.code);
+  }
+  return NextResponse.json({ mode: "supabase", deleted: true, id: parsed.data.id });
+}
