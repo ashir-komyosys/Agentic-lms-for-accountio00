@@ -13,8 +13,6 @@ import {
   FileCheck2,
   HelpCircle,
   Layers,
-  MessageSquareText,
-  MoreHorizontal,
   Plus,
   QrCode,
   Search,
@@ -124,7 +122,6 @@ export function SuperAdminAcademicsWorkspace({
   const [modules, setModules] = useState<ModuleSummary[]>([]);
   const [modulesLoading, setModulesLoading] = useState(false);
   const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
-  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const [coursesLoading, setCoursesLoading] = useState(true);
   const [showFullCourseManager, setShowFullCourseManager] = useState(false);
 
@@ -577,7 +574,6 @@ export function SuperAdminAcademicsWorkspace({
                       ).length;
                       const weeks = course.durationWeeks ?? course.duration_weeks ?? 24;
                       const selected = selectedCourse?.id === course.id;
-                      const menuOpen = rowMenuId === course.id;
                       return (
                         <tr
                           key={course.id}
@@ -616,52 +612,28 @@ export function SuperAdminAcademicsWorkspace({
                             </StatusBadge>
                           </td>
                           <td
-                            className="relative px-4 py-3 text-right"
+                            className="px-4 py-3 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <button
-                              type="button"
-                              aria-label={`Actions for ${course.title}`}
-                              onClick={() => setRowMenuId(menuOpen ? null : course.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] hover:border-[var(--primary)]"
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-                            {menuOpen && (
-                              <div className="absolute right-4 top-12 z-30 w-48 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 text-left text-xs shadow-[var(--shadow-float)]">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedCourseId(course.id);
-                                    setRowMenuId(null);
-                                  }}
-                                  className="block w-full rounded-lg px-3 py-2 font-medium hover:bg-[var(--primary-soft)]"
-                                >
-                                  Inspect modules
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedCourseId(course.id);
-                                    setRowMenuId(null);
-                                    switchTab("curriculum");
-                                  }}
-                                  className="block w-full rounded-lg px-3 py-2 font-medium hover:bg-[var(--primary-soft)]"
-                                >
-                                  Manage curriculum
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRowMenuId(null);
-                                    setShowFullCourseManager(true);
-                                  }}
-                                  className="block w-full rounded-lg px-3 py-2 font-medium hover:bg-[var(--primary-soft)]"
-                                >
-                                  Edit / Publish / Archive
-                                </button>
-                              </div>
-                            )}
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCourseId(course.id);
+                                  switchTab("curriculum");
+                                }}
+                                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                              >
+                                Curriculum
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowFullCourseManager(true)}
+                                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                              >
+                                Edit / Publish
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
