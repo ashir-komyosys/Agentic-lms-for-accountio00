@@ -20,9 +20,9 @@ BEGIN
      owner_organization_id,source_course_id,(SELECT name FROM public.organizations WHERE id=k.owner_organization_id) AS "ownerName",
      controls(actor,k,'courses.create') AS "canEdit", controls(actor,k,'courses.publish') AS "canPublish",
      (controls(actor,k,'courses.create') OR controls(actor,k,'curriculum.manage')) AS "canAuthor",
-     (SELECT count(*)::int FROM public.modules m WHERE m.course_id=k.id AND m.archived_at IS NULL) AS "moduleCount",
-     (SELECT count(*)::int FROM public.lectures l WHERE l.course_id=k.id AND l.status<>'ARCHIVED') AS "lectureCount",
-     (SELECT count(*)::int FROM public.lectures l JOIN public.modules m ON m.id=l.module_id WHERE l.course_id=k.id AND m.archived_at IS NULL AND l.status='PUBLISHED') AS "publishedLectureCount"
+     (SELECT count(*)::int FROM public.modules md WHERE md.course_id=k.id AND md.archived_at IS NULL) AS "moduleCount",
+     (SELECT count(*)::int FROM public.lectures lc WHERE lc.course_id=k.id AND lc.status<>'ARCHIVED') AS "lectureCount",
+     (SELECT count(*)::int FROM public.lectures lc JOIN public.modules md ON md.id=lc.module_id WHERE lc.course_id=k.id AND md.archived_at IS NULL AND lc.status='PUBLISHED') AS "publishedLectureCount"
     FROM public.courses k WHERE (cid IS NULL OR k.id=cid) AND can_read(actor,k)
      AND (CASE WHEN payload->>'status'='ARCHIVED' THEN status='ARCHIVED'
        ELSE archived_at IS NULL AND status<>'ARCHIVED' AND (payload->>'status' IS NULL OR status::text=payload->>'status') END)
@@ -179,7 +179,7 @@ BEGIN
  ELSIF op='delete_module' THEN
   SELECT * INTO STRICT m FROM public.modules WHERE course_id=cid AND id=mid FOR UPDATE;
   IF EXISTS(SELECT FROM public.lectures WHERE module_id=mid AND status='PUBLISHED') THEN RAISE EXCEPTION 'MODULE_HAS_PUBLISHED'; END IF;
-  IF EXISTS(SELECT FROM public.lecture_progress p JOIN public.lectures l ON l.id=p.lecture_id WHERE l.module_id=mid)
+  IF EXISTS(SELECT FROM public.lecture_progress lp JOIN public.lectures lc ON lc.id=lp.lecture_id WHERE lc.module_id=mid)
    OR EXISTS(SELECT FROM public.scheduled_classes WHERE lecture_id IN (SELECT id FROM public.lectures WHERE module_id=mid))
    OR EXISTS(SELECT FROM public.assignments WHERE lecture_id IN (SELECT id FROM public.lectures WHERE module_id=mid))
    OR EXISTS(SELECT FROM public.quizzes WHERE lecture_id IN (SELECT id FROM public.lectures WHERE module_id=mid)) THEN
