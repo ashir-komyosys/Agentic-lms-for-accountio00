@@ -51,5 +51,6 @@ export async function academicRequest(context: ServerAuthContext, name: Academic
   if (reason === "LECTURE_LOCKED") return NextResponse.json({ error: "LECTURE_LOCKED", message: "Complete the prerequisites first." }, { status: 423 });
   if (Object.hasOwn(validation, reason)) return NextResponse.json({ error: reason, message: validation[reason] }, { status: 422 });
   if (code === "23514" || code === "23503" || code?.startsWith("22")) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 422 });
+  console.error("[academicRequest]", name, code, reason);
   return NextResponse.json({ error: "ACADEMIC_SERVICE_UNAVAILABLE", message: "Academic records are temporarily unavailable." }, { status: 503 });
 }
