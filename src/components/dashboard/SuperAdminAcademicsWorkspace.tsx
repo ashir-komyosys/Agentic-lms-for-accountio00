@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { CourseManager } from "@/components/dashboard/CourseManager";
 import { BatchManager } from "@/components/dashboard/BatchManager";
-import { EnrollmentManager } from "@/components/dashboard/EnrollmentManager";
 import { CurriculumEditor } from "@/components/dashboard/CurriculumEditor";
 import { AttendanceWorkspace } from "@/app/dashboard/shared/AttendanceWorkspace";
 import { ScheduleWorkspace } from "@/app/dashboard/shared/ScheduleWorkspace";
@@ -939,7 +938,6 @@ export function SuperAdminAcademicsWorkspace({
       {activeTab === "batches" && (
         <div className="space-y-6">
           <BatchManager isDemoMode={mode === "demo_mock"} />
-          <EnrollmentManager />
         </div>
       )}
 

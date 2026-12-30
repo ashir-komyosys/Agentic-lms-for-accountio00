@@ -21,13 +21,21 @@ type Enrollment = {
 };
 type Choice = { id: string; label: string; detail?: string; organizationIds?: string[] };
 
-export function EnrollmentManager() {
+export function EnrollmentManager({
+  fixedBatchId,
+  fixedBatchLabel,
+  onEnrolled,
+}: {
+  fixedBatchId?: string;
+  fixedBatchLabel?: string;
+  onEnrolled?: () => void;
+} = {}) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [batches, setBatches] = useState<Choice[]>([]);
   const [students, setStudents] = useState<Choice[]>([]);
   const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
   const [organizationId, setOrganizationId] = useState("");
-  const [batchId, setBatchId] = useState("");
+  const [batchId, setBatchId] = useState(fixedBatchId ?? "");
   const [studentId, setStudentId] = useState("");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [studentFilter, setStudentFilter] = useState("");
@@ -78,7 +86,16 @@ export function EnrollmentManager() {
     return () => window.removeEventListener("batches-updated", refresh);
   }, [load]);
 
-  const allocation = batches.find(b => b.id === batchId)?.organizationIds ?? [];
+  useEffect(() => {
+    if (fixedBatchId) {
+      setBatchId(fixedBatchId);
+      setOrganizationId("");
+      setStudentId("");
+      setSelectedStudentIds([]);
+    }
+  }, [fixedBatchId]);
+  const activeBatchId = fixedBatchId ?? batchId;
+  const allocation = batches.find(b => b.id === activeBatchId)?.organizationIds ?? [];
   const eligible = students.find(s => s.id === studentId)?.organizationIds?.filter(id => allocation.includes(id)) ?? [];
   const eligibleStudents = students.filter(
     (s) =>
@@ -109,7 +126,7 @@ export function EnrollmentManager() {
           const response = await fetch("/api/v1/enrollments", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ batchId, studentId: sid, organizationId: organizationId || undefined }),
+            body: JSON.stringify({ batchId: activeBatchId, studentId: sid, organizationId: organizationId || undefined }),
           });
           if (response.status === 409) {
             skippedCount += 1;
@@ -129,6 +146,7 @@ export function EnrollmentManager() {
       setOrganizationId("");
       setStudentId("");
       await load();
+      onEnrolled?.();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to enroll student.");
     } finally {
@@ -136,13 +154,21 @@ export function EnrollmentManager() {
     }
   };
 
+  const visibleEnrollments = fixedBatchId
+    ? enrollments.filter((e) => (e.batchId ?? e.batch_id) === fixedBatchId)
+    : live
+    ? enrollments
+    : enrollments.slice(0, 8);
+
   return (
-    <Card className="space-y-4 p-5">
-      <SectionHeader
-        icon={<Users className="h-4 w-4" />}
-        title="Student Enrollments"
-        description="Enroll active students in batches allocated to their organization."
-      />
+    <Card className={fixedBatchId ? "space-y-4 border-0 p-0 shadow-none" : "space-y-4 p-5"}>
+      {!fixedBatchId && (
+        <SectionHeader
+          icon={<Users className="h-4 w-4" />}
+          title="Student Enrollments"
+          description="Enroll active students in batches allocated to their organization."
+        />
+      )}
 
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
 
@@ -152,17 +178,26 @@ export function EnrollmentManager() {
           className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4"
         >
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-            <label className="acc-form-field">
-              Batch
-              <select required value={batchId} onChange={e => { setBatchId(e.target.value); setOrganizationId(""); setStudentId(""); setSelectedStudentIds([]); }}>
-                <option value="">Select a batch</option>
-                {batches.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.detail} · {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!fixedBatchId ? (
+              <label className="acc-form-field">
+                Batch
+                <select required value={batchId} onChange={e => { setBatchId(e.target.value); setOrganizationId(""); setStudentId(""); setSelectedStudentIds([]); }}>
+                  <option value="">Select a batch</option>
+                  {batches.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.detail} · {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div className="acc-form-field">
+                <span>Selected batch</span>
+                <div className="flex h-[42px] items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)]">
+                  {fixedBatchLabel ?? batches.find((b) => b.id === fixedBatchId)?.label ?? "Batch"}
+                </div>
+              </div>
+            )}
             <label className="acc-form-field">
               Single student (or multi-select below)
               <select value={studentId} onChange={e => { setStudentId(e.target.value); setOrganizationId(""); }}>
@@ -182,14 +217,21 @@ export function EnrollmentManager() {
               </select>
             </label>}
             <button
-              disabled={busy || !batches.length || !students.length || (!studentId && selectedStudentIds.length === 0)}
+              disabled={busy || !batches.length || !eligibleStudents.length || (!studentId && selectedStudentIds.length === 0)}
               className="h-[42px] self-end rounded-xl bg-[var(--primary)] px-5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-60"
             >
               {selectedStudentIds.length > 0 ? `Enroll ${selectedStudentIds.length} selected` : "Enroll student"}
             </button>
           </div>
 
-          {batchId && eligibleStudents.length > 0 && (
+          {activeBatchId && eligibleStudents.length === 0 && (
+            <AlertBanner tone="warning">
+              No active students found for this batch&apos;s allocated organization(s). Check{" "}
+              <strong>Users &amp; Approvals</strong> to ensure students are active and belong to the batch&apos;s organization.
+            </AlertBanner>
+          )}
+
+          {activeBatchId && eligibleStudents.length > 0 && (
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[var(--text-primary)]">
@@ -244,7 +286,7 @@ export function EnrollmentManager() {
         </form>
       )}
 
-      {live && <form className="flex flex-wrap items-center gap-3 text-xs" onSubmit={e => {
+      {live && !fixedBatchId && <form className="flex flex-wrap items-center gap-3 text-xs" onSubmit={e => {
         e.preventDefault();
         setOffset(0);
         setSearch(String(new FormData(e.currentTarget).get("search") ?? "").trim());
@@ -256,7 +298,7 @@ export function EnrollmentManager() {
         <button type="button" disabled={enrollments.length < 100} onClick={() => setOffset(offset + 100)}>Next</button>
       </form>}
       <div className="divide-y divide-[var(--border)]">
-        {(live ? enrollments : enrollments.slice(0, 8)).map((item) => {
+        {visibleEnrollments.map((item) => {
           const student = students.find(
             (choice) => choice.id === (item.studentId ?? item.student_id)
           );
