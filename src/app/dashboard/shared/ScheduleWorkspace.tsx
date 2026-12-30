@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, RefreshCw } from "lucide-react";
 import { Dialog, PromptDialog } from "@/components/ui/dialog";
 import {
@@ -103,6 +104,7 @@ export function ScheduleWorkspace({ role }: { role: Role }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [startedSessionId, setStartedSessionId] = useState<string | null>(null);
   const [filter, setFilter] = useState("UPCOMING");
   const [calendarDate, setCalendarDate] = useState(() => karachiDateKey(new Date()));
   const [batchId, setBatchId] = useState("");
@@ -233,6 +235,7 @@ export function ScheduleWorkspace({ role }: { role: Role }) {
   async function startAttendance(item: ClassItem) {
     setBusy(true);
     setMessage("");
+    setStartedSessionId(null);
     try {
       const response = await fetch("/api/v1/attendance", {
         method: "POST",
@@ -241,8 +244,11 @@ export function ScheduleWorkspace({ role }: { role: Role }) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? data.error ?? "Could not start attendance.");
+      if (data.session?.id) {
+        setStartedSessionId(String(data.session.id));
+      }
       setMessage(
-        `Live attendance started for ${item.title}. Open the attendance page to display the rotating QR code.`
+        `Live attendance started for ${item.title}.`
       );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not start attendance.");
@@ -278,7 +284,21 @@ export function ScheduleWorkspace({ role }: { role: Role }) {
         }
       />
 
-      {message && <AlertBanner tone="info">{message}</AlertBanner>}
+      {message && (
+        <AlertBanner tone="info">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{message}</span>
+            {startedSessionId && (
+              <Link
+                href={`/dashboard/teacher/attendance/lcd/${startedSessionId}`}
+                className="inline-flex items-center rounded-lg bg-[#191817] px-3 py-1 text-xs font-semibold text-white hover:bg-black"
+              >
+                Open classroom LCD →
+              </Link>
+            )}
+          </div>
+        </AlertBanner>
+      )}
 
       {payload.canManage && (
         <Card className="p-5">

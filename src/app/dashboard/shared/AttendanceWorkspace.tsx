@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import jsQR from "jsqr";
 import {
   CalendarDays,
@@ -198,6 +199,7 @@ export function AttendanceWorkspace({
 }: {
   role: "TEACHER" | "STUDENT" | "ORGANIZATION_COORDINATOR" | "ADMIN" | "SUPER_ADMIN";
 }) {
+  const router = useRouter();
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [records, setRecords] = useState<RecordItem[]>([]);
@@ -212,6 +214,9 @@ export function AttendanceWorkspace({
   const [progressBatchId, setProgressBatchId] = useState("ALL");
   const [progressFilter, setProgressFilter] = useState<"ALL" | "AT_RISK" | "ON_TRACK">("ALL");
   const [durationMinutes, setDurationMinutes] = useState<number>(10);
+  const [selectedClassId, setSelectedClassId] = useState<string>("");
+  const [startingSession, setStartingSession] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [rosterSessionId, setRosterSessionId] = useState<string>("");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = useState<"LATE" | "PRESENT" | "ABSENT" | "EXCUSED">("LATE");
@@ -260,8 +265,41 @@ export function AttendanceWorkspace({
   }, [load]);
 
   const activeSessions = sessions.filter(
-    (session) => session.status === "ACTIVE" && new Date(session.expiresAt).getTime() > Date.now()
+    (session) => session.status === "ACTIVE" && new Date(session.expiresAt).getTime() > nowMs
   );
+
+  useEffect(() => {
+    if (role === "STUDENT" || activeSessions.length === 0) return;
+    const tickTimer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const pollTimer = window.setInterval(() => void load(), 10_000);
+    return () => {
+      window.clearInterval(tickTimer);
+      window.clearInterval(pollTimer);
+    };
+  }, [role, activeSessions.length, load]);
+
+  const startableClasses = useMemo(() => {
+    return classes
+      .filter((item) => item.status === "SCHEDULED" || (demo && item.status === "IN_PROGRESS"))
+      .map((item) => {
+        const start = new Date(item.startsAt).getTime();
+        const end = new Date(item.endsAt).getTime();
+        const windowState: "LIVE" | "UPCOMING" | "ENDED" =
+          nowMs >= start && nowMs < end ? "LIVE" : nowMs < start ? "UPCOMING" : "ENDED";
+        return { ...item, windowState };
+      });
+  }, [classes, demo, nowMs]);
+
+  useEffect(() => {
+    if (!startableClasses.length) {
+      setSelectedClassId("");
+      return;
+    }
+    if (startableClasses.some((c) => c.id === selectedClassId)) return;
+    const live = startableClasses.find((c) => c.windowState === "LIVE");
+    const upcoming = startableClasses.find((c) => c.windowState === "UPCOMING");
+    setSelectedClassId((live ?? upcoming ?? startableClasses[0]).id);
+  }, [startableClasses, selectedClassId]);
   const attended = records.filter((record) =>
     ["PRESENT", "LATE", "MANUAL_PRESENT"].includes(record.status)
   ).length;
@@ -676,7 +714,35 @@ export function AttendanceWorkspace({
         </>
       ) : (
         <>
-          {canManage && (role === "TEACHER" || role === "SUPER_ADMIN" || role === "ADMIN") && (
+          {canManage && (role === "TEACHER" || role === "SUPER_ADMIN" || role === "ADMIN") && (() => {
+            const selectedClass = startableClasses.find((c) => c.id === selectedClassId);
+            const hasLiveClass = startableClasses.some((c) => c.windowState === "LIVE");
+            const nextUpcoming = startableClasses.find((c) => c.windowState === "UPCOMING");
+            const scheduleHref =
+              role === "TEACHER"
+                ? "/dashboard/teacher/schedules"
+                : role === "ADMIN"
+                ? "/dashboard/admin/schedules"
+                : "/dashboard/super-admin/schedules";
+
+            const handleStart = async (openLcdAfter: boolean) => {
+              if (!selectedClassId) {
+                setError("Choose a scheduled class first.");
+                return;
+              }
+              setStartingSession(true);
+              const res = await mutate({
+                action: "start_session",
+                scheduledClassId: selectedClassId,
+                ...(canCustomizeDuration ? { durationMinutes } : {}),
+              });
+              setStartingSession(false);
+              if (openLcdAfter && res?.session?.id) {
+                router.push(`/dashboard/teacher/attendance/lcd/${res.session.id}`);
+              }
+            };
+
+            return (
             <Card className="p-5">
               <SectionHeader
                 title="Start a class session"
@@ -687,23 +753,48 @@ export function AttendanceWorkspace({
                 }
                 action={demo && <StatusBadge tone="warning">DEMO ATTENDANCE</StatusBadge>}
               />
-              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_140px_auto]">
+
+              {!hasLiveClass && (
+                <AlertBanner tone="info" className="mt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span>
+                      {nextUpcoming
+                        ? `No class is live right now. Next scheduled class: ${nextUpcoming.courseName} (${nextUpcoming.batchName}) at ${new Date(nextUpcoming.startsAt).toLocaleString()}.`
+                        : "No scheduled classes are open for attendance right now. Schedule a class in Timetable first."}
+                    </span>
+                    <Link href={scheduleHref} className="font-semibold text-[var(--primary-accessible)] underline">
+                      Open Timetable →
+                    </Link>
+                  </div>
+                </AlertBanner>
+              )}
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_130px_auto_auto]">
                 <select
                   id="attendance-class"
-                  defaultValue=""
+                  value={selectedClassId}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
                   aria-label="Select scheduled class"
                   className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs"
                 >
                   <option value="" disabled>
                     Select an assigned class
                   </option>
-                  {classes
-                    .filter((item) => item.status === "SCHEDULED" || (demo && item.status === "IN_PROGRESS"))
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.courseName} · {item.batchName} · {item.lectureTitle}
+                  {startableClasses.map((item) => {
+                    const tag =
+                      item.windowState === "LIVE"
+                        ? "[LIVE NOW]"
+                        : item.windowState === "UPCOMING"
+                        ? "[UPCOMING]"
+                        : "[ENDED]";
+                    return (
+                      <option key={item.id} value={item.id} disabled={!demo && item.windowState === "ENDED"}>
+                        {tag} {item.courseName} · {item.batchName} · {item.lectureTitle} (
+                        {new Date(item.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–
+                        {new Date(item.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})
                       </option>
-                    ))}
+                    );
+                  })}
                 </select>
                 <label className="flex h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs">
                   <span className="text-[var(--text-muted)]">Mins</span>
@@ -720,27 +811,24 @@ export function AttendanceWorkspace({
                 </label>
                 <button
                   type="button"
-                  onClick={() => {
-                    const id = (
-                      document.getElementById("attendance-class") as HTMLSelectElement | null
-                    )?.value;
-                    if (id) {
-                      void mutate({
-                        action: "start_session",
-                        scheduledClassId: id,
-                        ...(canCustomizeDuration ? { durationMinutes } : {}),
-                      });
-                    } else {
-                      setError("Choose a scheduled class first.");
-                    }
-                  }}
-                  className="h-11 rounded-xl bg-[var(--primary)] px-5 text-xs font-bold text-white transition hover:bg-[var(--primary-hover)]"
+                  disabled={startingSession || !selectedClassId || (!demo && selectedClass?.windowState !== "LIVE")}
+                  onClick={() => void handleStart(true)}
+                  className="h-11 rounded-xl bg-[var(--primary)] px-4 text-xs font-bold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-45"
                 >
-                  Start attendance
+                  {startingSession ? "Starting…" : "Start & Open LCD"}
+                </button>
+                <button
+                  type="button"
+                  disabled={startingSession || !selectedClassId || (!demo && selectedClass?.windowState !== "LIVE")}
+                  onClick={() => void handleStart(false)}
+                  className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-muted)] disabled:opacity-45"
+                >
+                  Start only
                 </button>
               </div>
             </Card>
-          )}
+            );
+          })()}
 
           <Card className="p-5">
             <SectionHeader
@@ -785,10 +873,16 @@ export function AttendanceWorkspace({
                   <p className="mt-2.5 text-xs text-[var(--text-muted)] tabular-nums">
                     Code: <strong className="font-mono">{session.sessionCode}</strong> · Ends{" "}
                     {new Date(session.expiresAt).toLocaleTimeString()}
+                    {session.status === "ACTIVE" && new Date(session.expiresAt).getTime() > nowMs && (() => {
+                      const secs = Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - nowMs) / 1000));
+                      const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+                      const ss = String(secs % 60).padStart(2, "0");
+                      return <span className="ml-2 font-semibold text-[var(--primary-accessible)]">({mm}:{ss} left)</span>;
+                    })()}
                   </p>
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {session.status === "ACTIVE" && role === "TEACHER" && (
+                    {session.status === "ACTIVE" && canManage && (
                       <Link
                         href={`/dashboard/teacher/attendance/lcd/${session.id}`}
                         className="rounded-xl bg-[#191817] px-3.5 py-2 text-xs font-semibold text-white hover:bg-black"

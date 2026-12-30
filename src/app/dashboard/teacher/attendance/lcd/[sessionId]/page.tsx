@@ -6,7 +6,7 @@ export default async function AttendanceLcdSessionPage({
 }: {
   params: Promise<{ sessionId: string }>;
 }) {
-  const guard = await requireRoleWorkspace(["TEACHER"]);
+  const guard = await requireRoleWorkspace(["TEACHER", "SUPER_ADMIN", "ADMIN"]);
   if ("unconfigured" in guard) return guard.unconfigured;
   const { sessionId } = await params;
   if (!sessionId) {

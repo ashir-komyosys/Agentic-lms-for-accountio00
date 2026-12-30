@@ -1,5 +1,8 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Full-Proof Teacher Attendance Start & Live LCD Flow (`AttendanceWorkspace.tsx`, `ScheduleWorkspace.tsx`, `lcd/[sessionId]/page.tsx`)**:
+  - Added smart class window labeling (`[LIVE NOW]`, `[UPCOMING]`, `[ENDED]`) with auto-selection of live classes and next-class/Timetable guidance when no class is currently live.
+  - Added **Start & Open LCD** (auto-navigating directly to `/dashboard/teacher/attendance/lcd/[sessionId]`), **Start only**, 1-second live session countdowns, 10-second live check-in polling while sessions are active, direct `Open classroom LCD →` launch from Timetable, and LCD access for `TEACHER`, `ADMIN`, and `SUPER_ADMIN`.
 - **Phase C Admin Navigation & Teacher Read-Only Clarity (`RoleNav.tsx`, `CourseManager.tsx`)**:
   - Reorganized `ADMIN_NAV` into collapsible grouped 1-click sections (`People & Orgs`, `Academics`, `Credentials & AI`, `Communication`) pointing directly to existing Admin routes (`Users & Approvals`, `Organizations`, `Courses & Batches`, `Grading & Quizzes`, `Schedules & Attendance`, `Resources`, `Certificates`, `Reports`, `Research & Collaboration`, `Announcements & Alerts`).
   - Added a clear read-only info banner in `CourseManager.tsx` when `!canCreate` so read-only Teachers immediately understand their view-only curriculum scope.
