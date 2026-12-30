@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Calendar, ClipboardCheck, FolderOpen, HelpCircle, Layers, Users } from "lucide-react";
+import { BookOpen, ClipboardCheck, HelpCircle, Layers, Users } from "lucide-react";
 import { CourseManager } from "@/components/dashboard/CourseManager";
 import { BatchManager } from "@/components/dashboard/BatchManager";
 import { EnrollmentManager } from "@/components/dashboard/EnrollmentManager";
@@ -44,15 +44,18 @@ export function AdminAcademicsHub({ initialTab = "courses" }: { initialTab?: Aca
         <TeacherTabBar
           active={tab}
           onChange={switchTab}
-          tabs={[
-            { id: "courses", label: "Courses", icon: <BookOpen className="h-3.5 w-3.5" /> },
-            { id: "batches", label: "Batches", icon: <Layers className="h-3.5 w-3.5" /> },
-            { id: "enrollments", label: "Enrollments", icon: <Users className="h-3.5 w-3.5" /> },
-            { id: "assignments", label: "Submissions & Grading", icon: <ClipboardCheck className="h-3.5 w-3.5" /> },
-            { id: "quizzes", label: "Quizzes & Resets", icon: <HelpCircle className="h-3.5 w-3.5" /> },
-            { id: "schedule", label: "Timetable & Attendance", icon: <Calendar className="h-3.5 w-3.5" /> },
-            { id: "resources", label: "Resources", icon: <FolderOpen className="h-3.5 w-3.5" /> },
-          ]}
+          tabs={
+            tab === "assignments" || tab === "quizzes"
+              ? [
+                  { id: "assignments", label: "Submissions & Grading", icon: <ClipboardCheck className="h-3.5 w-3.5" /> },
+                  { id: "quizzes", label: "Quizzes & Resets", icon: <HelpCircle className="h-3.5 w-3.5" /> },
+                ]
+              : [
+                  { id: "courses", label: "Courses", icon: <BookOpen className="h-3.5 w-3.5" /> },
+                  { id: "batches", label: "Batches", icon: <Layers className="h-3.5 w-3.5" /> },
+                  { id: "enrollments", label: "Enrollments", icon: <Users className="h-3.5 w-3.5" /> },
+                ]
+          }
         />
       </div>
 

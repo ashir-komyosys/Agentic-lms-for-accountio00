@@ -104,9 +104,11 @@ export function OrgAcademicsHub({
         </div>
       </div>
 
-      {activeTab === "attendance" && <AttendanceWorkspace role="ORGANIZATION_COORDINATOR" />}
-      {activeTab === "timetable" && <ScheduleWorkspace role="ORGANIZATION_COORDINATOR" />}
-      {activeTab === "resources" && <ResourcesWorkspace role="ORGANIZATION_COORDINATOR" />}
+      <div key={activeTab} className="acc-animate-fade-up">
+        {activeTab === "attendance" && <AttendanceWorkspace role="ORGANIZATION_COORDINATOR" />}
+        {activeTab === "timetable" && <ScheduleWorkspace role="ORGANIZATION_COORDINATOR" />}
+        {activeTab === "resources" && <ResourcesWorkspace role="ORGANIZATION_COORDINATOR" />}
+      </div>
       {activeTab === "projects" && (
         <div className="space-y-4">
           {canGroupProjects && canResearch && (
