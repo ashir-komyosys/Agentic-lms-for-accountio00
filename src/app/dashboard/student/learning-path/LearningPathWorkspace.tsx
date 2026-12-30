@@ -229,9 +229,6 @@ export function LearningPathWorkspace() {
     }
   }
 
-  const fileResources = (selected?.resources ?? []).filter((r) => r.resourceType !== "NOTE");
-  const noteResources = (selected?.resources ?? []).filter((r) => r.resourceType === "NOTE");
-
   return (
     <div className="space-y-5">
       {/* Compact Course Banner */}
@@ -311,7 +308,7 @@ export function LearningPathWorkspace() {
       {message && <AlertBanner tone="info">{message}</AlertBanner>}
 
       {loading ? (
-        <div className="grid gap-5 xl:grid-cols-[270px_minmax(0,1fr)_270px]">
+        <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)_240px]">
           <SkeletonBlock className="h-96 w-full" />
           <SkeletonBlock className="h-96 w-full" />
           <SkeletonBlock className="h-96 w-full" />
@@ -325,7 +322,7 @@ export function LearningPathWorkspace() {
           </p>
         </Card>
       ) : (
-        <div className="grid gap-5 xl:grid-cols-[270px_minmax(0,1fr)_270px] xl:items-start">
+        <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)_240px] xl:items-start">
           {/* LEFT: Course Outline */}
           <Card className={cn("p-4", !mobileOutlineOpen && "hidden xl:block")}>
             <div className="mb-3 flex items-center justify-between">
@@ -513,8 +510,8 @@ export function LearningPathWorkspace() {
                       />
                     </article>
 
-                    {/* Compact Materials Preview under Lesson */}
-                    {Boolean(fileResources.length) && (
+                    {/* Compact Materials & Reading Notes List under Lesson (full notes open in Materials tab) */}
+                    {Boolean((selected.resources ?? []).length) && (
                       <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
                         <div className="mb-2.5 flex items-center justify-between">
                           <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
@@ -529,15 +526,27 @@ export function LearningPathWorkspace() {
                           </button>
                         </div>
                         <div className="divide-y divide-[var(--border)]">
-                          {fileResources.slice(0, 4).map((res) => (
+                          {(selected.resources ?? []).slice(0, 4).map((res) => (
                             <div key={res.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
                               <div className="flex min-w-0 items-center gap-2">
-                                <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                                {res.resourceType === "NOTE" ? (
+                                  <StickyNote className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                                ) : (
+                                  <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                                )}
                                 <span className="truncate font-semibold text-[var(--text-primary)]">
                                   {res.fileName || res.title}
                                 </span>
                               </div>
-                              {res.resourceType === "URL" && res.resourceUrl ? (
+                              {res.resourceType === "NOTE" ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setLessonTab("materials")}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
+                                >
+                                  <Eye className="h-3 w-3" /> Read note
+                                </button>
+                              ) : res.resourceType === "URL" && res.resourceUrl ? (
                                 <a
                                   href={res.resourceUrl}
                                   target="_blank"
@@ -573,20 +582,6 @@ export function LearningPathWorkspace() {
                         </div>
                       </div>
                     )}
-
-                    {/* Formatted Reading Notes */}
-                    {noteResources.map((note) => (
-                      <div
-                        key={note.id}
-                        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
-                      >
-                        <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[var(--primary-accessible)]">
-                          <StickyNote className="h-4 w-4" />
-                          {note.title}
-                        </div>
-                        {note.noteContent && <MarkdownReader content={note.noteContent} />}
-                      </div>
-                    ))}
                   </div>
                 ) : (
                   <div className="mt-5 space-y-3">
@@ -671,24 +666,24 @@ export function LearningPathWorkspace() {
                 )}
 
                 {/* Bottom Lesson Stepper */}
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border)] pt-4">
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
                   <button
                     type="button"
                     disabled={!previousLecture || !previousLecture.unlocked}
                     onClick={() => previousLecture && setSelectedLectureId(previousLecture.id)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--primary)] disabled:opacity-45"
+                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--primary)] disabled:opacity-45"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Previous lesson
+                    Previous
                   </button>
 
                   <button
                     type="button"
                     disabled={selected.activityCompleted || selected.completed || saving}
                     onClick={() => void completeActivity()}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-3.5 w-3.5" />
                     {selected.activityCompleted || selected.completed
                       ? "Activity complete"
                       : saving
@@ -700,9 +695,9 @@ export function LearningPathWorkspace() {
                     type="button"
                     disabled={!nextLecture || !nextLecture.unlocked}
                     onClick={() => nextLecture && setSelectedLectureId(nextLecture.id)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--primary)] disabled:opacity-45"
+                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--primary)] disabled:opacity-45"
                   >
-                    Next lesson
+                    Next
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
