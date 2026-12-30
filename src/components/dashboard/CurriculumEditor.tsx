@@ -91,11 +91,13 @@ export function CurriculumEditor({
   const [lectureVideoUrl, setLectureVideoUrl] = useState("");
   const [lectureContent, setLectureContent] = useState("");
   const [prior, setPrior] = useState("");
+  const [lectureInitialFile, setLectureInitialFile] = useState<File | null>(null);
+  const [lectureInitialAllowDownload, setLectureInitialAllowDownload] = useState(true);
 
   // Material modal state (PPTX, PDF, MP4, Link, Note per lecture)
   const [materialLecture, setMaterialLecture] = useState<Lecture | null>(null);
   const [matType, setMatType] = useState<"FILE" | "URL" | "NOTE">("FILE");
-  const [matCategory, setMatCategory] = useState("Lecture slides (PPTX / PDF)");
+  const [matCategory, setMatCategory] = useState("Lecture Slides (PPTX / PDF)");
   const [matDescription, setMatDescription] = useState("");
   const [matFile, setMatFile] = useState<File | null>(null);
   const [matUrl, setMatUrl] = useState("");
@@ -210,7 +212,18 @@ export function CurriculumEditor({
     setLectureVideoUrl("");
     setLectureContent("");
     setPrior("");
+    setLectureInitialFile(null);
+    setLectureInitialAllowDownload(true);
     setLectureModalOpen(true);
+  }
+
+  function detectCategoryForFile(fileName: string) {
+    const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+    if (ext === "mp4" || ext === "webm" || ext === "mp3" || ext === "wav") return "Lecture Video (MP4 / WebM)";
+    if (ext === "ipynb" || ext === "py" || ext === "json") return "Code & Notebook (.ipynb / .py)";
+    if (ext === "csv" || ext === "xlsx" || ext === "zip") return "Dataset / Archive (.csv / .zip)";
+    if (ext === "md" || ext === "txt" || ext === "docx") return "Reading & Notes";
+    return "Lecture Slides (PPTX / PDF)";
   }
 
   function openEditLectureModal(lec: Lecture) {
@@ -625,27 +638,62 @@ export function CurriculumEditor({
       <Dialog
         open={lectureModalOpen}
         onClose={() => !busy && setLectureModalOpen(false)}
+        maxWidth="max-w-2xl"
         title={editingLecture ? "Edit lecture" : "Add lecture"}
-        description="Add lecture notes, video URL (YouTube, Vimeo, MP4), and prerequisite ordering."
+        description="Add lecture notes, video URL (YouTube, Vimeo, MP4), optional initial PPTX/PDF/MP4 file, and prerequisite ordering."
       >
         <form
           onSubmit={async (e) => {
-            const ok = await submitCurriculum(
-              e,
-              editingLecture ? "edit_lecture" : "create_lecture",
-              {
-                lectureId: editingLecture || undefined,
-                prerequisiteLectureId: prior || null,
-                moduleId,
-                lectureNumber,
-                weekNumber,
-                title: lectureTitle,
-                contentMarkdown: lectureContent,
-                videoUrl: lectureVideoUrl.trim() || null,
-                durationMinutes: editingLecture ? undefined : 180,
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            setNotice(null);
+            try {
+              const res = await fetch("/api/v1/curriculum", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: editingLecture ? "edit_lecture" : "create_lecture",
+                  courseId,
+                  lectureId: editingLecture || undefined,
+                  prerequisiteLectureId: prior || null,
+                  moduleId,
+                  lectureNumber,
+                  weekNumber,
+                  title: lectureTitle,
+                  contentMarkdown: lectureContent,
+                  videoUrl: lectureVideoUrl.trim() || null,
+                  durationMinutes: editingLecture ? undefined : 180,
+                }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.message ?? "Curriculum update failed.");
+
+              const targetLectureId = editingLecture || data.lecture?.id;
+              if (!editingLecture && lectureInitialFile && targetLectureId) {
+                const fd = new FormData();
+                fd.set("action", "upload");
+                fd.set("courseId", courseId);
+                fd.set("entityType", "LECTURE");
+                fd.set("entityId", String(targetLectureId));
+                fd.set("category", detectCategoryForFile(lectureInitialFile.name));
+                fd.set("description", lectureInitialFile.name);
+                fd.set("publicationStatus", "PUBLISHED");
+                fd.set("allowDownload", String(lectureInitialAllowDownload));
+                fd.set("file", lectureInitialFile);
+                const upRes = await fetch("/api/v1/resources", { method: "POST", body: fd });
+                if (!upRes.ok) {
+                  const upErr = await upRes.json().catch(() => ({}));
+                  setNotice(`Lecture created, but file upload failed: ${upErr.message ?? upErr.error ?? "Upload error"}`);
+                }
               }
-            );
-            if (ok) setLectureModalOpen(false);
+              await load();
+              setLectureModalOpen(false);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Curriculum update failed.");
+            } finally {
+              setBusy(false);
+            }
           }}
           className="space-y-3.5 text-xs"
         >
@@ -711,6 +759,40 @@ export function CurriculumEditor({
               rows={5}
             />
           </label>
+          {!editingLecture && (
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Attach initial slides or video (optional · PPTX, PDF, MP4)
+                </span>
+                <label className="flex items-center gap-1.5 text-[11px] font-medium">
+                  <input
+                    type="checkbox"
+                    checked={lectureInitialAllowDownload}
+                    onChange={(e) => setLectureInitialAllowDownload(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[var(--primary)]"
+                  />
+                  Allow student download
+                </label>
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] px-3 py-2 hover:border-[var(--primary)]">
+                <span className="truncate text-[var(--text-secondary)]">
+                  {lectureInitialFile
+                    ? `${lectureInitialFile.name} (${Math.max(1, Math.round(lectureInitialFile.size / 1024))} KB)`
+                    : "Choose a .pptx, .pdf, .mp4, .ipynb, or .zip file (or add more later via Materials)"}
+                </span>
+                <span className="shrink-0 rounded-lg bg-[var(--primary-soft)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)]">
+                  Browse
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mp3,.wav,.csv,.xlsx,.json,.zip,.py,.ipynb,.txt,.md"
+                  onChange={(e) => setLectureInitialFile(e.currentTarget.files?.[0] ?? null)}
+                />
+              </label>
+            </div>
+          )}
           {live && (
             <label className="acc-form-field">
               Prerequisite lecture
@@ -750,12 +832,13 @@ export function CurriculumEditor({
       <Dialog
         open={Boolean(materialLecture)}
         onClose={() => !busy && setMaterialLecture(null)}
+        maxWidth="max-w-2xl"
         title={materialLecture ? `Materials: ${materialLecture.title}` : "Lecture materials"}
         description="Attach slides (PPTX, PDF), videos (MP4), external links, or notes and control whether students can download files."
       >
         {materialLecture && (
           <div className="space-y-4 text-xs">
-            <form onSubmit={submitMaterial} className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5">
+            <form onSubmit={submitMaterial} className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
@@ -767,7 +850,12 @@ export function CurriculumEditor({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setMatType(opt.id)}
+                    onClick={() => {
+                      setMatType(opt.id);
+                      if (opt.id === "URL") setMatCategory("External Reference");
+                      else if (opt.id === "NOTE") setMatCategory("Reading & Notes");
+                      else setMatCategory("Lecture Slides (PPTX / PDF)");
+                    }}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-semibold ${
                       matType === opt.id
                         ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-accessible)]"
@@ -783,13 +871,14 @@ export function CurriculumEditor({
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <label className="acc-form-field">
                   Category
-                  <input
-                    required
-                    minLength={2}
-                    maxLength={60}
-                    value={matCategory}
-                    onChange={(e) => setMatCategory(e.target.value)}
-                  />
+                  <select value={matCategory} onChange={(e) => setMatCategory(e.target.value)}>
+                    <option value="Lecture Slides (PPTX / PDF)">Lecture Slides (PPTX / PDF)</option>
+                    <option value="Lecture Video (MP4 / WebM)">Lecture Video (MP4 / WebM)</option>
+                    <option value="Reading & Notes">Reading &amp; Notes</option>
+                    <option value="Code & Notebook (.ipynb / .py)">Code &amp; Notebook (.ipynb / .py)</option>
+                    <option value="Dataset / Archive (.csv / .zip)">Dataset / Archive (.csv / .zip)</option>
+                    <option value="External Reference">External Reference</option>
+                  </select>
                 </label>
                 <label className="acc-form-field">
                   Title / Description
@@ -803,12 +892,35 @@ export function CurriculumEditor({
               </div>
 
               {matType === "FILE" && (
-                <label className="acc-form-field">
-                  Choose file (.pptx, .pdf, .mp4, .webm, .docx, .ipynb, .zip)
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 hover:border-[var(--primary)]">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[var(--text-primary)]">
+                      {matFile ? matFile.name : "Choose a file (.pptx, .pdf, .mp4, .webm, .docx, .ipynb, .zip)"}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {matFile
+                        ? `${Math.max(1, Math.round(matFile.size / 1024))} KB selected`
+                        : "Click to browse from your computer"}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-[var(--primary-soft)] px-3 py-1.5 font-semibold text-[var(--primary-accessible)]">
+                    Browse file
+                  </span>
                   <input
                     type="file"
-                    required
-                    onChange={(e) => setMatFile(e.currentTarget.files?.[0] ?? null)}
+                    required={!matFile}
+                    className="hidden"
+                    accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mp3,.wav,.csv,.xlsx,.json,.zip,.py,.ipynb,.txt,.md"
+                    onChange={(e) => {
+                      const picked = e.currentTarget.files?.[0] ?? null;
+                      setMatFile(picked);
+                      if (picked) {
+                        setMatCategory(detectCategoryForFile(picked.name));
+                        if (!matDescription.trim()) {
+                          setMatDescription(picked.name.replace(/\.[^.]+$/, ""));
+                        }
+                      }
+                    }}
                   />
                 </label>
               )}
