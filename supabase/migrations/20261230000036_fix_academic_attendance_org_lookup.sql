@@ -52,8 +52,8 @@ BEGIN
     'classes',coalesce((SELECT jsonb_agg(visible ORDER BY "startsAt") FROM visible),'[]'),
     'sessions',coalesce((SELECT jsonb_agg(sessions ORDER BY "startedAt" DESC) FROM sessions),'[]'),
     'canManage',kind IN ('SUPER_ADMIN','ADMIN','TEACHER') AND EXISTS(SELECT FROM visible),
-    'canCorrect',(kind='SUPER_ADMIN' OR EXISTS(SELECT FROM visible v WHERE batch_access(actor,v."batchId",'attendance.correct') OR assigned(actor,v."batchId",'attendance.correct'))),
-    'canCustomizeDuration',(kind='SUPER_ADMIN' OR EXISTS(SELECT FROM visible v WHERE batch_access(actor,v."batchId",'attendance.duration.customize') OR assigned(actor,v."batchId",'attendance.duration.customize'))),
+    'canCorrect',(kind='SUPER_ADMIN' OR EXISTS(SELECT FROM visible vis WHERE batch_access(actor,vis."batchId",'attendance.correct') OR assigned(actor,vis."batchId",'attendance.correct'))),
+    'canCustomizeDuration',(kind='SUPER_ADMIN' OR EXISTS(SELECT FROM visible vis WHERE batch_access(actor,vis."batchId",'attendance.duration.customize') OR assigned(actor,vis."batchId",'attendance.duration.customize'))),
     'canExport',(kind='SUPER_ADMIN' OR permitted(actor,'reports.export',actor_org) OR EXISTS(SELECT FROM roster r WHERE permitted(actor,'reports.export',r.organization_id))),
     'roster',CASE WHEN kind='STUDENT' THEN '[]'::jsonb ELSE coalesce((SELECT jsonb_agg(jsonb_build_object(
       'batchId',r.batch_id,'batchName',b.name,'courseName',c.title,'studentId',r.student_id,'studentName',p.full_name,'studentEmail',p.email) ORDER BY p.full_name)
