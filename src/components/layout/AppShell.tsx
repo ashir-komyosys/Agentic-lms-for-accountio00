@@ -114,6 +114,7 @@ const ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
   "learning-path": "My Learning",
   assessments: "Assessments",
   "schedule-attendance": "Schedule & Attendance",
+  projects: "My Projects",
   progress: "My Progress",
   assignments: "Assignments",
   quizzes: "Quizzes",

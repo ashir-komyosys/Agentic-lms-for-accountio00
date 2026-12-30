@@ -285,8 +285,9 @@ export async function POST(request: Request) {
     .select("id,request_type,organization_id,applicant_user_id")
     .eq("id", requestId);
   if (context.primaryRole === "ORGANIZATION_COORDINATOR") {
-    lookup = lookup.in("organization_id", context.subject.activeOrgMemberships)
-      .eq("assigned_reviewer_role", context.primaryRole).eq("request_type", "STUDENT_APPLICATION");
+    lookup = lookup
+      .in("organization_id", context.subject.activeOrgMemberships)
+      .in("request_type", ["STUDENT_APPLICATION", "QUIZ_RESET"]);
   }
   const { data: reqRow, error } = await lookup.maybeSingle();
   if (error) return NextResponse.json({ error: "QUERY_FAILED" }, { status: 503 });

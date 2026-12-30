@@ -465,10 +465,10 @@ export async function postSupabaseCertificateAction(
 
     const [{ data: student }, { data: course }, { data: enrollment }, { data: org }] = await Promise.all([
       supabase.from("user_profiles").select("id, full_name").eq("id", reqRow.student_id).single(),
-      supabase.from("courses").select("id, title, duration_weeks").eq("id", reqRow.course_id).single(),
+      supabase.from("courses").select("id, title, duration_weeks, training_hours").eq("id", reqRow.course_id).single(),
       supabase
         .from("enrollments")
-        .select("roll_or_registration_number")
+        .select("status, roll_or_registration_number")
         .eq("student_id", reqRow.student_id)
         .eq("batch_id", reqRow.batch_id)
         .maybeSingle(),
@@ -476,6 +476,28 @@ export async function postSupabaseCertificateAction(
         ? supabase.from("organizations").select("name").eq("id", reqRow.organization_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
+
+    if (!enrollment || enrollment.status !== "COMPLETED") {
+      return NextResponse.json(
+        { error: "NOT_ELIGIBLE", message: "Student must complete the course enrollment before credential issuance." },
+        { status: 409 }
+      );
+    }
+
+    if (reqRow.request_scope === "INTERNSHIP_LETTER" || reqRow.request_scope === "BOTH") {
+      const { data: approvedContrib } = await supabase
+        .from("research_contributions")
+        .select("id")
+        .eq("contributor_id", reqRow.student_id)
+        .eq("review_status", "APPROVED")
+        .limit(1);
+      if (!approvedContrib?.length) {
+        return NextResponse.json(
+          { error: "NOT_ELIGIBLE", message: "Internship letter requires at least one approved practical project contribution." },
+          { status: 409 }
+        );
+      }
+    }
 
     const regNo = manualReg || enrollment?.roll_or_registration_number || null;
     const docTypes: DocumentType[] =
@@ -492,7 +514,7 @@ export async function postSupabaseCertificateAction(
       const verificationCode = prefix + crypto.randomBytes(5).toString("hex").toUpperCase();
       const durationWeeks = course?.duration_weeks ?? 12;
       const durationLabel = `${durationWeeks} weeks`;
-      const trainingHours = durationWeeks * 10;
+      const trainingHours = course?.training_hours ?? durationWeeks * 10;
 
       const { data: cert, error } = await supabase
         .from("certificates")

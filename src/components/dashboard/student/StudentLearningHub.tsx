@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import { BookOpen, FileCheck2, FlaskConical, FolderKanban, MessageSquareText } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, FileCheck2, FolderKanban, MessageSquareText } from "lucide-react";
 import { LearningPathWorkspace } from "@/app/dashboard/student/learning-path/LearningPathWorkspace";
 import { ResourcesWorkspace } from "@/app/dashboard/shared/ResourcesWorkspace";
-import { ResearchWorkspace } from "@/app/dashboard/shared/ResearchWorkspace";
-import { GroupProjectWorkspace } from "@/components/dashboard/GroupProjectWorkspace";
 import { DiscussionWorkspace } from "@/components/dashboard/DiscussionWorkspace";
+import { Card } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
-type LearningTab = "lectures" | "resources" | "projects" | "discussions";
+type LearningTab = "lectures" | "resources" | "discussions" | "projects";
 
 interface StudentLearningHubProps {
   canGroupProjects?: boolean;
@@ -18,33 +18,18 @@ interface StudentLearningHubProps {
 }
 
 export function StudentLearningHub({
-  canGroupProjects = true,
-  canResearch = true,
   canDiscussions = true,
 }: StudentLearningHubProps) {
   const [activeTab, setActiveTab] = useState<LearningTab>(() => {
     if (typeof window === "undefined") return "lectures";
     const tab = new URLSearchParams(window.location.search).get("tab");
-    if (tab === "resources" || tab === "projects" || tab === "discussions") return tab;
+    if (tab === "resources" || tab === "discussions" || tab === "projects") return tab;
     return "lectures";
-  });
-
-  const [projectSubTab, setProjectSubTab] = useState<"group" | "research">(() => {
-    if (typeof window === "undefined") return "group";
-    return new URLSearchParams(window.location.search).get("projectTab") === "research"
-      ? "research"
-      : "group";
   });
 
   const tabs: Array<{ id: LearningTab; label: string; icon: React.ReactNode; visible: boolean }> = [
     { id: "lectures", label: "Lectures", icon: <BookOpen className="h-4 w-4" />, visible: true },
     { id: "resources", label: "Resources", icon: <FileCheck2 className="h-4 w-4" />, visible: true },
-    {
-      id: "projects",
-      label: "Projects",
-      icon: <FolderKanban className="h-4 w-4" />,
-      visible: canGroupProjects || canResearch,
-    },
     {
       id: "discussions",
       label: "Discussions",
@@ -104,46 +89,25 @@ export function StudentLearningHub({
       {activeTab === "lectures" && <LearningPathWorkspace />}
       {activeTab === "resources" && <ResourcesWorkspace role="STUDENT" />}
       {activeTab === "projects" && (
-        <div className="space-y-4">
-          {canGroupProjects && canResearch && (
-            <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
-              <button
-                type="button"
-                onClick={() => setProjectSubTab("group")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                  projectSubTab === "group"
-                    ? "bg-[var(--primary-soft)] text-[var(--primary-accessible)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                <FolderKanban className="h-3.5 w-3.5" />
-                Group Projects
-              </button>
-              <button
-                type="button"
-                onClick={() => setProjectSubTab("research")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                  projectSubTab === "research"
-                    ? "bg-[var(--primary-soft)] text-[var(--primary-accessible)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                <FlaskConical className="h-3.5 w-3.5" />
-                Research Tasks
-              </button>
+        <Card className="flex flex-wrap items-center justify-between gap-4 p-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">
+              <FolderKanban className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Projects have moved to My Projects</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Access AI Munshi, OfficeSight, and team projects directly from the main navigation.
+              </p>
             </div>
-          )}
-
-          {projectSubTab === "group" && canGroupProjects ? (
-            <GroupProjectWorkspace role="STUDENT" />
-          ) : canResearch ? (
-            <ResearchWorkspace role="STUDENT" />
-          ) : (
-            <GroupProjectWorkspace role="STUDENT" />
-          )}
-        </div>
+          </div>
+          <Link
+            href="/dashboard/student/projects"
+            className="inline-flex h-10 items-center rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-white hover:bg-[var(--primary-hover)]"
+          >
+            Open My Projects →
+          </Link>
+        </Card>
       )}
       {activeTab === "discussions" && canDiscussions && <DiscussionWorkspace role="STUDENT" />}
     </div>

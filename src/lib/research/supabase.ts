@@ -116,11 +116,16 @@ export async function getSupabaseResearchWorkspace(context: ServerAuthContext) {
   const projectMap = new Map(allProjects.map((p) => [p.id, p]));
 
   const reviewerIdsByTask = new Map<string, string[]>();
+  const contributorIdsByTask = new Map<string, string[]>();
   for (const row of allAssignments) {
     if (row.assignment_role === "REVIEWER") {
       const list = reviewerIdsByTask.get(row.task_id) ?? [];
       list.push(row.user_id);
       reviewerIdsByTask.set(row.task_id, list);
+    } else if (row.assignment_role === "CONTRIBUTOR") {
+      const list = contributorIdsByTask.get(row.task_id) ?? [];
+      list.push(row.user_id);
+      contributorIdsByTask.set(row.task_id, list);
     }
   }
 
@@ -141,10 +146,14 @@ export async function getSupabaseResearchWorkspace(context: ServerAuthContext) {
   const canViewTask = (task: { id: string; organization_id: string; status: string }) => {
     if (canManageOrg(task.organization_id) || canReviewTask(task)) return true;
     if (context.primaryRole !== "STUDENT" || task.status !== "OPEN") return false;
-    return (
-      context.subject.activeOrgMemberships.includes(task.organization_id) &&
-      authorizeAction(context, "research.contribute", { organizationId: task.organization_id }).allowed
-    );
+    if (
+      !context.subject.activeOrgMemberships.includes(task.organization_id) ||
+      !authorizeAction(context, "research.contribute", { organizationId: task.organization_id }).allowed
+    ) {
+      return false;
+    }
+    const assignedContributors = contributorIdsByTask.get(task.id);
+    return !assignedContributors?.length || assignedContributors.includes(context.userId);
   };
 
   const visibleTasks = allTasks.filter(canViewTask);
@@ -433,6 +442,14 @@ export async function submitSupabaseContribution(
   ) {
     return scopeUnavailable("FORBIDDEN");
   }
+  const { data: taskContributors } = await supabase
+    .from("research_task_assignments")
+    .select("user_id")
+    .eq("task_id", task.id)
+    .eq("assignment_role", "CONTRIBUTOR");
+  if (taskContributors?.length && !taskContributors.some((row) => row.user_id === context.userId)) {
+    return scopeUnavailable("FORBIDDEN");
+  }
   if (task.status !== "OPEN" || (task.due_at && new Date(task.due_at).getTime() < Date.now())) {
     return NextResponse.json({ error: "TASK_CLOSED", message: "This research task is closed or past its deadline." }, { status: 409 });
   }
@@ -643,7 +660,7 @@ export async function authorizeSupabaseResearchUsage(
   }
 
   const now = new Date().toISOString();
-  await supabase
+  const { error: usageErr } = await supabase
     .from("research_contributions")
     .update({
       usage_authorized: input.authorized,
@@ -652,6 +669,12 @@ export async function authorizeSupabaseResearchUsage(
       authorized_at: input.authorized ? now : null,
     })
     .eq("id", contribution.id);
+  if (usageErr) {
+    return NextResponse.json(
+      { error: "USAGE_AUTHORIZATION_FAILED", message: "Could not update company usage authorization." },
+      { status: 500 }
+    );
+  }
   await writeResearchAudit(
     supabase,
     context,

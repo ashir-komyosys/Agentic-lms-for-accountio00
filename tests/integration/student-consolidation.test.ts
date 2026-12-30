@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { STUDENT_NAV, STUDENT_ROUTE_GROUPS } from "@/components/layout/RoleNav";
 
-describe("Student Workspace V2 consolidation", () => {
-  it("exposes exactly 5 primary sidebar navigation destinations", () => {
+describe("Student Workspace V3 consolidation", () => {
+  it("exposes exactly 6 primary sidebar navigation destinations", () => {
     const items = STUDENT_NAV.flatMap((group) => group.items);
-    expect(items).toHaveLength(5);
+    expect(items).toHaveLength(6);
     expect(items.map((item) => item.label)).toEqual([
       "Dashboard",
       "My Learning",
       "Assessments",
       "Schedule & Attendance",
+      "My Projects",
       "My Progress",
     ]);
     expect(items.map((item) => item.href)).toEqual([
@@ -17,6 +18,7 @@ describe("Student Workspace V2 consolidation", () => {
       "/dashboard/student/learning-path",
       "/dashboard/student/assessments",
       "/dashboard/student/schedule-attendance",
+      "/dashboard/student/projects",
       "/dashboard/student/progress",
     ]);
   });
@@ -30,8 +32,8 @@ describe("Student Workspace V2 consolidation", () => {
     expect(STUDENT_ROUTE_GROUPS["/dashboard/student/reports"]).toBe("/dashboard/student/progress");
     expect(STUDENT_ROUTE_GROUPS["/dashboard/student/portfolio"]).toBe("/dashboard/student/progress");
     expect(STUDENT_ROUTE_GROUPS["/dashboard/student/resources"]).toBe("/dashboard/student/learning-path");
-    expect(STUDENT_ROUTE_GROUPS["/dashboard/student/research"]).toBe("/dashboard/student/learning-path");
-    expect(STUDENT_ROUTE_GROUPS["/dashboard/student/group-projects"]).toBe("/dashboard/student/learning-path");
+    expect(STUDENT_ROUTE_GROUPS["/dashboard/student/research"]).toBe("/dashboard/student/projects");
+    expect(STUDENT_ROUTE_GROUPS["/dashboard/student/group-projects"]).toBe("/dashboard/student/projects");
     expect(STUDENT_ROUTE_GROUPS["/dashboard/student/discussions"]).toBe("/dashboard/student/learning-path");
   });
 });

@@ -300,37 +300,43 @@ export function StudentAssessmentsHub() {
     return () => window.clearInterval(timer);
   }, [activeAttempt, remaining]);
 
+  const submittingRef = useRef(false);
   const submitAttempt = useCallback(async () => {
-    if (!activeAttempt) return;
+    if (!activeAttempt || submittingRef.current) return;
+    submittingRef.current = true;
     setConfirmSubmitOpen(false);
-    const response = await fetch("/api/v1/quizzes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "submit_attempt", attemptId: activeAttempt.id, answers }),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setErrorMessage(data.message ?? data.error ?? "Could not submit attempt.");
-      return;
+    try {
+      const response = await fetch("/api/v1/quizzes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "submit_attempt", attemptId: activeAttempt.id, answers }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setErrorMessage(data.message ?? data.error ?? "Could not submit attempt.");
+        return;
+      }
+      setQuizResult(data.result);
+      setMessage(
+        data.timeExpired
+          ? "Timer expired — your quiz was automatically submitted."
+          : data.reviewRequired
+            ? "Attempt submitted. Written or coding answers are pending instructor review."
+            : data.attempt.passed
+              ? "Quiz passed. Subsequent lecture progression has been updated."
+              : "Quiz not passed yet. Review the material and retry if attempts remain."
+      );
+      setActiveAttempt(null);
+      setRemaining(0);
+      setProctorViolations(0);
+      setProctorWarning("");
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+      await loadAll(true);
+    } finally {
+      submittingRef.current = false;
     }
-    setQuizResult(data.result);
-    setMessage(
-      data.timeExpired
-        ? "Timer expired — your quiz was automatically submitted."
-        : data.reviewRequired
-          ? "Attempt submitted. Written or coding answers are pending instructor review."
-          : data.attempt.passed
-            ? "Quiz passed. Subsequent lecture progression has been updated."
-            : "Quiz not passed yet. Review the material and retry if attempts remain."
-    );
-    setActiveAttempt(null);
-    setRemaining(0);
-    setProctorViolations(0);
-    setProctorWarning("");
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => undefined);
-    }
-    await loadAll(true);
   }, [activeAttempt, answers, loadAll]);
 
   // Fullscreen & Focus Proctor Lock while activeAttempt is running
