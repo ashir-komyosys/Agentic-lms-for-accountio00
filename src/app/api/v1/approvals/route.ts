@@ -70,7 +70,9 @@ export async function GET(request: Request) {
     .limit(100);
 
   if (context.primaryRole === "ORGANIZATION_COORDINATOR") {
-    query = query.in("organization_id", context.subject.activeOrgMemberships).eq("assigned_reviewer_role", context.primaryRole).eq("request_type","STUDENT_APPLICATION");
+    query = query
+      .in("organization_id", context.subject.activeOrgMemberships)
+      .in("request_type", ["STUDENT_APPLICATION", "QUIZ_RESET"]);
   }
   if (status) query = query.eq("status", status);
   if (requestType) query = query.eq("request_type", requestType);

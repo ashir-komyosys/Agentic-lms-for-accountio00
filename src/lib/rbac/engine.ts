@@ -230,6 +230,30 @@ export function evaluatePermission(
     }
   }
 
+  const enforceResourceScope = () => {
+    const isTeacherOnly =
+      subject.roleGrants.some((r) => r.roleCode === "TEACHER") &&
+      !subject.roleGrants.some((r) => r.roleCode === "ADMIN" || r.roleCode === "ORGANIZATION_COORDINATOR");
+    if (isTeacherOnly && target.teacherBatchAssigned === false) {
+      return {
+        allowed: false,
+        reason: "Teacher is not assigned to the target batch.",
+        matchedRule: "SCOPE_MISMATCH" as const,
+      };
+    }
+    const isStudentOnly =
+      subject.roleGrants.some((r) => r.roleCode === "STUDENT") &&
+      !subject.roleGrants.some((r) => r.roleCode === "ADMIN" || r.roleCode === "ORGANIZATION_COORDINATOR" || r.roleCode === "TEACHER");
+    if (isStudentOnly && target.studentEnrolled === false) {
+      return {
+        allowed: false,
+        reason: "Student is not enrolled in the target course/batch.",
+        matchedRule: "SCOPE_MISMATCH" as const,
+      };
+    }
+    return null;
+  };
+
   // Explicit user ALLOW
   const userAllow = subject.userOverrides.find(
     (o) =>
@@ -239,6 +263,8 @@ export function evaluatePermission(
       (o.organizationId === null || o.organizationId === orgId)
   );
   if (userAllow) {
+    const scopeMismatch = enforceResourceScope();
+    if (scopeMismatch) return scopeMismatch;
     return {
       allowed: true,
       reason: `Granted by explicit user permission override for ${permissionKey}.`,
@@ -255,6 +281,8 @@ export function evaluatePermission(
         o.organizationId === orgId
     );
     if (orgAllow) {
+      const scopeMismatch = enforceResourceScope();
+      if (scopeMismatch) return scopeMismatch;
       return {
         allowed: true,
         reason: `Granted via organization permission configuration for ${orgId}.`,

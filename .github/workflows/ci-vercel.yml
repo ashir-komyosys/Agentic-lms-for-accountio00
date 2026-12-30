@@ -40,6 +40,11 @@ jobs:
       - name: Unit & Integration Tests
         run: pnpm test
 
+      - name: Production Build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm build
+
       - name: Trigger Vercel Deploy Hook (optional fallback)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

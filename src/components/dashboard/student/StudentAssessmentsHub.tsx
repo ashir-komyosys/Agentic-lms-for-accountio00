@@ -334,11 +334,15 @@ export function StudentAssessmentsHub() {
   }, [activeAttempt, answers, loadAll]);
 
   // Fullscreen & Focus Proctor Lock while activeAttempt is running
+  const lastViolationAtRef = useRef<number>(0);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("accountio:quiz-lock", { detail: { locked: Boolean(activeAttempt) } }));
     if (!activeAttempt) return;
 
     const recordViolation = (reason: string) => {
+      const now = Date.now();
+      if (now - lastViolationAtRef.current < 1500) return;
+      lastViolationAtRef.current = now;
       setProctorViolations((prev) => {
         const next = prev + 1;
         if (next >= 3) {

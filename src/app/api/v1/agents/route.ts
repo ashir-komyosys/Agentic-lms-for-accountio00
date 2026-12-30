@@ -229,7 +229,8 @@ export async function POST(request: Request) {
 
     let selectedCourseContext: TutorCourseContext | null = null;
     if (matchedCourse) {
-      const [{ data: mods }, { data: lecs }] = await Promise.all([
+      let lectureList: Array<{ lectureNumber: number; title: string; summary?: string }> = [];
+      const [{ data: mods }, { data: lecs }, roadmapRes] = await Promise.all([
         admin
           .from("modules")
           .select("title, week_start, week_end")
@@ -238,18 +239,34 @@ export async function POST(request: Request) {
           .limit(15),
         admin
           .from("lectures")
-          .select("lecture_number, title, summary")
+          .select("id, lecture_number, title, summary")
           .eq("course_id", matchedCourse.id)
           .eq("status", "PUBLISHED")
           .order("lecture_number", { ascending: true })
           .limit(25),
+        context.primaryRole === "STUDENT"
+          ? admin.rpc("academic_roadmap", { actor: context.userId, payload: { action: "list" } })
+          : Promise.resolve({ data: null }),
       ]);
+      if (context.primaryRole === "STUDENT" && roadmapRes?.data && Array.isArray((roadmapRes.data as { courses?: unknown[] }).courses)) {
+        const roadmapCourse = (roadmapRes.data as { courses: Array<{ id: string; modules?: Array<{ lectures?: Array<{ lectureNumber: number; title: string; summary?: string; unlocked?: boolean }> }> }> }).courses.find(
+          (c) => c.id === matchedCourse.id
+        );
+        if (roadmapCourse?.modules) {
+          lectureList = roadmapCourse.modules
+            .flatMap((m) => m.lectures ?? [])
+            .filter((l) => l.unlocked)
+            .map((l) => ({ lectureNumber: l.lectureNumber, title: l.title, summary: l.summary || undefined }));
+        }
+      } else {
+        lectureList = (lecs ?? []).map((l) => ({ lectureNumber: l.lecture_number, title: l.title, summary: l.summary ?? undefined }));
+      }
       selectedCourseContext = {
         id: matchedCourse.id,
         title: matchedCourse.title,
         description: matchedCourse.description,
         modules: (mods ?? []).map((m) => ({ title: m.title, weekStart: m.week_start, weekEnd: m.week_end })),
-        lectures: (lecs ?? []).map((l) => ({ lectureNumber: l.lecture_number, title: l.title, summary: l.summary ?? undefined })),
+        lectures: lectureList,
       };
     }
 

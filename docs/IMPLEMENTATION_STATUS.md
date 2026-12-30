@@ -1,5 +1,12 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Phase 1 Security, Correctness & CI Hardening (`20261230000037_phase1_security_and_roadmap_scope.sql`)**:
+  - `src/lib/rbac/engine.ts`: Enforced `teacherBatchAssigned` and `studentEnrolled` resource-scope checks on `USER_EXPLICIT_ALLOW` and `ORG_EXPLICIT_ALLOW` grants.
+  - `supabase/migrations/20261230000037_phase1_security_and_roadmap_scope.sql`: Scoped `academic_roadmap` inline `lec_resources` to general lecture materials (`assignment_id IS NULL`) or assignments published for the student's batch.
+  - `src/app/api/v1/approvals/route.ts`: Enabled `ORGANIZATION_COORDINATOR` to view delegated `QUIZ_RESET` requests alongside `STUDENT_APPLICATION` (gated by `authorizeAction`).
+  - `src/components/dashboard/student/StudentAssessmentsHub.tsx`: Added 1500ms violation deduplication (`lastViolationAtRef`) so simultaneous `blur`/`visibilitychange`/`fullscreenchange` events from one action count as 1 warning.
+  - `src/app/api/v1/agents/route.ts`: Filtered Munshi Tutor student course context to unlocked lectures only via `academic_roadmap`.
+  - `.github/workflows/ci-vercel.yml`: Added production `pnpm build` verification step.
 - **Full-Proof Teacher Attendance Start & Live LCD Flow (`AttendanceWorkspace.tsx`, `ScheduleWorkspace.tsx`, `lcd/[sessionId]/page.tsx`)**:
   - Added smart class window labeling (`[LIVE NOW]`, `[UPCOMING]`, `[ENDED]`) with auto-selection of live classes and next-class/Timetable guidance when no class is currently live.
   - Added **Start & Open LCD** (auto-navigating directly to `/dashboard/teacher/attendance/lcd/[sessionId]`), **Start only**, 1-second live session countdowns, 10-second live check-in polling while sessions are active, direct `Open classroom LCD →` launch from Timetable, and LCD access for `TEACHER`, `ADMIN`, and `SUPER_ADMIN`.
