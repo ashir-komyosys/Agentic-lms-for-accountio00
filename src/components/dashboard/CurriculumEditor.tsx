@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   BookOpen,
+  CheckCircle2,
   ChevronDown,
   Download,
   Edit3,
@@ -13,6 +16,7 @@ import {
   Paperclip,
   Plus,
   RotateCcw,
+  Trash2,
   Upload,
   Video,
 } from "lucide-react";
@@ -56,14 +60,20 @@ interface LectureMaterial {
 
 export function CurriculumEditor({
   courseId,
+  courseTitle,
+  courseStatus,
   canAuthor,
   canPublish,
   live,
+  onCourseStatusChanged,
 }: {
   courseId: string;
+  courseTitle?: string;
+  courseStatus?: string;
   canAuthor: boolean;
   canPublish: boolean;
   live: boolean;
+  onCourseStatusChanged?: () => void;
 }) {
   const [modules, setModules] = useState<Module[]>([]);
   const [lectures, setLectures] = useState<Lecture[]>([]);
@@ -93,6 +103,12 @@ export function CurriculumEditor({
   const [prior, setPrior] = useState("");
   const [lectureInitialFile, setLectureInitialFile] = useState<File | null>(null);
   const [lectureInitialAllowDownload, setLectureInitialAllowDownload] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: "module"; id: string; label: string }
+    | { kind: "lecture"; id: string; label: string }
+    | { kind: "material"; id: string; label: string }
+    | null
+  >(null);
 
   // Material modal state (PPTX, PDF, MP4, Link, Note per lecture)
   const [materialLecture, setMaterialLecture] = useState<Lecture | null>(null);
@@ -314,10 +330,107 @@ export function CurriculumEditor({
     }
   }
 
+  async function publishCourseFromEditor() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/v1/courses", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ courseId, status: "PUBLISHED" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? "Unable to publish course.");
+      setNotice("Course is now published and ready for batches.");
+      if (live) window.dispatchEvent(new Event("courses-updated"));
+      onCourseStatusChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to publish course.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDeleteTarget() {
+    if (!deleteTarget) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (deleteTarget.kind === "material") {
+        const res = await fetch("/api/v1/resources", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", resourceId: deleteTarget.id }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message ?? "Unable to delete material.");
+        setNotice(`Deleted "${deleteTarget.label}".`);
+        setDeleteTarget(null);
+        await load();
+      } else {
+        const action = deleteTarget.kind === "module" ? "delete_module" : "delete_lecture";
+        const payload = deleteTarget.kind === "module" ? { moduleId: deleteTarget.id } : { lectureId: deleteTarget.id };
+        const res = await fetch("/api/v1/curriculum", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, courseId, ...payload }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message ?? "Unable to delete item.");
+        setNotice(`Deleted "${deleteTarget.label}".`);
+        setDeleteTarget(null);
+        await load();
+        if (live) window.dispatchEvent(new Event("courses-updated"));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed.");
+      setDeleteTarget(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const activeModules = modules.filter((m) => !m.archived);
+  const publishedLecturesCount = lectures.filter((l) => {
+    const mod = modules.find((m) => m.id === l.moduleId);
+    return l.status === "PUBLISHED" && mod && !mod.archived;
+  }).length;
 
   return (
     <Card className="space-y-4 bg-[var(--background)] p-4 sm:p-5">
+      {courseStatus && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <StatusBadge dot tone={courseStatus === "PUBLISHED" ? "success" : "warning"}>
+              {courseStatus === "PUBLISHED" ? "Published Course" : "Draft Course"}
+            </StatusBadge>
+            <span className="font-semibold text-[var(--text-primary)]">
+              {courseTitle ?? "Selected course"}
+            </span>
+            <span className="text-[var(--text-muted)] tabular-nums">
+              · {activeModules.length} active module{activeModules.length === 1 ? "" : "s"} · {publishedLecturesCount}/{lectures.length} lecture{lectures.length === 1 ? "" : "s"} published
+            </span>
+          </div>
+          {courseStatus === "DRAFT" && canPublish && (
+            publishedLecturesCount > 0 ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void publishCourseFromEditor()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--success)] px-3.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> Publish Course
+              </button>
+            ) : (
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                Publish at least 1 lecture below to publish this course
+              </span>
+            )
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
@@ -414,6 +527,30 @@ export function CurriculumEditor({
 
                   {canAuthor && (
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {live && !mod.archived && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            title="Move module up"
+                            aria-label={`Move ${mod.title} up`}
+                            onClick={() => void submitCurriculum(null, "reorder_module", { moduleId: mod.id, direction: "UP" })}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--primary)] disabled:opacity-45"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            title="Move module down"
+                            aria-label={`Move ${mod.title} down`}
+                            onClick={() => void submitCurriculum(null, "reorder_module", { moduleId: mod.id, direction: "DOWN" })}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--primary)] disabled:opacity-45"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
                       {!mod.archived && (
                         <>
                           <button
@@ -435,24 +572,42 @@ export function CurriculumEditor({
                         </>
                       )}
                       {live && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void submitCurriculum(
-                              null,
-                              mod.archived ? "restore_module" : "archive_module",
-                              { moduleId: mod.id }
-                            )
-                          }
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        >
-                          {mod.archived ? (
-                            <><RotateCcw className="h-3 w-3" /> Restore</>
-                          ) : (
-                            <><Archive className="h-3 w-3" /> Archive</>
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void submitCurriculum(
+                                null,
+                                mod.archived ? "restore_module" : "archive_module",
+                                { moduleId: mod.id }
+                              )
+                            }
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            {mod.archived ? (
+                              <><RotateCcw className="h-3 w-3" /> Restore</>
+                            ) : (
+                              <><Archive className="h-3 w-3" /> Archive</>
+                            )}
+                          </button>
+                          {!modLectures.some((l) => l.status === "PUBLISHED") && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: "module",
+                                  id: mod.id,
+                                  label: `Module ${mod.moduleNumber}: ${mod.title}`,
+                                })
+                              }
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--danger)]/25 bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                            >
+                              <Trash2 className="h-3 w-3" /> Delete
+                            </button>
                           )}
-                        </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -533,6 +688,37 @@ export function CurriculumEditor({
                                   className="inline-flex h-8 items-center rounded-lg bg-[var(--primary)] px-3 text-[11px] font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
                                 >
                                   Publish
+                                </button>
+                              )}
+                              {live && canPublish && lecture.status === "PUBLISHED" && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void submitCurriculum(null, "update_lecture_status", {
+                                      lectureId: lecture.id,
+                                      status: "DRAFT",
+                                    })
+                                  }
+                                  className="inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                >
+                                  Unpublish
+                                </button>
+                              )}
+                              {live && canAuthor && lecture.status === "DRAFT" && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setDeleteTarget({
+                                      kind: "lecture",
+                                      id: lecture.id,
+                                      label: `Lecture ${lecture.lectureNumber}: ${lecture.title}`,
+                                    })
+                                  }
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--danger)]/25 bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                                >
+                                  <Trash2 className="h-3 w-3" /> Delete
                                 </button>
                               )}
                             </div>
@@ -1003,20 +1189,36 @@ export function CurriculumEditor({
                             (mat.allowDownload === false ? " · View-only (no download)" : " · Downloadable")}
                         </p>
                       </div>
-                      {mat.resourceType === "FILE" && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {mat.resourceType === "FILE" && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void toggleDownloadable(mat)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold hover:border-[var(--primary)]"
+                          >
+                            {mat.allowDownload === false ? (
+                              <><Eye className="h-3 w-3" /> View-only</>
+                            ) : (
+                              <><Download className="h-3 w-3 text-[var(--primary)]" /> Downloadable</>
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void toggleDownloadable(mat)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold hover:border-[var(--primary)]"
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: "material",
+                              id: mat.id,
+                              label: mat.description || mat.category,
+                            })
+                          }
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--danger)]/25 bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
                         >
-                          {mat.allowDownload === false ? (
-                            <><Eye className="h-3 w-3" /> View-only (enable download)</>
-                          ) : (
-                            <><Download className="h-3 w-3 text-[var(--primary)]" /> Downloadable (set view-only)</>
-                          )}
+                          <Trash2 className="h-3 w-3" /> Delete
                         </button>
-                      )}
+                      </div>
                     </div>
                   ))}
                 {materials.filter((m) => m.lectureId === materialLecture.id && !m.isArchived).length === 0 && (
@@ -1025,6 +1227,44 @@ export function CurriculumEditor({
                   </p>
                 )}
               </div>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* PERMANENT DELETE CONFIRMATION */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !busy && setDeleteTarget(null)}
+        title={`Delete ${deleteTarget?.kind ?? "item"} permanently?`}
+        description="This action cannot be undone."
+        maxWidth="max-w-md"
+      >
+        {deleteTarget && (
+          <div className="space-y-4 text-xs">
+            <p className="text-[var(--text-secondary)]">
+              You are about to permanently delete{" "}
+              <span className="font-bold text-[var(--text-primary)]">{deleteTarget.label}</span>.
+              {deleteTarget.kind === "module" && " Any draft lectures and attached materials inside this module will also be removed."}
+              {deleteTarget.kind === "lecture" && " Any attached materials on this lecture will also be removed."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeleteTarget(null)}
+                className="h-9 rounded-xl border border-[var(--border)] px-3.5 font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void confirmDeleteTarget()}
+                className="h-9 rounded-xl bg-[var(--danger)] px-4 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {busy ? "Deleting…" : "Delete permanently"}
+              </button>
             </div>
           </div>
         )}

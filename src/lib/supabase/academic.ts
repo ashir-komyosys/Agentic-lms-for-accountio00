@@ -30,6 +30,13 @@ const validation: Record<string, string> = {
   TEACHER_IN_USE: "Reassign upcoming classes and close attendance before removing a teacher.",
   TEACHER_NOT_ACTIVE: "Choose active teachers authorized for this batch.",
   MODULE_IN_USE: "Archive the published lectures before archiving their module.",
+  MODULE_HAS_PUBLISHED: "Unpublish all lectures in this module before deleting it.",
+  MODULE_NOT_EMPTY_IN_USE: "A lecture in this module has student progress, classes, assignments, or quizzes and cannot be deleted.",
+  LECTURE_PUBLISHED: "Unpublish this lecture to draft before deleting it.",
+  LECTURE_IN_USE: "This lecture is referenced by student progress, classes, assignments, or quizzes and cannot be deleted.",
+  COURSE_ACTIVE: "Archive or unpublish this course before deleting it permanently.",
+  COURSE_IN_USE: "This course has batches, enrollments, or certificates and cannot be deleted. Archive it instead.",
+  CANNOT_REORDER: "Cannot move this module further in that direction.",
   INVALID_PREREQUISITE: "Choose an earlier lecture in this course. Published lessons require published prerequisites.",
 };
 

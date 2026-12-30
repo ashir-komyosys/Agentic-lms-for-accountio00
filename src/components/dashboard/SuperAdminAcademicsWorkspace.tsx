@@ -43,13 +43,23 @@ type CourseRow = {
   id: string;
   title: string;
   slug: string;
+  description?: string;
+  cover_image_url?: string | null;
+  coverImageUrl?: string | null;
   status: "DRAFT" | "SCHEDULED" | "PUBLISHED" | "ARCHIVED";
   duration_weeks?: number;
   durationWeeks?: number;
   total_sessions?: number;
   totalSessions?: number;
   training_hours?: number;
+  is_free?: boolean;
+  fee_amount_pkr?: number;
   ownerName?: string | null;
+  canEdit?: boolean;
+  canPublish?: boolean;
+  moduleCount?: number;
+  lectureCount?: number;
+  publishedLectureCount?: number;
 };
 
 type BatchRow = {
@@ -124,6 +134,11 @@ export function SuperAdminAcademicsWorkspace({
   const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
   const [coursesLoading, setCoursesLoading] = useState(true);
   const [showFullCourseManager, setShowFullCourseManager] = useState(false);
+  const [editingCourse, setEditingCourse] = useState<CourseRow | null>(null);
+  const [deleteTargetCourse, setDeleteTargetCourse] = useState<CourseRow | null>(null);
+  const [courseActionBusy, setCourseActionBusy] = useState(false);
+  const [courseActionError, setCourseActionError] = useState<string | null>(null);
+  const [courseActionNotice, setCourseActionNotice] = useState<string | null>(null);
 
   // Assessments tab data
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
@@ -148,7 +163,8 @@ export function SuperAdminAcademicsWorkspace({
   }, [createOpen]);
 
   const loadOverview = useCallback(async (forceRefresh = false) => {
-    const cacheKey = "academics:overview";
+    const isArchivedView = statusFilter === "ARCHIVED";
+    const cacheKey = isArchivedView ? "academics:overview:archived" : "academics:overview";
     const cached = forceRefresh ? null : readClientCache<{ courses: CourseRow[]; batches: BatchRow[] }>(cacheKey);
     if (cached) {
       setCourses(cached.data.courses);
@@ -162,8 +178,9 @@ export function SuperAdminAcademicsWorkspace({
       setCoursesLoading(true);
     }
     try {
+      const coursesUrl = isArchivedView ? "/api/v1/courses?status=ARCHIVED" : "/api/v1/courses";
       const [crsRes, bchRes] = await Promise.all([
-        fetch("/api/v1/courses", { cache: "no-store" }),
+        fetch(coursesUrl, { cache: "no-store" }),
         fetch("/api/v1/batches", { cache: "no-store" }),
       ]);
       const crsData = crsRes.ok ? await crsRes.json() : { courses: [] };
@@ -179,7 +196,55 @@ export function SuperAdminAcademicsWorkspace({
     } finally {
       setCoursesLoading(false);
     }
-  }, []);
+  }, [statusFilter]);
+
+  async function handleCourseStatusChange(course: CourseRow) {
+    setCourseActionBusy(true);
+    setCourseActionError(null);
+    setCourseActionNotice(null);
+    const status = course.status === "ARCHIVED" ? "RESTORE" : course.status === "PUBLISHED" ? "ARCHIVED" : "PUBLISHED";
+    try {
+      const res = await fetch("/api/v1/courses", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ courseId: course.id, status }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? "Unable to update course status.");
+      setCourseActionNotice(`${course.title} is now ${String(data.course?.status ?? status).toLowerCase()}.`);
+      invalidateClientCache("academics:");
+      await loadOverview(true);
+    } catch (err) {
+      setCourseActionError(err instanceof Error ? err.message : "Unable to update course status.");
+    } finally {
+      setCourseActionBusy(false);
+    }
+  }
+
+  async function confirmDeleteCourse() {
+    if (!deleteTargetCourse) return;
+    setCourseActionBusy(true);
+    setCourseActionError(null);
+    setCourseActionNotice(null);
+    try {
+      const res = await fetch("/api/v1/courses", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ courseId: deleteTargetCourse.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? "Unable to delete course.");
+      setCourseActionNotice(`Deleted "${deleteTargetCourse.title}" permanently.`);
+      setDeleteTargetCourse(null);
+      invalidateClientCache("academics:");
+      await loadOverview(true);
+    } catch (err) {
+      setCourseActionError(err instanceof Error ? err.message : "Unable to delete course.");
+      setDeleteTargetCourse(null);
+    } finally {
+      setCourseActionBusy(false);
+    }
+  }
 
   useEffect(() => {
     void loadOverview();
@@ -526,12 +591,26 @@ export function SuperAdminAcademicsWorkspace({
 
               <button
                 type="button"
-                onClick={() => setShowFullCourseManager(true)}
+                onClick={() => {
+                  setEditingCourse(null);
+                  setShowFullCourseManager(true);
+                }}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
               >
                 <Plus className="h-3.5 w-3.5" /> New course
               </button>
             </div>
+
+            {courseActionError && (
+              <div className="mb-3">
+                <AlertBanner tone="error" role="alert">{courseActionError}</AlertBanner>
+              </div>
+            )}
+            {courseActionNotice && (
+              <div className="mb-3">
+                <AlertBanner tone="success">{courseActionNotice}</AlertBanner>
+              </div>
+            )}
 
             <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
               <table className="w-full min-w-[660px] text-left text-[13px]">
@@ -559,7 +638,10 @@ export function SuperAdminAcademicsWorkspace({
                         {!courses.length && (
                           <button
                             type="button"
-                            onClick={() => setShowFullCourseManager(true)}
+                            onClick={() => {
+                              setEditingCourse(null);
+                              setShowFullCourseManager(true);
+                            }}
                             className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-hover)]"
                           >
                             <Plus className="h-3.5 w-3.5" /> Create your first course
@@ -584,7 +666,28 @@ export function SuperAdminAcademicsWorkspace({
                           )}
                         >
                           <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">
-                            {course.title}
+                            <div className="flex items-center gap-2.5">
+                              {(course.coverImageUrl || course.cover_image_url) ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={course.coverImageUrl ?? course.cover_image_url ?? ""}
+                                  alt={course.title}
+                                  className="h-8 w-12 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                                />
+                              ) : (
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">
+                                  <BookOpen className="h-4 w-4" />
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <p className="truncate">{course.title}</p>
+                                {course.moduleCount !== undefined && (
+                                  <p className="text-[11px] font-normal text-[var(--text-muted)] tabular-nums">
+                                    {course.moduleCount} module{course.moduleCount === 1 ? "" : "s"} · {course.publishedLectureCount ?? 0}/{course.lectureCount ?? 0} lectures published
+                                  </p>
+                                )}
+                              </div>
+                            </div>
                           </td>
                           <td className="px-4 py-3 text-xs text-[var(--text-secondary)]">
                             {course.ownerName || "Accountio (Global Catalog)"}
@@ -615,24 +718,60 @@ export function SuperAdminAcademicsWorkspace({
                             className="px-4 py-3 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="inline-flex items-center justify-end gap-1.5">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {course.status !== "ARCHIVED" && (
+                                <button
+                                  type="button"
+                                  disabled={courseActionBusy}
+                                  onClick={() => {
+                                    setSelectedCourseId(course.id);
+                                    switchTab("curriculum");
+                                  }}
+                                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                                >
+                                  Curriculum
+                                </button>
+                              )}
+                              {course.status !== "ARCHIVED" && (
+                                <button
+                                  type="button"
+                                  disabled={courseActionBusy}
+                                  onClick={() => {
+                                    setEditingCourse(course);
+                                    setShowFullCourseManager(true);
+                                  }}
+                                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                                >
+                                  Edit
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedCourseId(course.id);
-                                  switchTab("curriculum");
-                                }}
-                                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                                disabled={courseActionBusy}
+                                onClick={() => void handleCourseStatusChange(course)}
+                                className={cn(
+                                  "rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-50",
+                                  course.status === "DRAFT"
+                                    ? "bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)]"
+                                    : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--text-primary)]"
+                                )}
                               >
-                                Curriculum
+                                {course.status === "ARCHIVED"
+                                  ? "Restore"
+                                  : course.status === "PUBLISHED"
+                                  ? "Archive"
+                                  : "Publish"}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setShowFullCourseManager(true)}
-                                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
-                              >
-                                Edit / Publish
-                              </button>
+                              {(course.status === "DRAFT" || course.status === "ARCHIVED") && (
+                                <button
+                                  type="button"
+                                  disabled={courseActionBusy}
+                                  onClick={() => setDeleteTargetCourse(course)}
+                                  className="rounded-lg border border-[var(--danger)]/25 bg-[var(--surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] transition hover:bg-[var(--danger-bg)] disabled:opacity-50"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -727,18 +866,71 @@ export function SuperAdminAcademicsWorkspace({
 
           <Dialog
             open={showFullCourseManager}
-            onClose={() => setShowFullCourseManager(false)}
-            title="Create draft course"
-            description="Add a new course with optional cover image, duration, and training hours."
+            onClose={() => {
+              setShowFullCourseManager(false);
+              setEditingCourse(null);
+            }}
+            title={editingCourse ? `Edit course: ${editingCourse.title}` : "Create draft course"}
+            description={
+              editingCourse
+                ? "Update course title, description, cover image, duration, or training hours."
+                : "Add a new course with optional cover image, duration, and training hours."
+            }
           >
             <CourseManager
               isDemoMode={mode === "demo_mock"}
               formOnly
+              initialCourse={
+                editingCourse
+                  ? {
+                      ...editingCourse,
+                      description: editingCourse.description ?? "",
+                    }
+                  : null
+              }
               onSaved={() => {
                 setShowFullCourseManager(false);
+                setEditingCourse(null);
+                invalidateClientCache("academics:");
                 void loadOverview(true);
               }}
             />
+          </Dialog>
+
+          <Dialog
+            open={Boolean(deleteTargetCourse)}
+            onClose={() => !courseActionBusy && setDeleteTargetCourse(null)}
+            title="Delete course permanently?"
+            description="Only draft or archived courses with zero batches, enrollments, or certificates can be permanently deleted."
+            maxWidth="max-w-md"
+          >
+            {deleteTargetCourse && (
+              <div className="space-y-4 text-xs">
+                <p className="text-[var(--text-secondary)]">
+                  You are about to permanently delete{" "}
+                  <span className="font-bold text-[var(--text-primary)]">{deleteTargetCourse.title}</span>{" "}
+                  along with all its modules, lectures, and attached materials. This cannot be undone.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={courseActionBusy}
+                    onClick={() => setDeleteTargetCourse(null)}
+                    className="h-9 rounded-xl border border-[var(--border)] px-3.5 font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={courseActionBusy}
+                    onClick={() => void confirmDeleteCourse()}
+                    className="h-9 rounded-xl bg-[var(--danger)] px-4 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    {courseActionBusy ? "Deleting…" : "Delete permanently"}
+                  </button>
+                </div>
+              </div>
+            )}
           </Dialog>
         </div>
       )}
@@ -780,9 +972,15 @@ export function SuperAdminAcademicsWorkspace({
           {selectedCourseId ? (
             <CurriculumEditor
               courseId={selectedCourseId}
+              courseTitle={selectedCourse?.title}
+              courseStatus={selectedCourse?.status}
               canAuthor={true}
               canPublish={true}
               live={mode === "supabase"}
+              onCourseStatusChanged={() => {
+                invalidateClientCache("academics:");
+                void loadOverview(true);
+              }}
             />
           ) : (
             <AlertBanner tone="info">Create a course first to author its curriculum.</AlertBanner>

@@ -1,4 +1,5 @@
 import { academicRequest } from "@/lib/supabase/academic";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
@@ -6,12 +7,14 @@ import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 
 const moduleSchema = z.object({ action: z.literal("create_module"), courseId: z.string().min(1), moduleNumber: z.number().int().positive(), title: z.string().trim().min(3).max(160), description: z.string().max(3000).optional(), weekStart: z.number().int().positive().optional(), weekEnd: z.number().int().positive().optional() });
 const lectureSchema = z.object({ action: z.literal("create_lecture"), prerequisiteLectureId: z.uuid().nullable().optional(), courseId: z.string().min(1), moduleId: z.string().min(1), lectureNumber: z.number().int().positive(), weekNumber: z.number().int().positive(), title: z.string().trim().min(3).max(200), summary: z.string().max(3000).optional(), contentMarkdown: z.string().max(50000).optional(), videoUrl: z.string().trim().max(2048).nullable().optional(), durationMinutes: z.number().int().positive().max(1440).default(180) });
-const publicationSchema = z.object({ action: z.literal("update_lecture_status"), lectureId: z.string().min(1), status: z.enum(["PUBLISHED", "ARCHIVED"]) });
+const publicationSchema = z.object({ action: z.literal("update_lecture_status"), lectureId: z.string().min(1), status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]) });
 const editModule = moduleSchema.extend({ action: z.literal("edit_module"), moduleId: z.uuid() }).partial({ title: true, moduleNumber: true });
-const moduleState = z.object({ action: z.enum(["archive_module","restore_module"]), courseId: z.uuid(), moduleId: z.uuid() });
+const moduleState = z.object({ action: z.enum(["archive_module","restore_module","delete_module"]), courseId: z.uuid(), moduleId: z.uuid() });
+const reorderModule = z.object({ action: z.literal("reorder_module"), courseId: z.uuid(), moduleId: z.uuid(), direction: z.enum(["UP", "DOWN"]) });
+const deleteLecture = z.object({ action: z.literal("delete_lecture"), courseId: z.uuid(), lectureId: z.uuid() });
 const editLecture = lectureSchema.extend({ action: z.literal("edit_lecture"), lectureId: z.uuid(), durationMinutes: z.number().int().min(1).max(1440).optional() })
   .partial({ title: true, lectureNumber: true, weekNumber: true, moduleId: true });
-const liveSchema = z.discriminatedUnion("action", [moduleSchema, lectureSchema, publicationSchema, editModule, moduleState, editLecture]);
+const liveSchema = z.discriminatedUnion("action", [moduleSchema, lectureSchema, publicationSchema, editModule, moduleState, reorderModule, deleteLecture, editLecture]);
 const curriculumSchema = z.discriminatedUnion("action", [moduleSchema, lectureSchema, publicationSchema]);
 
 export async function GET(request: Request) {
@@ -43,7 +46,17 @@ export async function POST(request: Request) {
   if (context.mode === "supabase") {
     const live = liveSchema.safeParse(body);
     if (!live.success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 422 });
-    return academicRequest(context, "academic_curriculum", live.data, live.data.action.startsWith("create_") ? 201 : 200);
+    const res = await academicRequest(context, "academic_curriculum", live.data, live.data.action.startsWith("create_") ? 201 : 200);
+    if (!res.ok) return res;
+    if (live.data.action === "delete_module" || live.data.action === "delete_lecture") {
+      const data = await res.json();
+      const storagePaths = Array.isArray(data.storagePaths) ? data.storagePaths.filter((p: unknown): p is string => typeof p === "string" && p.length > 0) : [];
+      if (storagePaths.length > 0) {
+        await createSupabaseAdminClient().storage.from("lecture-materials").remove(storagePaths).catch(() => undefined);
+      }
+      return NextResponse.json(data);
+    }
+    return res;
   }
   const parsed = curriculumSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });

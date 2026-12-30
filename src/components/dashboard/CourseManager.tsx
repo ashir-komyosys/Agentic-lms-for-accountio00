@@ -32,10 +32,12 @@ interface Course extends Partial<CourseScope> {
 export function CourseManager({
   isDemoMode = false,
   formOnly = false,
+  initialCourse = null,
   onSaved,
 }: {
   isDemoMode?: boolean;
   formOnly?: boolean;
+  initialCourse?: Course | null;
   onSaved?: () => void;
 }) {
   const [courses, setCourses] = useState<Course[]>([]);
@@ -98,18 +100,26 @@ export function CourseManager({
     return () => controller.abort();
   }, [loadCourses]);
 
-  const fill = (item: Course | null, copy = false) => {
+  const fill = useCallback((item: Course | null, copy = false) => {
     setEdit(copy ? null : item);
     setSource(copy ? item : null);
     setOwner("");
     setTitle(item?.title ?? "");
     setDescription(item?.description ?? "");
     setCoverImageUrl(item?.coverImageUrl ?? item?.cover_image_url ?? "");
-    setDurationWeeks(item?.duration_weeks ?? 24);
-    setTotalSessions(item?.total_sessions ?? 48);
+    setDurationWeeks(item?.durationWeeks ?? item?.duration_weeks ?? 24);
+    setTotalSessions(item?.totalSessions ?? item?.total_sessions ?? 48);
     setTrainingHours(item?.training_hours ?? 144);
-    document.getElementById("course-form")?.scrollIntoView({ block: "center" });
-  };
+    if (!formOnly) {
+      document.getElementById("course-form")?.scrollIntoView({ block: "center" });
+    }
+  }, [formOnly]);
+
+  useEffect(() => {
+    if (formOnly) {
+      fill(initialCourse ?? null);
+    }
+  }, [formOnly, initialCourse, fill]);
 
   const createCourse = async (event: FormEvent) => {
     event.preventDefault();
@@ -340,11 +350,20 @@ export function CourseManager({
                 className="h-10 min-w-[220px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
               />
               {coverImageUrl && (
-                <img
-                  src={coverImageUrl}
-                  alt="Course cover preview"
-                  className="h-10 w-16 rounded-lg border border-[var(--border)] object-cover"
-                />
+                <div className="flex items-center gap-2">
+                  <img
+                    src={coverImageUrl}
+                    alt="Course cover preview"
+                    className="h-10 w-16 rounded-lg border border-[var(--border)] object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCoverImageUrl("")}
+                    className="text-[11px] font-semibold text-[var(--danger)] hover:underline"
+                  >
+                    Remove
+                  </button>
+                </div>
               )}
             </div>
           </div>

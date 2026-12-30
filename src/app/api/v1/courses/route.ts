@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
 import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 import { academicRequest } from "@/lib/supabase/academic";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 const listSchema = z.object({
   courseId: z.uuid().optional(), status: z.enum(["PUBLISHED","DRAFT","SCHEDULED","ARCHIVED"]).optional(),
@@ -114,4 +115,52 @@ export async function PATCH(request: Request) {
   }
 
   return academicRequest(context, "academic_courses", { ...parsed.data, action: status ?? "edit" });
+}
+
+const deleteCourseSchema = z.object({ courseId: z.string().uuid() }).strict();
+
+export async function DELETE(request: Request) {
+  const { context, errorCode } = await loadServerAuthContext();
+  if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  if (errorCode === "UNAUTHENTICATED" || !context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+  if (context.accountStatus !== "ACTIVE" || !context.emailVerified) return NextResponse.json({ error: "ACCOUNT_NOT_READY" }, { status: 403 });
+
+  const urlCourseId = new URL(request.url).searchParams.get("courseId");
+  const body = urlCourseId ? { courseId: urlCourseId } : await request.json().catch(() => null);
+  const parsed = deleteCourseSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
+  const { courseId } = parsed.data;
+
+  if (context.mode === "demo_mock") {
+    const authz = authorizeAction(context, "courses.create");
+    if (!authz.allowed) return NextResponse.json({ error: "FORBIDDEN", message: authz.reason }, { status: 403 });
+    const store = getDemoStore();
+    const course = store.courses.find((item) => item.id === courseId);
+    if (!course) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    if (course.status !== "DRAFT" && course.status !== "ARCHIVED") {
+      return NextResponse.json({ error: "COURSE_ACTIVE", message: "Archive this course before deleting it permanently." }, { status: 422 });
+    }
+    const inUse =
+      store.batches.some((b) => b.courseId === courseId) ||
+      store.enrollments.some((e) => e.courseId === courseId) ||
+      store.certificates.some((c) => c.courseId === courseId);
+    if (inUse) {
+      return NextResponse.json({ error: "COURSE_IN_USE", message: "This course has batches, enrollments, or certificates and cannot be deleted. Archive it instead." }, { status: 422 });
+    }
+    store.courses = store.courses.filter((item) => item.id !== courseId);
+    store.modules = store.modules.filter((item) => item.courseId !== courseId);
+    store.lectures = store.lectures.filter((item) => item.courseId !== courseId);
+    store.learningResources = store.learningResources.filter((item) => item.courseId !== courseId);
+    appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, action: "COURSE_DELETED", resourceType: "courses", resourceId: courseId, details: { title: course.title } });
+    return NextResponse.json({ mode: "demo_mock", deleted: true, courseId });
+  }
+
+  const res = await academicRequest(context, "academic_courses", { action: "delete", courseId });
+  if (!res.ok) return res;
+  const payload = await res.json();
+  const storagePaths = Array.isArray(payload.storagePaths) ? payload.storagePaths.filter((p: unknown): p is string => typeof p === "string" && p.length > 0) : [];
+  if (storagePaths.length > 0) {
+    await createSupabaseAdminClient().storage.from("lecture-materials").remove(storagePaths).catch(() => undefined);
+  }
+  return NextResponse.json({ deleted: true, courseId });
 }

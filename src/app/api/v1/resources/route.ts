@@ -19,7 +19,7 @@ const uploadMetaSchema = z.object({ action: z.enum(["upload", "replace"]), resou
 const resourceParentFields = z.object({ courseId: z.string().min(1), entityType: z.enum(["COURSE", "MODULE", "WEEK", "LECTURE", "ASSIGNMENT"]), entityId: z.string().optional(), weekNumber: z.coerce.number().int().positive().max(52).optional(), category: z.string().trim().min(2).max(60).default("Learning material"), description: z.string().trim().max(2000).default(""), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT") });
 const safeExternalUrl = z.string().trim().url().max(2048).refine((value) => { try { const parsed = new URL(value); return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password; } catch { return false; } }, "Only HTTP or HTTPS links without embedded credentials are allowed.");
 const staticResourceSchema = z.discriminatedUnion("action", [resourceParentFields.extend({ action: z.literal("create_link"), url: safeExternalUrl }), resourceParentFields.extend({ action: z.literal("create_note"), content: z.string().trim().min(1).max(20000) })]).refine((value) => value.entityType === "WEEK" || Boolean(value.entityId), "Choose a resource location.");
-const jsonActionSchema = z.discriminatedUnion("action", [z.object({ action: z.literal("set_status"), resourceId: z.string().min(1), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]) }), z.object({ action: z.literal("set_downloadable"), resourceId: z.string().min(1), allowDownload: z.boolean() }), z.object({ action: z.enum(["archive", "restore"]), resourceId: z.string().min(1) }), z.object({ action: z.literal("edit_link"), resourceId: z.string().min(1), url: safeExternalUrl, category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) }), z.object({ action: z.literal("edit_note"), resourceId: z.string().min(1), content: z.string().trim().min(1).max(20000), category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) })]);
+const jsonActionSchema = z.discriminatedUnion("action", [z.object({ action: z.literal("set_status"), resourceId: z.string().min(1), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]) }), z.object({ action: z.literal("set_downloadable"), resourceId: z.string().min(1), allowDownload: z.boolean() }), z.object({ action: z.enum(["archive", "restore", "delete"]), resourceId: z.string().min(1) }), z.object({ action: z.literal("edit_link"), resourceId: z.string().min(1), url: safeExternalUrl, category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) }), z.object({ action: z.literal("edit_note"), resourceId: z.string().min(1), content: z.string().trim().min(1).max(20000), category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) })]);
 
 function storageDirectory() { return path.join(process.cwd(), ".data", "resources"); }
 function storagePath(key: string) { return path.join(storageDirectory(), key); }
@@ -224,9 +224,26 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const parsed = jsonActionSchema.safeParse(await request.json().catch(() => null)); if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
   const { context, response } = await getContext(); if (!context) return response!;
-  if (context.mode === "supabase") return academicRequest(context, "academic_resources", parsed.data);
+  if (context.mode === "supabase") {
+    const res = await academicRequest(context, "academic_resources", parsed.data);
+    if (!res.ok) return res;
+    if (parsed.data.action === "delete") {
+      const data = await res.json();
+      const storagePaths = Array.isArray(data.storagePaths) ? data.storagePaths.filter((p: unknown): p is string => typeof p === "string" && p.length > 0) : [];
+      if (storagePaths.length > 0) {
+        await createSupabaseAdminClient().storage.from("lecture-materials").remove(storagePaths).catch(() => undefined);
+      }
+      return NextResponse.json(data);
+    }
+    return res;
+  }
   const store = getDemoStore(); const resource = store.learningResources.find((item) => item.id === parsed.data.resourceId);
   if (!resource || !scopeMatches(context, resource) || !canManage(context, resource.courseId, resource.assignmentId ? store.assignments.find((item) => item.id === resource.assignmentId)?.batchId : undefined)) return NextResponse.json({ error: "RESOURCE_NOT_FOUND" }, { status: 404 });
+  if (parsed.data.action === "delete") {
+    store.learningResources = store.learningResources.filter((item) => item.id !== resource.id);
+    appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: store.users.find((item) => item.id === context.userId)?.organizationId, action: "LEARNING_RESOURCE_DELETED", resourceType: "learning_resources", resourceId: resource.id, details: { courseId: resource.courseId, simulated: true } });
+    return NextResponse.json({ mode: "demo_mock", simulated: true, deleted: true, resourceId: resource.id });
+  }
   if (parsed.data.action === "set_status") resource.publicationStatus = parsed.data.publicationStatus;
   else if (parsed.data.action === "set_downloadable") resource.allowDownload = parsed.data.allowDownload;
   else if (parsed.data.action === "archive" || parsed.data.action === "restore") resource.isArchived = parsed.data.action === "archive";
