@@ -28,6 +28,7 @@ import { AttendanceWorkspace } from "@/app/dashboard/shared/AttendanceWorkspace"
 import { ScheduleWorkspace } from "@/app/dashboard/shared/ScheduleWorkspace";
 import { ResourcesWorkspace } from "@/app/dashboard/shared/ResourcesWorkspace";
 import { AlertBanner, Card, ProgressBar, StatusBadge } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/dialog";
 import { invalidateClientCache, readClientCache, writeClientCache } from "@/lib/cache/client-swr";
 import { cn } from "@/lib/utils";
 
@@ -454,7 +455,7 @@ export function SuperAdminAcademicsWorkspace({
         </Card>
       </div>
 
-      {/* 7 Main Academic Tabs + Collaborative Sub-links */}
+      {/* 4 Focused Academic Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]">
         <div role="tablist" aria-label="Academic Management tabs" className="flex flex-wrap gap-5">
           {tabs.map((tab) => {
@@ -480,21 +481,6 @@ export function SuperAdminAcademicsWorkspace({
               </button>
             );
           })}
-        </div>
-
-        <div className="flex items-center gap-2 pb-2 text-xs">
-          <Link
-            href="/dashboard/super-admin/discussions"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 font-medium text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--text-primary)]"
-          >
-            <MessageSquareText className="h-3.5 w-3.5" /> Discussions
-          </Link>
-          <Link
-            href="/dashboard/super-admin/group-projects"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 font-medium text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--text-primary)]"
-          >
-            <Users className="h-3.5 w-3.5" /> Group projects
-          </Link>
         </div>
       </div>
 
@@ -541,15 +527,13 @@ export function SuperAdminAcademicsWorkspace({
                 </select>
               </div>
 
-              {showFullCourseManager && (
-                <button
-                  type="button"
-                  onClick={() => setShowFullCourseManager(false)}
-                  className="h-10 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary-soft)] px-3.5 text-xs font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
-                >
-                  Hide course editor
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowFullCourseManager(true)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)]"
+              >
+                <Plus className="h-3.5 w-3.5" /> New course
+              </button>
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
@@ -573,8 +557,17 @@ export function SuperAdminAcademicsWorkspace({
                     </tr>
                   ) : !filteredCourses.length ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
-                        No courses match your filters.
+                      <td colSpan={6} className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
+                        <p>No courses match your filters.</p>
+                        {!courses.length && (
+                          <button
+                            type="button"
+                            onClick={() => setShowFullCourseManager(true)}
+                            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-hover)]"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Create your first course
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -760,9 +753,21 @@ export function SuperAdminAcademicsWorkspace({
             </Card>
           )}
 
-          {showFullCourseManager && (
-            <CourseManager isDemoMode={mode === "demo_mock"} />
-          )}
+          <Dialog
+            open={showFullCourseManager}
+            onClose={() => setShowFullCourseManager(false)}
+            title="Create draft course"
+            description="Add a new course with optional cover image, duration, and training hours."
+          >
+            <CourseManager
+              isDemoMode={mode === "demo_mock"}
+              formOnly
+              onSaved={() => {
+                setShowFullCourseManager(false);
+                void loadOverview(true);
+              }}
+            />
+          </Dialog>
         </div>
       )}
 

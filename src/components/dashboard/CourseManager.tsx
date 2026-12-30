@@ -29,7 +29,15 @@ interface Course extends Partial<CourseScope> {
   total_sessions?: number;
 }
 
-export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) {
+export function CourseManager({
+  isDemoMode = false,
+  formOnly = false,
+  onSaved,
+}: {
+  isDemoMode?: boolean;
+  formOnly?: boolean;
+  onSaved?: () => void;
+}) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -131,6 +139,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
       fill(null);
       if (!isDemoMode) window.dispatchEvent(new Event("courses-updated"));
       await loadCourses();
+      onSaved?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create course.");
     } finally {
@@ -166,7 +175,8 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
   );
 
   return (
-    <Card className="space-y-5 p-5">
+    <Card className={formOnly ? "space-y-4 border-0 p-0 shadow-none" : "space-y-5 p-5"}>
+      {!formOnly && (
       <SectionHeader
         icon={<BookOpen className="h-4 w-4" />}
         title="Course Catalog"
@@ -213,8 +223,9 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
           </div>
         }
       />
+      )}
 
-      {!canCreate && !error && courses.length > 0 && (
+      {!formOnly && !canCreate && !error && courses.length > 0 && (
         <AlertBanner tone="info">
           Read-only view: Course creation and curriculum editing are managed by Super Admin. Expand any course below to inspect its published modules and lectures.
         </AlertBanner>
@@ -232,7 +243,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
       )}
       {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
 
-      {!isDemoMode && (
+      {!formOnly && !isDemoMode && (
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <select aria-label="Course status" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2" value={filter} onChange={e => { setOffset(0); setFilter(e.target.value); }}>
             <option value="">Current courses</option>
@@ -369,6 +380,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
         </form>
       )}
 
+      {!formOnly && (
       <div
         className={
           viewMode === "grid"
@@ -450,6 +462,7 @@ export function CourseManager({ isDemoMode = false }: { isDemoMode?: boolean }) 
           </div>
         ))}
       </div>
+      )}
     </Card>
   );
 }

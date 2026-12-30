@@ -100,7 +100,7 @@ const InsideAppShellContext = React.createContext(false);
 
 const ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
   users: "Users & Access",
-  academics: "Academic Management",
+  academics: "Courses & Curriculum",
   courses: "My Courses",
   research: "Research & AI",
   reports: "Reports & Certificates",
