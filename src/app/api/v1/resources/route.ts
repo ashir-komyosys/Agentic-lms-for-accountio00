@@ -15,11 +15,11 @@ import { resolveEffectivePolicy } from "@/lib/policy/engine";
 export const runtime = "nodejs";
 
 
-const uploadMetaSchema = z.object({ action: z.enum(["upload", "replace"]), resourceId: z.string().optional(), courseId: z.string().min(1), entityType: z.enum(["COURSE", "MODULE", "WEEK", "LECTURE", "ASSIGNMENT"]).optional(), entityId: z.string().optional(), weekNumber: z.coerce.number().int().positive().max(52).optional(), category: z.string().trim().min(2).max(60).default("Learning material"), description: z.string().trim().max(2000).default(""), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT") });
+const uploadMetaSchema = z.object({ action: z.enum(["upload", "replace"]), resourceId: z.string().optional(), courseId: z.string().min(1), entityType: z.enum(["COURSE", "MODULE", "WEEK", "LECTURE", "ASSIGNMENT"]).optional(), entityId: z.string().optional(), weekNumber: z.coerce.number().int().positive().max(52).optional(), category: z.string().trim().min(2).max(60).default("Learning material"), description: z.string().trim().max(2000).default(""), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT"), allowDownload: z.preprocess((v) => v === "false" || v === false ? false : true, z.boolean()).default(true) });
 const resourceParentFields = z.object({ courseId: z.string().min(1), entityType: z.enum(["COURSE", "MODULE", "WEEK", "LECTURE", "ASSIGNMENT"]), entityId: z.string().optional(), weekNumber: z.coerce.number().int().positive().max(52).optional(), category: z.string().trim().min(2).max(60).default("Learning material"), description: z.string().trim().max(2000).default(""), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT") });
 const safeExternalUrl = z.string().trim().url().max(2048).refine((value) => { try { const parsed = new URL(value); return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password; } catch { return false; } }, "Only HTTP or HTTPS links without embedded credentials are allowed.");
 const staticResourceSchema = z.discriminatedUnion("action", [resourceParentFields.extend({ action: z.literal("create_link"), url: safeExternalUrl }), resourceParentFields.extend({ action: z.literal("create_note"), content: z.string().trim().min(1).max(20000) })]).refine((value) => value.entityType === "WEEK" || Boolean(value.entityId), "Choose a resource location.");
-const jsonActionSchema = z.discriminatedUnion("action", [z.object({ action: z.literal("set_status"), resourceId: z.string().min(1), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]) }), z.object({ action: z.enum(["archive", "restore"]), resourceId: z.string().min(1) }), z.object({ action: z.literal("edit_link"), resourceId: z.string().min(1), url: safeExternalUrl, category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) }), z.object({ action: z.literal("edit_note"), resourceId: z.string().min(1), content: z.string().trim().min(1).max(20000), category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) })]);
+const jsonActionSchema = z.discriminatedUnion("action", [z.object({ action: z.literal("set_status"), resourceId: z.string().min(1), publicationStatus: z.enum(["DRAFT", "PUBLISHED"]) }), z.object({ action: z.literal("set_downloadable"), resourceId: z.string().min(1), allowDownload: z.boolean() }), z.object({ action: z.enum(["archive", "restore"]), resourceId: z.string().min(1) }), z.object({ action: z.literal("edit_link"), resourceId: z.string().min(1), url: safeExternalUrl, category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) }), z.object({ action: z.literal("edit_note"), resourceId: z.string().min(1), content: z.string().trim().min(1).max(20000), category: z.string().trim().min(2).max(60), description: z.string().trim().max(2000) })]);
 
 function storageDirectory() { return path.join(process.cwd(), ".data", "resources"); }
 function storagePath(key: string) { return path.join(storageDirectory(), key); }
@@ -83,7 +83,16 @@ function parentIsValid(meta: { courseId: string; entityType?: "COURSE" | "MODULE
 }
 
 function publicVersion(version: DemoLearningResourceVersion): Omit<DemoLearningResourceVersion, "storageKey" | "createdBy"> { return Object.fromEntries(Object.entries(version).filter(([key]) => key !== "storageKey" && key !== "createdBy")) as Omit<DemoLearningResourceVersion, "storageKey" | "createdBy">; }
-function publicResource(resource: DemoLearningResource) { return { ...resource, versions: resource.versions.map(publicVersion), downloadUrl: resource.resourceType === "FILE" ? `/api/v1/resources?download=${encodeURIComponent(resource.id)}` : null, previewUrl: resource.resourceType === "FILE" ? `/api/v1/resources?preview=${encodeURIComponent(resource.id)}` : null }; }
+function publicResource(resource: DemoLearningResource) {
+  const allowDownload = resource.allowDownload !== false;
+  return {
+    ...resource,
+    allowDownload,
+    versions: resource.versions.map(publicVersion),
+    downloadUrl: resource.resourceType === "FILE" && allowDownload ? `/api/v1/resources?download=${encodeURIComponent(resource.id)}` : null,
+    previewUrl: resource.resourceType === "FILE" ? `/api/v1/resources?preview=${encodeURIComponent(resource.id)}` : null,
+  };
+}
 
 async function getContext() {
   const { context, errorCode } = await loadServerAuthContext();
@@ -100,7 +109,7 @@ export async function GET(request: Request) {
     const resourceId = downloadId || previewId;
     if (!resourceId) return academicRequest(context, "academic_resources", { action: "list", courseId: params.get("courseId") || undefined });
     if (!z.uuid().safeParse(resourceId).success) return NextResponse.json({ error: "INVALID_RESOURCE" }, { status: 400 });
-    const grant = await academicRequest(context, "academic_resources", { action: "download", resourceId });
+    const grant = await academicRequest(context, "academic_resources", { action: "download", resourceId, mode: previewId ? "preview" : "download" });
     if (!grant.ok) return grant;
     const version = await grant.json();
     const file = await createSupabaseAdminClient().storage.from("lecture-materials").download(version.objectName);
@@ -120,6 +129,7 @@ export async function GET(request: Request) {
   if (downloadId || previewId) {
     const resource = store.learningResources.find((item) => item.id === (downloadId ?? previewId));
     if (!resource || resource.resourceType !== "FILE" || resource.isArchived || !scopeMatches(context, resource) || context.primaryRole === "STUDENT" && !studentResourceAllowed(context, resource)) return NextResponse.json({ error: "RESOURCE_NOT_FOUND" }, { status: 404 });
+    if (downloadId && context.primaryRole === "STUDENT" && resource.allowDownload === false) return NextResponse.json({ error: "DOWNLOAD_DISABLED", message: "This material is view-only." }, { status: 403 });
     const version = resource.versions.find((item) => item.version === resource.currentVersion); if (!version) return NextResponse.json({ error: "RESOURCE_FILE_NOT_FOUND" }, { status: 404 });
     let bytes: Buffer; try { bytes = await readFile(storagePath(version.storageKey)); } catch { return NextResponse.json({ error: "RESOURCE_FILE_NOT_FOUND" }, { status: 404 }); }
     const ext = path.extname(version.fileName).slice(1).toLowerCase(); const options = extensions[ext]; const inline = Boolean(previewId && options?.preview);
@@ -203,7 +213,7 @@ export async function POST(request: Request) {
   if (existing) { existing.versions.push(nextVersion); existing.currentVersion = nextVersion.version; existing.updatedAt = now; existing.description = meta.description || existing.description; existing.category = meta.category || existing.category; }
   else {
     const entityType = meta.entityType!; const entityId = meta.entityId!; const lectureId = entityType === "LECTURE" ? entityId : entityType === "ASSIGNMENT" ? store.assignments.find((item) => item.id === entityId)?.lectureId ?? null : null;
-    const resource: DemoLearningResource = { id: crypto.randomUUID(), courseId: meta.courseId, resourceType: "FILE", resourceUrl: null, noteContent: null, entityType, entityId, weekNumber: entityType === "WEEK" ? meta.weekNumber! : null, lectureId, assignmentId: entityType === "ASSIGNMENT" ? entityId : null, category: meta.category, description: meta.description, ownerId: context.userId, publicationStatus: meta.publicationStatus, isArchived: false, currentVersion: 1, versions: [nextVersion], createdAt: now, updatedAt: now };
+    const resource: DemoLearningResource = { id: crypto.randomUUID(), courseId: meta.courseId, resourceType: "FILE", resourceUrl: null, noteContent: null, entityType, entityId, weekNumber: entityType === "WEEK" ? meta.weekNumber! : null, lectureId, assignmentId: entityType === "ASSIGNMENT" ? entityId : null, category: meta.category, description: meta.description, ownerId: context.userId, publicationStatus: meta.publicationStatus, allowDownload: meta.allowDownload, isArchived: false, currentVersion: 1, versions: [nextVersion], createdAt: now, updatedAt: now };
     store.learningResources.unshift(resource);
   }
   const resource = existing ?? store.learningResources[0];
@@ -218,6 +228,7 @@ export async function PATCH(request: Request) {
   const store = getDemoStore(); const resource = store.learningResources.find((item) => item.id === parsed.data.resourceId);
   if (!resource || !scopeMatches(context, resource) || !canManage(context, resource.courseId, resource.assignmentId ? store.assignments.find((item) => item.id === resource.assignmentId)?.batchId : undefined)) return NextResponse.json({ error: "RESOURCE_NOT_FOUND" }, { status: 404 });
   if (parsed.data.action === "set_status") resource.publicationStatus = parsed.data.publicationStatus;
+  else if (parsed.data.action === "set_downloadable") resource.allowDownload = parsed.data.allowDownload;
   else if (parsed.data.action === "archive" || parsed.data.action === "restore") resource.isArchived = parsed.data.action === "archive";
   else if (parsed.data.action === "edit_link") {
     if (resource.resourceType !== "URL") return NextResponse.json({ error: "RESOURCE_NOT_FOUND" }, { status: 404 });

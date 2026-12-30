@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   Circle,
   Clock3,
+  Download,
   ExternalLink,
+  Eye,
   FileText,
   LockKeyhole,
   PlayCircle,
@@ -28,6 +30,9 @@ type LectureResource = {
   resourceType: "FILE" | "URL" | "NOTE";
   resourceUrl?: string | null;
   noteContent?: string | null;
+  allowDownload?: boolean;
+  fileName?: string | null;
+  mimeType?: string | null;
 };
 type Lecture = {
   id: string;
@@ -410,17 +415,36 @@ export function LearningPathWorkspace() {
                 </article>
 
                 {Boolean(selected.resources?.length) && (
-                  <div className="mt-6 space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
+                  <div className="mt-6 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
                     <p className="text-xs font-bold text-[var(--text-primary)]">
-                      Attached Lecture Slides, Notes &amp; Materials
+                      Attached Lecture Slides, Videos, Notes &amp; Materials
                     </p>
+                    {selected.resources!
+                      .filter(
+                        (res) =>
+                          res.resourceType === "FILE" &&
+                          (res.mimeType?.startsWith("video/") || /\.(mp4|webm)$/i.test(res.fileName ?? ""))
+                      )
+                      .map((vid) => (
+                        <div key={`vid-${vid.id}`} className="overflow-hidden rounded-xl border border-[var(--border)] bg-black">
+                          <video
+                            src={`/api/v1/resources?preview=${encodeURIComponent(vid.id)}`}
+                            controls
+                            controlsList={vid.allowDownload === false ? "nodownload" : undefined}
+                            className="aspect-video w-full"
+                          />
+                        </div>
+                      ))}
                     <div className="divide-y divide-[var(--border)]">
                       {selected.resources!.map((res) => (
-                        <div key={res.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                        <div key={res.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" />
                             <div className="min-w-0">
                               <p className="truncate font-semibold text-[var(--text-primary)]">{res.title}</p>
+                              {res.fileName && (
+                                <p className="text-[11px] text-[var(--text-muted)]">{res.fileName}</p>
+                              )}
                               {res.resourceType === "NOTE" && res.noteContent && (
                                 <p className="mt-0.5 text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap">
                                   {res.noteContent}
@@ -438,12 +462,26 @@ export function LearningPathWorkspace() {
                               Open link <ExternalLink className="h-3 w-3" />
                             </a>
                           ) : res.resourceType === "FILE" ? (
-                            <Link
-                              href="/dashboard/student/resources"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)] hover:border-[var(--primary)]"
-                            >
-                              Download in Resources
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <a
+                                href={`/api/v1/resources?preview=${encodeURIComponent(res.id)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--text-primary)] hover:border-[var(--primary)]"
+                              >
+                                <Eye className="h-3 w-3" /> Read in web
+                              </a>
+                              {res.allowDownload !== false ? (
+                                <a
+                                  href={`/api/v1/resources?download=${encodeURIComponent(res.id)}`}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-2.5 py-1 font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
+                                >
+                                  <Download className="h-3 w-3" /> Download
+                                </a>
+                              ) : (
+                                <StatusBadge tone="neutral">View-only</StatusBadge>
+                              )}
+                            </div>
                           ) : null}
                         </div>
                       ))}

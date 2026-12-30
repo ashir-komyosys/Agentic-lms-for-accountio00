@@ -1,5 +1,9 @@
 # Production Completion: QR Attendance, Exam Lock, Profile Avatars & Live Supabase Modules · 2026-12-28
 
+- **Manageable Curriculum Tree, Inline Materials & Downloadable Toggle (`20261230000039_allow_download_and_inline_lecture_files.sql`)**:
+  - Redesigned `CurriculumEditor.tsx` into collapsible Module Accordion cards with nested Lectures, clean Add/Edit Module & Lecture modals, and an inline **Materials** modal per lecture (upload `.pptx`/`.pdf`/`.mp4`/`.ipynb`, add web/YouTube links, or add text notes).
+  - Added `learning_resources.allow_download` (`allowDownload`, default `TRUE`) enforced in `academic_resources` and `/api/v1/resources` so Super Admin/authorized staff can mark files as **Downloadable** or **View-only** (`403 DOWNLOAD_DISABLED` on `?download=` for students while `?preview=` still works).
+  - Updated `LearningPathWorkspace.tsx` to play uploaded `.mp4`/`.webm` lecture videos inline and provide **Read in web** (`?preview=`) + conditional **Download** (`?download=`) buttons right inside each lecture.
 - **Phase 1 Security, Correctness & CI Hardening (`20261230000037_phase1_security_and_roadmap_scope.sql`)**:
   - `src/lib/rbac/engine.ts`: Enforced `teacherBatchAssigned` and `studentEnrolled` resource-scope checks on `USER_EXPLICIT_ALLOW` and `ORG_EXPLICIT_ALLOW` grants.
   - `supabase/migrations/20261230000037_phase1_security_and_roadmap_scope.sql`: Scoped `academic_roadmap` inline `lec_resources` to general lecture materials (`assignment_id IS NULL`) or assignments published for the student's batch.

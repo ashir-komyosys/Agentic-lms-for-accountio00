@@ -1,7 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Archive,
+  BookOpen,
+  ChevronDown,
+  Download,
+  Edit3,
+  Eye,
+  FileText,
+  Link as LinkIcon,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Upload,
+  Video,
+} from "lucide-react";
 import { AlertBanner, Card, StatusBadge } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/dialog";
 
 interface Module {
   id: string;
@@ -11,6 +27,7 @@ interface Module {
   end: number;
   title: string;
 }
+
 interface Lecture {
   id: string;
   moduleId: string;
@@ -23,40 +40,88 @@ interface Lecture {
   status: string;
 }
 
-export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { courseId: string; canAuthor: boolean; canPublish: boolean; live: boolean }) {
+interface LectureMaterial {
+  id: string;
+  lectureId: string | null;
+  resourceType: "FILE" | "URL" | "NOTE";
+  resourceUrl: string | null;
+  noteContent: string | null;
+  category: string;
+  description: string;
+  publicationStatus: "DRAFT" | "PUBLISHED";
+  allowDownload?: boolean;
+  isArchived?: boolean;
+  versions?: Array<{ fileName: string }>;
+}
+
+export function CurriculumEditor({
+  courseId,
+  canAuthor,
+  canPublish,
+  live,
+}: {
+  courseId: string;
+  canAuthor: boolean;
+  canPublish: boolean;
+  live: boolean;
+}) {
   const [modules, setModules] = useState<Module[]>([]);
   const [lectures, setLectures] = useState<Lecture[]>([]);
+  const [materials, setMaterials] = useState<LectureMaterial[]>([]);
+  const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Module modal state
+  const [moduleModalOpen, setModuleModalOpen] = useState(false);
+  const [editingModule, setEditingModule] = useState("");
   const [moduleNumber, setModuleNumber] = useState(1);
   const [moduleTitle, setModuleTitle] = useState("");
   const [weekStart, setWeekStart] = useState(1);
   const [weekEnd, setWeekEnd] = useState(1);
-  const [lectureNumber, setLectureNumber] = useState(1);
-  const [lectureTitle, setLectureTitle] = useState("");
-  const [lectureContent, setLectureContent] = useState("");
-  const [lectureVideoUrl, setLectureVideoUrl] = useState("");
-  const [moduleId, setModuleId] = useState("");
-  const [weekNumber, setWeekNumber] = useState(1);
-  const [error, setError] = useState<string | null>(null);
-  const [editingModule, setEditingModule] = useState("");
+
+  // Lecture modal state
+  const [lectureModalOpen, setLectureModalOpen] = useState(false);
   const [editingLecture, setEditingLecture] = useState("");
+  const [moduleId, setModuleId] = useState("");
+  const [lectureNumber, setLectureNumber] = useState(1);
+  const [weekNumber, setWeekNumber] = useState(1);
+  const [lectureTitle, setLectureTitle] = useState("");
+  const [lectureVideoUrl, setLectureVideoUrl] = useState("");
+  const [lectureContent, setLectureContent] = useState("");
   const [prior, setPrior] = useState("");
-  const [busy, setBusy] = useState(false);
+
+  // Material modal state (PPTX, PDF, MP4, Link, Note per lecture)
+  const [materialLecture, setMaterialLecture] = useState<Lecture | null>(null);
+  const [matType, setMatType] = useState<"FILE" | "URL" | "NOTE">("FILE");
+  const [matCategory, setMatCategory] = useState("Lecture slides (PPTX / PDF)");
+  const [matDescription, setMatDescription] = useState("");
+  const [matFile, setMatFile] = useState<File | null>(null);
+  const [matUrl, setMatUrl] = useState("");
+  const [matNote, setMatNote] = useState("");
+  const [matAllowDownload, setMatAllowDownload] = useState(true);
+  const [matPublishNow, setMatPublishNow] = useState(true);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/v1/curriculum?courseId=${encodeURIComponent(courseId)}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.message ?? "Unable to load curriculum.");
-    const nextModules = (data.modules ?? []).map((item: Record<string, unknown>) => ({
+    const [curRes, resRes] = await Promise.all([
+      fetch(`/api/v1/curriculum?courseId=${encodeURIComponent(courseId)}`, { cache: "no-store" }),
+      fetch(`/api/v1/resources?courseId=${encodeURIComponent(courseId)}`, { cache: "no-store" }).catch(() => null),
+    ]);
+    const data = await curRes.json();
+    if (!curRes.ok) throw new Error(data.message ?? "Unable to load curriculum.");
+    const nextModules: Module[] = (data.modules ?? []).map((item: Record<string, unknown>) => ({
       id: String(item.id),
       archived: !!item.archived_at,
-      start: Number(item.week_start ?? 1), end: Number(item.week_end ?? item.week_start ?? 1),
+      start: Number(item.week_start ?? 1),
+      end: Number(item.week_end ?? item.week_start ?? 1),
       moduleNumber: Number(item.moduleNumber ?? item.module_number),
       title: String(item.title),
     }));
-    const nextLectures = (data.lectures ?? []).map((item: Record<string, unknown>) => ({
+    const nextLectures: Lecture[] = (data.lectures ?? []).map((item: Record<string, unknown>) => ({
       id: String(item.id),
       moduleId: String(item.moduleId ?? item.module_id),
-      content: String(item.content_markdown ?? ""),
+      content: String(item.content_markdown ?? item.contentMarkdown ?? ""),
       videoUrl: String(item.videoUrl ?? item.video_url ?? ""),
       prerequisite: String(item.prerequisite_lecture_id ?? ""),
       lectureNumber: Number(item.lectureNumber ?? item.lecture_number),
@@ -66,11 +131,19 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
     }));
     setModules(nextModules);
     setLectures(nextLectures);
-    setModuleNumber(Math.max(1, ...nextModules.map((item: Module) => item.moduleNumber + 1)));
-    setLectureNumber(Math.max(1, ...nextLectures.map((item: Lecture) => item.lectureNumber + 1)));
-    setModuleId(nextModules.find((m: Module) => !m.archived)?.id ?? "");
-    setEditingModule(""); setEditingLecture(""); setPrior("");
-    setModuleTitle(""); setLectureTitle(""); setLectureContent(""); setLectureVideoUrl("");
+    setOpenModules((prev) => {
+      const next = { ...prev };
+      for (const m of nextModules) {
+        if (next[m.id] === undefined) next[m.id] = !m.archived;
+      }
+      return next;
+    });
+    if (resRes?.ok) {
+      const resJson = await resRes.json().catch(() => null);
+      if (Array.isArray(resJson?.resources)) {
+        setMaterials(resJson.resources as LectureMaterial[]);
+      }
+    }
   }, [courseId]);
 
   useEffect(() => {
@@ -79,10 +152,15 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
     );
   }, [load]);
 
-  const submit = async (event: FormEvent | null, action: string, payload: Record<string, unknown>) => {
+  const submitCurriculum = async (
+    event: FormEvent | null,
+    action: string,
+    payload: Record<string, unknown>
+  ) => {
     event?.preventDefault();
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const response = await fetch("/api/v1/curriculum", {
         method: "POST",
@@ -92,22 +170,173 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? "Curriculum update failed.");
       await load();
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Curriculum update failed.");
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
+  function openNewModuleModal() {
+    setError(null);
+    setEditingModule("");
+    setModuleNumber(Math.max(1, ...modules.map((m) => m.moduleNumber + 1)));
+    setModuleTitle("");
+    setWeekStart(1);
+    setWeekEnd(1);
+    setModuleModalOpen(true);
+  }
+
+  function openEditModuleModal(mod: Module) {
+    setError(null);
+    setEditingModule(mod.id);
+    setModuleNumber(mod.moduleNumber);
+    setModuleTitle(mod.title);
+    setWeekStart(mod.start);
+    setWeekEnd(mod.end);
+    setModuleModalOpen(true);
+  }
+
+  function openNewLectureModal(targetModuleId?: string) {
+    setError(null);
+    setEditingLecture("");
+    const activeMod = modules.find((m) => m.id === targetModuleId && !m.archived) ?? modules.find((m) => !m.archived);
+    setModuleId(activeMod?.id ?? "");
+    setLectureNumber(Math.max(1, ...lectures.map((l) => l.lectureNumber + 1)));
+    setWeekNumber(activeMod?.start ?? 1);
+    setLectureTitle("");
+    setLectureVideoUrl("");
+    setLectureContent("");
+    setPrior("");
+    setLectureModalOpen(true);
+  }
+
+  function openEditLectureModal(lec: Lecture) {
+    setError(null);
+    setEditingLecture(lec.id);
+    setModuleId(lec.moduleId);
+    setLectureNumber(lec.lectureNumber);
+    setWeekNumber(lec.weekNumber);
+    setLectureTitle(lec.title);
+    setLectureVideoUrl(lec.videoUrl);
+    setLectureContent(lec.content);
+    setPrior(lec.prerequisite);
+    setLectureModalOpen(true);
+  }
+
+  async function submitMaterial(event: FormEvent) {
+    event.preventDefault();
+    if (!materialLecture) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      let res: Response;
+      if (matType === "FILE") {
+        if (!matFile) throw new Error("Choose a file (.pptx, .pdf, .mp4, .ipynb, etc.).");
+        const fd = new FormData();
+        fd.set("action", "upload");
+        fd.set("courseId", courseId);
+        fd.set("entityType", "LECTURE");
+        fd.set("entityId", materialLecture.id);
+        fd.set("category", matCategory);
+        fd.set("description", matDescription.trim() || matFile.name);
+        fd.set("publicationStatus", matPublishNow ? "PUBLISHED" : "DRAFT");
+        fd.set("allowDownload", String(matAllowDownload));
+        fd.set("file", matFile);
+        res = await fetch("/api/v1/resources", { method: "POST", body: fd });
+      } else {
+        res = await fetch("/api/v1/resources", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: matType === "URL" ? "create_link" : "create_note",
+            courseId,
+            entityType: "LECTURE",
+            entityId: materialLecture.id,
+            category: matCategory,
+            description: matDescription.trim() || (matType === "URL" ? "External link" : "Lecture note"),
+            publicationStatus: matPublishNow ? "PUBLISHED" : "DRAFT",
+            ...(matType === "URL" ? { url: matUrl.trim() } : { content: matNote.trim() }),
+          }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? data.error ?? "Unable to attach material.");
+      setMatFile(null);
+      setMatDescription("");
+      setMatUrl("");
+      setMatNote("");
+      setNotice("Material attached to lecture.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to attach material.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleDownloadable(mat: LectureMaterial) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/v1/resources", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_downloadable",
+          resourceId: mat.id,
+          allowDownload: mat.allowDownload === false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? "Unable to update download setting.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update download setting.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const activeModules = modules.filter((m) => !m.archived);
+
   return (
-    <Card className="mt-3 space-y-4 bg-[var(--background)] p-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-bold text-[var(--text-primary)] tabular-nums">
-          Curriculum · {modules.length} modules · {lectures.length} lectures
-        </h3>
-        {!canAuthor && !canPublish && (
-          <StatusBadge tone="neutral">Read-only</StatusBadge>
-        )}
+    <Card className="space-y-4 bg-[var(--background)] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+            Curriculum · {modules.length} module{modules.length === 1 ? "" : "s"} · {lectures.length} lecture{lectures.length === 1 ? "" : "s"}
+          </h3>
+          <p className="text-xs text-[var(--text-muted)]">
+            Organize modules, sequential lectures, videos, slides (PPTX/PDF), and download permissions in one place.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!canAuthor && !canPublish && <StatusBadge tone="neutral">Read-only</StatusBadge>}
+          {canAuthor && (
+            <>
+              <button
+                type="button"
+                onClick={openNewModuleModal}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)]"
+              >
+                <Plus className="h-3.5 w-3.5 text-[var(--primary)]" /> Add Module
+              </button>
+              <button
+                type="button"
+                disabled={!activeModules.length}
+                onClick={() => openNewLectureModal()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-45"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Lecture
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -115,199 +344,579 @@ export function CurriculumEditor({ courseId, canAuthor, canPublish, live }: { co
           {error}
         </AlertBanner>
       )}
+      {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
 
-      {canAuthor && <>
-      {live && modules.map(m => <div className="flex flex-wrap items-center gap-3 text-xs" key={m.id}>
-        <strong>{m.moduleNumber}. {m.title}</strong>
-        {!m.archived && <button disabled={busy} onClick={() => {
-          setEditingModule(m.id); setModuleTitle(m.title); setModuleNumber(m.moduleNumber); setWeekStart(m.start); setWeekEnd(m.end);
-        }}>Edit module</button>}
-        <button disabled={busy} onClick={() => submit(null, m.archived ? "restore_module" : "archive_module", {moduleId:m.id})}>
-          {m.archived ? "Restore module" : "Archive module"}
-        </button>
-      </div>)}
-      <form
-        onSubmit={(event) =>
-          submit(event, editingModule ? "edit_module" : "create_module", { moduleId: editingModule || undefined, moduleNumber, title: moduleTitle, weekStart, weekEnd })
-        }
-        className="grid gap-2.5 sm:grid-cols-4"
-      >
-        <label className="acc-form-field">
-          Module #
-          <input
-            type="number"
-            min={1}
-            required
-            value={moduleNumber}
-            onChange={(e) => setModuleNumber(Number(e.target.value))}
-          />
-        </label>
-        <label className="acc-form-field sm:col-span-2">
-          Module title
-          <input
-            required
-            minLength={3}
-            value={moduleTitle}
-            onChange={(e) => setModuleTitle(e.target.value)}
-            placeholder="e.g. Python Fundamentals"
-          />
-        </label>
-        <div className="flex items-end">
-          <button
-            disabled={busy}
-            className="h-[42px] w-full rounded-xl bg-[var(--primary)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-60"
-          >
-            {editingModule ? "Save module" : "Add Module"}
-          </button>
+      {!modules.length ? (
+        <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-8 text-center text-xs text-[var(--text-muted)]">
+          <p>No modules in this course yet.</p>
+          {canAuthor && (
+            <button
+              type="button"
+              onClick={openNewModuleModal}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 font-semibold text-white hover:bg-[var(--primary-hover)]"
+            >
+              <Plus className="h-3.5 w-3.5" /> Create first module
+            </button>
+          )}
         </div>
-        <label className="acc-form-field">
-          Week from
-          <input
-            type="number"
-            min={1}
-            value={weekStart}
-            onChange={(e) => setWeekStart(Number(e.target.value))}
-          />
-        </label>
-        <label className="acc-form-field">
-          Week to
-          <input
-            type="number"
-            min={weekStart}
-            value={weekEnd}
-            onChange={(e) => setWeekEnd(Number(e.target.value))}
-          />
-        </label>
-      </form>
+      ) : (
+        <div className="space-y-3">
+          {modules.map((mod) => {
+            const modLectures = lectures
+              .filter((l) => l.moduleId === mod.id)
+              .sort((a, b) => a.lectureNumber - b.lectureNumber);
+            const isOpen = Boolean(openModules[mod.id]);
 
-      <form
-        onSubmit={(event) =>
-          submit(event, editingLecture ? "edit_lecture" : "create_lecture", {
-            lectureId: editingLecture || undefined,
-            prerequisiteLectureId: prior || null,
-            moduleId,
-            lectureNumber,
-            weekNumber,
-            title: lectureTitle,
-            contentMarkdown: lectureContent,
-            videoUrl: lectureVideoUrl.trim() || null,
-            durationMinutes: editingLecture ? undefined : 180,
-          })
-        }
-        className="grid gap-2.5 border-t border-[var(--border)] pt-4 sm:grid-cols-5"
-      >
-        <label className="acc-form-field sm:col-span-2">
-          Module
-          <select required value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
-            {modules.filter(m => !m.archived).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.moduleNumber}. {item.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="acc-form-field">
-          Lecture #
-          <input
-            type="number"
-            min={1}
-            value={lectureNumber}
-            onChange={(e) => setLectureNumber(Number(e.target.value))}
-          />
-        </label>
-        <label className="acc-form-field">
-          Week
-          <input
-            type="number"
-            min={1}
-            value={weekNumber}
-            onChange={(e) => setWeekNumber(Number(e.target.value))}
-          />
-        </label>
-        <div className="flex items-end">
-          <button
-            disabled={busy || !modules.length}
-            className="h-[42px] w-full rounded-xl bg-[var(--primary)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:opacity-60"
-          >
-            {editingLecture ? "Save lecture" : "Add Lecture"}
-          </button>
+            return (
+              <div
+                key={mod.id}
+                className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--surface-muted)]/60 px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setOpenModules((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }))}
+                    className="flex min-w-0 items-center gap-2.5 text-left"
+                  >
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
+                        isOpen ? "" : "-rotate-90"
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-[var(--primary-accessible)]">
+                          Module {String(mod.moduleNumber).padStart(2, "0")}
+                        </span>
+                        <span className="truncate text-sm font-bold text-[var(--text-primary)]">
+                          {mod.title}
+                        </span>
+                        {mod.archived && <StatusBadge tone="neutral">Archived</StatusBadge>}
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                        Weeks {mod.start}–{mod.end} · {modLectures.length} lecture{modLectures.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  </button>
+
+                  {canAuthor && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!mod.archived && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => openNewLectureModal(mod.id)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--primary)]/30 bg-[var(--primary-soft)] px-2.5 text-[11px] font-semibold text-[var(--primary-accessible)] hover:bg-[var(--primary-subtle)]"
+                          >
+                            <Plus className="h-3 w-3" /> Lecture
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => openEditModuleModal(mod)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            <Edit3 className="h-3 w-3" /> Edit
+                          </button>
+                        </>
+                      )}
+                      {live && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void submitCurriculum(
+                              null,
+                              mod.archived ? "restore_module" : "archive_module",
+                              { moduleId: mod.id }
+                            )
+                          }
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        >
+                          {mod.archived ? (
+                            <><RotateCcw className="h-3 w-3" /> Restore</>
+                          ) : (
+                            <><Archive className="h-3 w-3" /> Archive</>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {isOpen && (
+                  <div className="divide-y divide-[var(--border)]">
+                    {modLectures.length === 0 ? (
+                      <p className="px-4 py-4 text-xs text-[var(--text-muted)]">
+                        No lectures in this module yet.
+                      </p>
+                    ) : (
+                      modLectures.map((lecture) => {
+                        const lecMats = materials.filter(
+                          (m) => m.lectureId === lecture.id && !m.isArchived
+                        );
+                        return (
+                          <div
+                            key={lecture.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--background)]/60"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                                <span className="text-xs font-bold text-[var(--text-primary)] tabular-nums">
+                                  Lecture {lecture.lectureNumber}: {lecture.title}
+                                </span>
+                                {lecture.videoUrl && (
+                                  <StatusBadge tone="brand">
+                                    <Video className="mr-1 inline h-3 w-3" /> Video
+                                  </StatusBadge>
+                                )}
+                                {lecMats.length > 0 && (
+                                  <StatusBadge tone="neutral">
+                                    {lecMats.length} material{lecMats.length === 1 ? "" : "s"}
+                                  </StatusBadge>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
+                                Week {lecture.weekNumber}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusBadge tone={lecture.status === "PUBLISHED" ? "success" : "neutral"}>
+                                {lecture.status}
+                              </StatusBadge>
+                              {canAuthor && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setMaterialLecture(lecture)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--primary)]"
+                                >
+                                  <Paperclip className="h-3 w-3 text-[var(--primary)]" /> Materials
+                                </button>
+                              )}
+                              {live && canAuthor && (lecture.status !== "PUBLISHED" || canPublish) && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => openEditLectureModal(lecture)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                >
+                                  <Edit3 className="h-3 w-3" /> Edit
+                                </button>
+                              )}
+                              {canPublish && lecture.status === "DRAFT" && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void submitCurriculum(null, "update_lecture_status", {
+                                      lectureId: lecture.id,
+                                      status: "PUBLISHED",
+                                    })
+                                  }
+                                  className="inline-flex h-8 items-center rounded-lg bg-[var(--primary)] px-3 text-[11px] font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+                                >
+                                  Publish
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-        <label className="acc-form-field sm:col-span-2">
-          Lecture title
-          <input
-            required
-            minLength={3}
-            value={lectureTitle}
-            onChange={(e) => setLectureTitle(e.target.value)}
-            placeholder="e.g. Functions and Loops"
-          />
-        </label>
-        <label className="acc-form-field sm:col-span-5">
-          Lecture video URL (optional · YouTube, Vimeo, or MP4)
-          <input
-            type="url"
-            value={lectureVideoUrl}
-            onChange={(e) => setLectureVideoUrl(e.target.value)}
-            placeholder="https://www.youtube.com/watch?v=... or https://.../lecture.mp4"
-          />
-        </label>
-        <label className="acc-form-field sm:col-span-5">
-          Lecture content (Markdown; at least 20 characters to publish)
-          <textarea
-            required
-            minLength={20}
-            maxLength={50000}
-            value={lectureContent}
-            onChange={(e) => setLectureContent(e.target.value)}
-            rows={4}
-          />
-        </label>
-        {live && <p className="text-[11px] text-[var(--text-muted)] sm:col-span-5">
-          Need to attach PPTX slides, PDFs, or downloadable files to a lecture? Upload them under{" "}
-          <a href="/dashboard/super-admin/resources" className="font-semibold text-[var(--primary-accessible)] underline">
-            Academics → Resources
-          </a>{" "}
-          and target this lecture — they will appear automatically inside the student&apos;s lecture view.
-        </p>}
-        {live && <label className="acc-form-field sm:col-span-3">Prerequisite
-          <select value={prior} onChange={e=>setPrior(e.target.value)}>
-            <option value="">Use course policy</option>
-            {lectures.filter(l=>l.id!==editingLecture && l.lectureNumber<lectureNumber).map(l=>
-              <option key={l.id} value={l.id}>{l.title}</option>)}
-          </select>
-        </label>}
-      </form>
-      {(editingModule || editingLecture) && <button disabled={busy} className="text-xs" onClick={() => load().catch(()=>setError("Unable to reload."))}>Cancel editing</button>}
-      </>}
+      )}
 
-      <div className="divide-y divide-[var(--border)] border-t border-[var(--border)] pt-2">
-        {lectures.map((lecture) => (
-          <div key={lecture.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <p className="text-xs font-medium text-[var(--text-primary)] tabular-nums">
-              Lecture {lecture.lectureNumber} · {lecture.title}
-            </p>
-            <div className="flex items-center gap-2.5">
-              {lecture.videoUrl && <StatusBadge tone="brand">Video</StatusBadge>}
-              <StatusBadge tone={lecture.status === "PUBLISHED" ? "success" : "neutral"}>
-                {lecture.status}
-              </StatusBadge>
-              {live && canAuthor && (lecture.status !== "PUBLISHED" || canPublish) && <button className="text-xs" disabled={busy}
-                onClick={() => {setEditingLecture(lecture.id);setModuleId(lecture.moduleId);setLectureNumber(lecture.lectureNumber);
-                  setLectureTitle(lecture.title);setLectureContent(lecture.content);setLectureVideoUrl(lecture.videoUrl);setWeekNumber(lecture.weekNumber);setPrior(lecture.prerequisite);}}>Edit lecture</button>}
-              {canPublish && (live || lecture.status !== "PUBLISHED") && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => submit(null, "update_lecture_status", {lectureId: lecture.id, status: lecture.status === "PUBLISHED" ? "ARCHIVED" : "PUBLISHED"})}
-                  className="text-xs font-semibold text-[var(--primary-accessible)] hover:underline"
-                >
-                  {lecture.status === "PUBLISHED" ? "Archive" : "Publish"}
-                </button>
+      {/* ADD / EDIT MODULE MODAL */}
+      <Dialog
+        open={moduleModalOpen}
+        onClose={() => !busy && setModuleModalOpen(false)}
+        title={editingModule ? "Edit module" : "Add module"}
+        description="Group sequential lectures into a course module."
+      >
+        <form
+          onSubmit={async (e) => {
+            const ok = await submitCurriculum(
+              e,
+              editingModule ? "edit_module" : "create_module",
+              {
+                moduleId: editingModule || undefined,
+                moduleNumber,
+                title: moduleTitle,
+                weekStart,
+                weekEnd,
+              }
+            );
+            if (ok) setModuleModalOpen(false);
+          }}
+          className="space-y-3.5 text-xs"
+        >
+          <label className="acc-form-field">
+            Module title
+            <input
+              required
+              minLength={3}
+              value={moduleTitle}
+              onChange={(e) => setModuleTitle(e.target.value)}
+              placeholder="e.g. Python Fundamentals"
+            />
+          </label>
+          <div className="grid grid-cols-3 gap-3">
+            <label className="acc-form-field">
+              Module #
+              <input
+                type="number"
+                min={1}
+                required
+                value={moduleNumber}
+                onChange={(e) => setModuleNumber(Number(e.target.value))}
+              />
+            </label>
+            <label className="acc-form-field">
+              Week from
+              <input
+                type="number"
+                min={1}
+                required
+                value={weekStart}
+                onChange={(e) => setWeekStart(Number(e.target.value))}
+              />
+            </label>
+            <label className="acc-form-field">
+              Week to
+              <input
+                type="number"
+                min={weekStart}
+                required
+                value={weekEnd}
+                onChange={(e) => setWeekEnd(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setModuleModalOpen(false)}
+              className="h-9 rounded-xl border border-[var(--border)] px-3.5 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="h-9 rounded-xl bg-[var(--primary)] px-4 font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              {busy ? "Saving…" : editingModule ? "Save module" : "Add Module"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* ADD / EDIT LECTURE MODAL */}
+      <Dialog
+        open={lectureModalOpen}
+        onClose={() => !busy && setLectureModalOpen(false)}
+        title={editingLecture ? "Edit lecture" : "Add lecture"}
+        description="Add lecture notes, video URL (YouTube, Vimeo, MP4), and prerequisite ordering."
+      >
+        <form
+          onSubmit={async (e) => {
+            const ok = await submitCurriculum(
+              e,
+              editingLecture ? "edit_lecture" : "create_lecture",
+              {
+                lectureId: editingLecture || undefined,
+                prerequisiteLectureId: prior || null,
+                moduleId,
+                lectureNumber,
+                weekNumber,
+                title: lectureTitle,
+                contentMarkdown: lectureContent,
+                videoUrl: lectureVideoUrl.trim() || null,
+                durationMinutes: editingLecture ? undefined : 180,
+              }
+            );
+            if (ok) setLectureModalOpen(false);
+          }}
+          className="space-y-3.5 text-xs"
+        >
+          <label className="acc-form-field">
+            Lecture title
+            <input
+              required
+              minLength={3}
+              value={lectureTitle}
+              onChange={(e) => setLectureTitle(e.target.value)}
+              placeholder="e.g. Functions and Loops"
+            />
+          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="acc-form-field sm:col-span-1">
+              Module
+              <select required value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
+                {activeModules.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.moduleNumber}. {item.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="acc-form-field">
+              Lecture #
+              <input
+                type="number"
+                min={1}
+                required
+                value={lectureNumber}
+                onChange={(e) => setLectureNumber(Number(e.target.value))}
+              />
+            </label>
+            <label className="acc-form-field">
+              Week
+              <input
+                type="number"
+                min={1}
+                required
+                value={weekNumber}
+                onChange={(e) => setWeekNumber(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <label className="acc-form-field">
+            Lecture video URL (optional · YouTube, Vimeo, or MP4)
+            <input
+              type="url"
+              value={lectureVideoUrl}
+              onChange={(e) => setLectureVideoUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... or https://.../lecture.mp4"
+            />
+          </label>
+          <label className="acc-form-field">
+            Lecture content (Markdown · min 20 characters to publish)
+            <textarea
+              required
+              minLength={20}
+              maxLength={50000}
+              value={lectureContent}
+              onChange={(e) => setLectureContent(e.target.value)}
+              rows={5}
+            />
+          </label>
+          {live && (
+            <label className="acc-form-field">
+              Prerequisite lecture
+              <select value={prior} onChange={(e) => setPrior(e.target.value)}>
+                <option value="">Use course policy</option>
+                {lectures
+                  .filter((l) => l.id !== editingLecture && l.lectureNumber < lectureNumber)
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setLectureModalOpen(false)}
+              className="h-9 rounded-xl border border-[var(--border)] px-3.5 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy || !activeModules.length}
+              className="h-9 rounded-xl bg-[var(--primary)] px-4 font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              {busy ? "Saving…" : editingLecture ? "Save lecture" : "Add Lecture"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* LECTURE MATERIALS MODAL (PPTX / PDF / MP4 / LINKS / NOTES + DOWNLOADABLE TOGGLE) */}
+      <Dialog
+        open={Boolean(materialLecture)}
+        onClose={() => !busy && setMaterialLecture(null)}
+        title={materialLecture ? `Materials: ${materialLecture.title}` : "Lecture materials"}
+        description="Attach slides (PPTX, PDF), videos (MP4), external links, or notes and control whether students can download files."
+      >
+        {materialLecture && (
+          <div className="space-y-4 text-xs">
+            <form onSubmit={submitMaterial} className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "FILE", label: "Upload File (PPTX / PDF / MP4)", icon: <Upload className="h-3.5 w-3.5" /> },
+                    { id: "URL", label: "Web / YouTube Link", icon: <LinkIcon className="h-3.5 w-3.5" /> },
+                    { id: "NOTE", label: "Text Note", icon: <FileText className="h-3.5 w-3.5" /> },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMatType(opt.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-semibold ${
+                      matType === opt.id
+                        ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-accessible)]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {opt.icon}
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <label className="acc-form-field">
+                  Category
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={60}
+                    value={matCategory}
+                    onChange={(e) => setMatCategory(e.target.value)}
+                  />
+                </label>
+                <label className="acc-form-field">
+                  Title / Description
+                  <input
+                    maxLength={200}
+                    value={matDescription}
+                    onChange={(e) => setMatDescription(e.target.value)}
+                    placeholder="e.g. Week 1 Slides"
+                  />
+                </label>
+              </div>
+
+              {matType === "FILE" && (
+                <label className="acc-form-field">
+                  Choose file (.pptx, .pdf, .mp4, .webm, .docx, .ipynb, .zip)
+                  <input
+                    type="file"
+                    required
+                    onChange={(e) => setMatFile(e.currentTarget.files?.[0] ?? null)}
+                  />
+                </label>
               )}
+
+              {matType === "URL" && (
+                <label className="acc-form-field">
+                  External URL
+                  <input
+                    type="url"
+                    required
+                    value={matUrl}
+                    onChange={(e) => setMatUrl(e.target.value)}
+                    placeholder="https://..."
+                  />
+                </label>
+              )}
+
+              {matType === "NOTE" && (
+                <label className="acc-form-field">
+                  Note content
+                  <textarea
+                    required
+                    rows={3}
+                    value={matNote}
+                    onChange={(e) => setMatNote(e.target.value)}
+                    placeholder="Write reading instructions or summary notes..."
+                  />
+                </label>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={matPublishNow}
+                      onChange={(e) => setMatPublishNow(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--primary)]"
+                    />
+                    Publish immediately
+                  </label>
+                  {matType === "FILE" && (
+                    <label className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={matAllowDownload}
+                        onChange={(e) => setMatAllowDownload(e.target.checked)}
+                        className="h-4 w-4 accent-[var(--primary)]"
+                      />
+                      Allow student download
+                    </label>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="h-9 rounded-xl bg-[var(--primary)] px-4 font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
+                >
+                  {busy ? "Uploading…" : "Attach material"}
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2">
+              <p className="font-bold text-[var(--text-primary)]">
+                Attached to this lecture
+              </p>
+              <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+                {materials
+                  .filter((m) => m.lectureId === materialLecture.id && !m.isArchived)
+                  .map((mat) => (
+                    <div key={mat.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[var(--text-primary)]">
+                          {mat.description || mat.category}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {mat.resourceType} · {mat.publicationStatus}
+                          {mat.resourceType === "FILE" &&
+                            (mat.allowDownload === false ? " · View-only (no download)" : " · Downloadable")}
+                        </p>
+                      </div>
+                      {mat.resourceType === "FILE" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void toggleDownloadable(mat)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold hover:border-[var(--primary)]"
+                        >
+                          {mat.allowDownload === false ? (
+                            <><Eye className="h-3 w-3" /> View-only (enable download)</>
+                          ) : (
+                            <><Download className="h-3 w-3 text-[var(--primary)]" /> Downloadable (set view-only)</>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                {materials.filter((m) => m.lectureId === materialLecture.id && !m.isArchived).length === 0 && (
+                  <p className="p-4 text-center text-[var(--text-muted)]">
+                    No files, links, or notes attached yet.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
-        ))}
-      </div>
+        )}
+      </Dialog>
     </Card>
   );
 }

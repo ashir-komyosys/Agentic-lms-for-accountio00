@@ -171,6 +171,7 @@ export interface DemoLearningResource {
   description: string;
   ownerId: string;
   publicationStatus: "DRAFT" | "PUBLISHED";
+  allowDownload?: boolean;
   isArchived: boolean;
   currentVersion: number;
   versions: DemoLearningResourceVersion[];
