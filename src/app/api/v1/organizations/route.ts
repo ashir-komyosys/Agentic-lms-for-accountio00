@@ -10,10 +10,15 @@ import { canReadOrganizationDirectory, readOrganizations } from "@/lib/supabase/
 const noStore = { "Cache-Control": "private, no-store" };
 const organizationTypes = ["UNIVERSITY", "COLLEGE", "INSTITUTE", "ACADEMY", "CORPORATE"] as const;
 const createSchema = z.object({
-  name: z.string().trim().min(3).max(180),
-  shortCode: z.string().trim().min(2).max(12).regex(/^[A-Za-z0-9-]+$/),
+  name: z.string().trim().min(3, "Organization name must be at least 3 characters.").max(180),
+  shortCode: z
+    .string()
+    .trim()
+    .min(2, "Short code must be at least 2 characters.")
+    .max(12, "Short code must be 12 characters or fewer.")
+    .regex(/^[A-Za-z0-9-]+$/, "Short code can only contain letters, numbers, and hyphens (-)."),
   organizationType: z.enum(organizationTypes),
-  city: z.string().trim().min(2).max(100),
+  city: z.string().trim().min(2, "City must be at least 2 characters.").max(100),
 });
 const updateSchema = z.object({
   id: z.string().uuid(),
@@ -133,7 +138,10 @@ export async function POST(request: Request) {
   }
 
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "VALIDATION_ERROR", issues: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]?.message ?? "Please check the highlighted organization fields.";
+    return NextResponse.json({ error: "VALIDATION_ERROR", message: firstIssue, issues: parsed.error.flatten() }, { status: 400 });
+  }
   const input = parsed.data;
   const shortCode = input.shortCode.toUpperCase();
   const slug = slugify(input.name);

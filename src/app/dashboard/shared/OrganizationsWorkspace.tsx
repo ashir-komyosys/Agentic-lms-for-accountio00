@@ -250,11 +250,15 @@ export function OrganizationsWorkspace({ mode, readOnly = false, embedded = fals
                 minLength={2}
                 maxLength={12}
                 pattern="[A-Za-z0-9-]+"
+                title="2–12 characters: letters, numbers, and hyphens (-) only"
                 readOnly={!!editing}
                 value={shortCode}
                 onChange={(event) => setShortCode(event.target.value)}
                 placeholder="UAF"
               />
+              <span className="mt-1 text-[11px] font-normal text-[var(--text-muted)]">
+                2–12 characters · letters, numbers, and hyphens (-) only (no underscores or spaces).
+              </span>
             </label>
             <label className="acc-form-field">
               Organization type
