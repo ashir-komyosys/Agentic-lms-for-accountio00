@@ -59,6 +59,9 @@ export default function SignInPage() {
     const next = new URLSearchParams(window.location.search).get("next");
     return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
   })();
+  const setupComplete =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("setup") === "complete";
 
   useEffect(() => {
     fetch("/api/v1/demo/session")
@@ -230,6 +233,15 @@ export default function SignInPage() {
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
           Choose your role and sign in to your workspace.
         </p>
+
+        {setupComplete && (
+          <div
+            role="status"
+            className="mt-5 rounded-xl border border-[var(--success)]/25 bg-[var(--success-bg)] px-4 py-3 text-xs font-medium text-[var(--success)]"
+          >
+            Your password has been set and a confirmation email was sent. Sign in with your email and new password to enter your workspace.
+          </div>
+        )}
 
         <form id="sign-in-form" onSubmit={handleSignIn} className="mt-6 space-y-4">
           <fieldset>

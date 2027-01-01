@@ -106,8 +106,14 @@ export default function SetPasswordPage() {
       if (updateError) {
         throw new Error("Supabase could not save this password. Try again or request a new link.");
       }
-      setMessage("Your password is ready. Opening your workspace…");
-      window.location.assign(nextPath);
+      const completeRes = await fetch("/api/v1/auth/complete-setup", { method: "POST" });
+      if (!completeRes.ok) {
+        const body = await completeRes.json().catch(() => null);
+        throw new Error(body?.message ?? "Your password was saved, but account activation failed.");
+      }
+      await supabase.auth.signOut().catch(() => undefined);
+      setMessage("Password set successfully! A confirmation email has been sent. Redirecting to sign in…");
+      window.location.assign(`/auth/signin?setup=complete&next=${encodeURIComponent(nextPath)}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Your password could not be saved.");
       setBusy(false);

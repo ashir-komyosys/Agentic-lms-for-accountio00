@@ -154,3 +154,43 @@ export function buildRejectionEmailContent(params: {
 
   return { subject, text, html };
 }
+
+export function buildPasswordSetEmailContent(params: {
+  fullName: string;
+  loginUrl: string;
+}) {
+  const safeName = params.fullName.trim() || "User";
+  const subject = "Password Set Successfully — Accountio AI Academy";
+  const text = [
+    `Hello ${safeName},`,
+    "",
+    "Your password has been set successfully on Accountio AI Academy.",
+    "Your account is now active. You can sign in to your workspace using the link below:",
+    params.loginUrl,
+    "",
+    "If you did not set this password, please contact Accountio support immediately.",
+    "",
+    "Best regards,",
+    "Accountio AI Academy",
+  ].join("\n");
+
+  const html = `
+    <div style="font-family: Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #191817; line-height: 1.6;">
+      <h2 style="color: #EA5003; margin-bottom: 8px;">Password Set Successfully</h2>
+      <p>Hello <strong>${safeName.replace(/[<>&"]/g, "")}</strong>,</p>
+      <p>Your password has been set successfully and your <strong>Accountio AI Academy</strong> account is now active.</p>
+      <p style="margin: 20px 0;">
+        <a href="${params.loginUrl}" style="display: inline-block; background: #EA5003; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 22px; border-radius: 10px;">
+          Sign In to Your Workspace
+        </a>
+      </p>
+      <p style="font-size: 13px; color: #53565D;">
+        If you did not perform this action, please contact Accountio support immediately.
+      </p>
+      <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 24px 0;" />
+      <p style="font-size: 12px; color: #686B73;">Accountio AI Academy · accountio.ai</p>
+    </div>
+  `.trim();
+
+  return { subject, text, html };
+}

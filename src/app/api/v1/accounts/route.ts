@@ -73,6 +73,7 @@ export async function GET(request: Request) {
       const attendanceRecords = store.attendanceRecords.filter((a) => a.studentId === target.id).length;
       const researchContributions = store.researchContributions.filter((r) => r.contributorId === target.id).length;
       const certificates = store.certificates.filter((c) => c.studentId === target.id).length;
+      const auditRecords = store.auditLogs.filter((l) => l.actorUserId === target.id).length;
       const organizationMemberships = target.organizationId ? 1 : 0;
       return NextResponse.json({
         userId: target.id,
@@ -87,9 +88,10 @@ export async function GET(request: Request) {
           researchContributions,
           certificates,
           organizationMemberships,
+          auditRecords,
         },
         hasRetainedAcademicHistory:
-          enrollments + submissions + gradesIssued + attendanceRecords + researchContributions + certificates > 0,
+          enrollments + submissions + gradesIssued + attendanceRecords + researchContributions + certificates + auditRecords > 0,
       }, { headers: noStore });
     }
 
@@ -218,7 +220,7 @@ export async function GET(request: Request) {
     if (status && !allowedStatuses.includes(status)) return NextResponse.json({ error: "INVALID_STATUS" }, { status: 400 });
 
     const limitParam = Number(params.get("limit") ?? 20);
-    const pageSize = limitParam === 10 ? 10 : 20;
+    const pageSize = limitParam === 10 ? 10 : limitParam === 25 ? 25 : limitParam === 50 ? 50 : 20;
     const filters = z.object({
       q: z.string().trim().max(100),
       offset: z.coerce.number().int().min(0).max(1_000_000).multipleOf(pageSize),

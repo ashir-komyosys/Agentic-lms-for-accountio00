@@ -148,6 +148,7 @@ export function UsersAccessWorkspace({
   const [orgFilter, setOrgFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useState<10 | 25 | 50>(25);
   const [nextOffset, setNextOffset] = useState<number | null>(initialHasCache ? initialCached!.nextOffset : null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
@@ -210,10 +211,9 @@ export function UsersAccessWorkspace({
     pages: Array<{ route: string; label: string }>;
   }>({ open: false, loading: false, error: null, accountName: "", roleCode: "", metrics: [], pages: [] });
 
-  const pageSize = 10;
-
-  const loadUsers = useCallback(async (pageOffset = offset, options?: { bypassCache?: boolean }) => {
-    const cacheKey = `${userEmail}:${mode}:${roleFilter}:${orgFilter}:${statusFilter}:${search}:${pageOffset}`;
+  const loadUsers = useCallback(async (pageOffset: number, options?: { bypassCache?: boolean; limit?: number }) => {
+    const effectiveLimit = options?.limit ?? pageSize;
+    const cacheKey = `${userEmail}:${mode}:${roleFilter}:${orgFilter}:${statusFilter}:${search}:${effectiveLimit}:${pageOffset}`;
     const cached = !options?.bypassCache ? usersDirectoryCache.get(cacheKey) : undefined;
     const hasFresh = Boolean(cached && Date.now() - cached.fetchedAt < USERS_CACHE_TTL_MS);
 
@@ -230,7 +230,7 @@ export function UsersAccessWorkspace({
     try {
       const params = new URLSearchParams({
         list: "true",
-        limit: String(pageSize),
+        limit: String(effectiveLimit),
         offset: String(pageOffset),
       });
       if (search.trim()) params.set("q", search.trim());
@@ -261,7 +261,7 @@ export function UsersAccessWorkspace({
     } finally {
       setLoading(false);
     }
-  }, [userEmail, mode, offset, search, roleFilter, orgFilter, statusFilter]);
+  }, [userEmail, mode, pageSize, search, roleFilter, orgFilter, statusFilter]);
 
   const didMountUsersRef = useRef(false);
   useEffect(() => {
@@ -273,7 +273,7 @@ export function UsersAccessWorkspace({
     }
     const timer = setTimeout(() => void loadUsers(0), 180);
     return () => clearTimeout(timer);
-  }, [activeTab, search, roleFilter, orgFilter, statusFilter, loadUsers]);
+  }, [activeTab, search, roleFilter, orgFilter, statusFilter, pageSize, loadUsers]);
 
   useEffect(() => {
     if (!openMenuUserId) return;
@@ -1049,9 +1049,16 @@ export function UsersAccessWorkspace({
                 Showing {startNum}–{endNum} of {totalCount} users
               </span>
               <div className="flex items-center gap-2">
-                <span className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 font-medium">
-                  10 per page
-                </span>
+                <select
+                  aria-label="Users per page"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value) as 10 | 25 | 50)}
+                  className="h-8 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs font-medium"
+                >
+                  <option value={10}>10 per page</option>
+                  <option value={25}>25 per page</option>
+                  <option value={50}>50 per page</option>
+                </select>
                 <button
                   type="button"
                   disabled={loading || offset === 0}

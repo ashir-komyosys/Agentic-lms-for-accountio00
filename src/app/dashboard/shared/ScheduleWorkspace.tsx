@@ -359,21 +359,34 @@ export function ScheduleWorkspace({ role }: { role: Role }) {
               </select>
             </label>
             {role !== "TEACHER" && (
-              <label className="acc-form-field">
-                Assigned teacher
-                <select
-                  required
-                  value={teacherId}
-                  onChange={(event) => setTeacherId(event.target.value)}
-                >
-                  <option value="">Choose teacher</option>
-                  {selectedBatch?.teachers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="acc-form-field">
+                <label className="acc-form-field">
+                  Assigned teacher
+                  <select
+                    required
+                    value={teacherId}
+                    onChange={(event) => setTeacherId(event.target.value)}
+                  >
+                    <option value="">Choose teacher</option>
+                    {selectedBatch?.teachers.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {selectedBatch && (
+                  <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+                    Showing {selectedBatch.teachers.length} teacher{selectedBatch.teachers.length === 1 ? "" : "s"} assigned to this batch.{" "}
+                    <Link
+                      href={role === "ADMIN" ? "/dashboard/admin/academics?tab=batches" : "/dashboard/super-admin/academics?tab=batches"}
+                      className="font-semibold text-[var(--primary-accessible)] hover:underline"
+                    >
+                      Assign teachers in Batches →
+                    </Link>
+                  </span>
+                )}
+              </div>
             )}
             <label className="acc-form-field">
               Starts (Asia/Karachi)
