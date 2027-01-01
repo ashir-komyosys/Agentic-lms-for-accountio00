@@ -712,8 +712,18 @@ export async function DELETE(request: Request) {
     );
   }
 
-  // Remove Supabase Auth identity so sessions & credentials are permanently revoked
-  const { error: authDelErr } = await manager.db!.auth.admin.deleteUser(target);
+  // Remove or permanently lock Supabase Auth identity so sessions & credentials are revoked.
+  // When academic/audit history is retained, user_profiles remains anonymized; deleting auth.users
+  // would cascade-delete user_profiles and collide with audit_append_only, so we ban & anonymize Auth instead.
+  const anonymized = Boolean(rpcData?.anonymizedHistory);
+  const { error: authDelErr } = anonymized
+    ? await manager.db!.auth.admin.updateUserById(target, {
+        email: `deleted-${target.replace(/-/g, "")}@deleted.invalid`,
+        password: crypto.randomBytes(32).toString("hex"),
+        ban_duration: "876000h",
+        user_metadata: { deleted: true, full_name: "Deleted Account" },
+      })
+    : await manager.db!.auth.admin.deleteUser(target);
   if (authDelErr) {
     await manager.db!.rpc("super_admin_manage_account", {
       actor: manager.actor,

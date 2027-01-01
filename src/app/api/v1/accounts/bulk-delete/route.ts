@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -167,7 +168,15 @@ export async function POST(request: Request) {
       continue;
     }
 
-    const { error: authDelErr } = await admin.auth.admin.deleteUser(target);
+    const anonymized = Boolean(rpcData?.anonymizedHistory);
+    const { error: authDelErr } = anonymized
+      ? await admin.auth.admin.updateUserById(target, {
+          email: `deleted-${target.replace(/-/g, "")}@deleted.invalid`,
+          password: crypto.randomBytes(32).toString("hex"),
+          ban_duration: "876000h",
+          user_metadata: { deleted: true, full_name: "Deleted Account" },
+        })
+      : await admin.auth.admin.deleteUser(target);
     if (authDelErr) {
       await admin.rpc("super_admin_manage_account", {
         actor: context.userId,
