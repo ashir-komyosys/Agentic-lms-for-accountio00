@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckSquare, Users } from "lucide-react";
 import AccountAccess from "@/app/dashboard/admin/action-center/AccountAccess";
 import ActionCenter from "@/app/dashboard/admin/action-center/ActionCenter";
+import { UsersAccessWorkspace } from "@/components/dashboard/UsersAccessWorkspace";
 import { TeacherTabBar } from "@/components/dashboard/teacher/TeacherTabBar";
 import { AlertBanner } from "@/components/ui/primitives";
 
@@ -12,15 +13,25 @@ type UsersTab = "users" | "orgs" | "approvals";
 
 export function AdminUsersHub({
   mode,
+  userName = "Admin",
+  userEmail = "",
+  organizations = [],
   initialTab = "users",
   canManageUsers,
+  canFullManageUsers = false,
+  canDeleteUsers = false,
   canListUsers,
   canReadOrganizations,
   manageAccountsInActionCenter,
 }: {
   mode: "demo_mock" | "supabase";
+  userName?: string;
+  userEmail?: string;
+  organizations?: Array<{ id: string; name: string; shortCode: string }>;
   initialTab?: UsersTab;
   canManageUsers: boolean;
+  canFullManageUsers?: boolean;
+  canDeleteUsers?: boolean;
   canListUsers: boolean;
   canReadOrganizations: boolean;
   manageAccountsInActionCenter: boolean;
@@ -46,6 +57,8 @@ export function AdminUsersHub({
     { id: "approvals", label: "Approvals & Quiz Resets", icon: <CheckSquare className="h-3.5 w-3.5" /> },
   ];
 
+  const useFullDelegatedWorkspace = canFullManageUsers || canDeleteUsers;
+
   return (
     <div className="space-y-5 acc-animate-fade-up">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -65,7 +78,18 @@ export function AdminUsersHub({
 
       {tab === "users" && (
         canManageUsers ? (
-          mode === "supabase" ? (
+          useFullDelegatedWorkspace ? (
+            <UsersAccessWorkspace
+              mode={mode}
+              userName={userName}
+              userEmail={userEmail}
+              organizations={organizations}
+              hideHeaderAndTabs
+              delegatedAdmin
+              canInviteUsers={canFullManageUsers}
+              canDeleteUsers={canDeleteUsers}
+            />
+          ) : mode === "supabase" ? (
             <AccountAccess showDirectory={canListUsers} directoryPage />
           ) : (
             <AlertBanner tone="info">The account directory requires Supabase mode.</AlertBanner>

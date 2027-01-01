@@ -39,6 +39,7 @@ export const PERMISSION_CATEGORIES: PermissionCategoryDef[] = [
 export const REGISTERED_PERMISSIONS: RegisteredPermission[] = [
   // 1. User management
   { key: "users.manage", label: "Manage user accounts", categoryId: "users", description: "Manage user accounts, suspensions, and recovery.", sensitive: true },
+  { key: "users.delete", label: "Permanently delete user accounts", categoryId: "users", description: "Permanently delete or bulk-delete non-Super-Admin accounts.", sensitive: true },
   { key: "users.approve", label: "Approve user applications", categoryId: "users", description: "Review and approve pending user applications.", sensitive: true },
   { key: "admins.manage", label: "Manage Admin accounts", categoryId: "users", description: "Provision and manage Accountio Admin accounts.", sensitive: true },
   { key: "students.approve", label: "Approve student applications", categoryId: "users", description: "Approve or reject student registration requests." },
@@ -52,6 +53,7 @@ export const REGISTERED_PERMISSIONS: RegisteredPermission[] = [
   { key: "organizations.create", label: "Create organizations", categoryId: "organizations", description: "Onboard new universities and partner institutes.", sensitive: true },
   { key: "organizations.approve", label: "Approve organization applications", categoryId: "organizations", description: "Approve or reject organization applications.", sensitive: true },
   { key: "organizations.manage", label: "Edit & configure organizations", categoryId: "organizations", description: "Edit, suspend, archive, and configure organizations.", sensitive: true },
+  { key: "organizations.delete", label: "Permanently delete organizations", categoryId: "organizations", description: "Permanently delete archived, unused organizations.", sensitive: true },
   { key: "organizations.permissions.manage", label: "Manage organization permissions", categoryId: "organizations", description: "Configure institution-level permission grants.", sensitive: true },
 
   // 4. Course management

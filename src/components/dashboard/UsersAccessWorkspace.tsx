@@ -119,6 +119,9 @@ export function UsersAccessWorkspace({
   initialApprovalType = "",
   organizations,
   hideHeaderAndTabs = false,
+  delegatedAdmin = false,
+  canInviteUsers = true,
+  canDeleteUsers = true,
 }: {
   mode: "demo_mock" | "supabase";
   userName: string;
@@ -130,6 +133,9 @@ export function UsersAccessWorkspace({
   initialApprovalType?: string;
   organizations: OrgOption[];
   hideHeaderAndTabs?: boolean;
+  delegatedAdmin?: boolean;
+  canInviteUsers?: boolean;
+  canDeleteUsers?: boolean;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<MainTab>(initialTab);
@@ -748,8 +754,46 @@ export function UsersAccessWorkspace({
               )}
             </div>
 
+            {/* Compact action bar when embedded */}
+            {hideHeaderAndTabs && (
+              <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+                {canInviteUsers && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalError(null);
+                        setAddOpen(true);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--primary-hover)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add user
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulkError(null);
+                        setBulkOpen(true);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--primary)]"
+                    >
+                      <UserPlus className="h-3.5 w-3.5 text-[var(--primary)]" /> Bulk CSV invite
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  disabled={!users.length}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] disabled:opacity-45"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export
+                </button>
+              </div>
+            )}
+
             {/* Bulk Selection Bar */}
-            {selectedUserIds.length > 0 && (
+            {canDeleteUsers && selectedUserIds.length > 0 && (
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-4 py-2.5 text-xs">
                 <span className="font-semibold text-[var(--text-primary)] tabular-nums">
                   {selectedUserIds.length} user{selectedUserIds.length === 1 ? "" : "s"} selected (max 25)
@@ -968,7 +1012,7 @@ export function UsersAccessWorkspace({
                                       <Edit3 className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Edit account
                                     </button>
                                   )}
-                                  {!isOwner && (
+                                  {!delegatedAdmin && !isOwner && (
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -1020,7 +1064,7 @@ export function UsersAccessWorkspace({
                                       <KeyRound className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Reset password
                                     </button>
                                   )}
-                                  {!isOwner && (
+                                  {!delegatedAdmin && !isOwner && (
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -1047,13 +1091,15 @@ export function UsersAccessWorkspace({
                                   >
                                     <BookOpen className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Academic progress
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void openWorkspacePreview(u)}
-                                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-[var(--primary-soft)]"
-                                  >
-                                    <Eye className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Workspace preview
-                                  </button>
+                                  {!delegatedAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void openWorkspacePreview(u)}
+                                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium hover:bg-[var(--primary-soft)]"
+                                    >
+                                      <Eye className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Workspace preview
+                                    </button>
+                                  )}
                                   {!isOwner && u.account_status !== "ARCHIVED" && (
                                     <>
                                       <div className="my-1 border-t border-[var(--border)]" />
@@ -1110,7 +1156,7 @@ export function UsersAccessWorkspace({
                                       </button>
                                     </>
                                   )}
-                                  {!isOwner && (
+                                  {canDeleteUsers && !isOwner && (
                                     <button
                                       type="button"
                                       onClick={async () => {

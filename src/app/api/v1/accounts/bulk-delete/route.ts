@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { loadServerAuthContext } from "@/lib/auth/session";
+import { authorizeAction, loadServerAuthContext } from "@/lib/auth/session";
 import { recordAuditEvent } from "@/lib/audit/logger";
 import { appendDemoAuditLog, getDemoStore } from "@/lib/demo/store";
 import { getServerEnv } from "@/lib/env";
@@ -17,7 +17,13 @@ const bulkDeleteSchema = z.object({
 
 export async function POST(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
-  if (errorCode === "NOT_CONFIGURED" || !context || context.accountStatus !== "ACTIVE" || !context.emailVerified || context.primaryRole !== "SUPER_ADMIN") {
+  const canBulkDelete =
+    context &&
+    context.accountStatus === "ACTIVE" &&
+    context.emailVerified &&
+    (context.primaryRole === "SUPER_ADMIN" ||
+      (context.primaryRole === "ADMIN" && authorizeAction(context, "users.delete").allowed));
+  if (errorCode === "NOT_CONFIGURED" || !canBulkDelete) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   }
 

@@ -187,7 +187,7 @@ export async function POST(request: Request) {
     certificate.eligibilitySnapshot = { calculatedAt: eligibility.calculatedAt, policyVersionIds: eligibility.policyVersionIds, requirements: eligibility.requirements.map(({ key, label, current, required, passed, applicable }) => ({ key, label, current, required, passed, applicable })), exceptionReason: eligibility.exceptionReason };
     certificate.status = "PREPARED";
   } else if (input.action === "issue") {
-    if (context.primaryRole !== "SUPER_ADMIN" || !authorizeAction(context, "certificates.issue").allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    if (!["SUPER_ADMIN", "ADMIN"].includes(context.primaryRole) || !authorizeAction(context, "certificates.issue").allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     if (certificate.status !== "PREPARED") return NextResponse.json({ error: "INVALID_CERTIFICATE_TRANSITION", status: certificate.status }, { status: 409 });
     const original = certificate.reissuedFromId ? store.certificates.find((item) => item.id === certificate.reissuedFromId) : null;
     if (certificate.reissuedFromId && (!original || original.status !== "DISTRIBUTED" || original.revokedAt)) return NextResponse.json({ error: "ORIGINAL_CERTIFICATE_UNAVAILABLE" }, { status: 409 });
@@ -200,7 +200,7 @@ export async function POST(request: Request) {
       appendDemoAuditLog(store, { actorUserId: context.userId, actorRole: context.primaryRole, organizationId: certificate.organizationId, action: "CERTIFICATE_SUPERSEDED", resourceType: "certificates", resourceId: original.id, details: { replacementCertificateId: certificate.id, replacementVerificationCode: certificate.verificationCode, simulated: true } });
     }
   } else if (input.action === "allocate") {
-    if (context.primaryRole !== "SUPER_ADMIN" || !authorizeAction(context, "certificates.allocate").allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    if (!["SUPER_ADMIN", "ADMIN"].includes(context.primaryRole) || !authorizeAction(context, "certificates.allocate").allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     if (certificate.status !== "ISSUED" || !certificate.organizationId) return NextResponse.json({ error: "INVALID_CERTIFICATE_TRANSITION", status: certificate.status }, { status: 409 });
     certificate.status = "ALLOCATED"; certificate.distributionMode = input.distributionMode;
   } else if (input.action === "distribute") {
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
     certificate.status = "DISTRIBUTED"; certificate.releasedToStudentAt = new Date().toISOString();
     store.notifications.unshift({ id: crypto.randomUUID(), recipientUserId: certificate.studentId, category: "CERTIFICATE", title: "Certificate released", body: `Your ${certificate.courseTitleSnapshot} certificate is ready to download.`, isRead: false, createdAt: new Date().toISOString() });
   } else {
-    if (context.primaryRole !== "SUPER_ADMIN" || !authorizeAction(context, "certificates.revoke").allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    if (!["SUPER_ADMIN", "ADMIN"].includes(context.primaryRole) || !authorizeAction(context, "certificates.revoke").allowed) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     if (!["ISSUED", "ALLOCATED", "DISTRIBUTED"].includes(certificate.status)) return NextResponse.json({ error: "INVALID_CERTIFICATE_TRANSITION", status: certificate.status }, { status: 409 });
     certificate.status = "REVOKED"; certificate.revokedAt = new Date().toISOString(); certificate.revocationReason = input.reason;
   }

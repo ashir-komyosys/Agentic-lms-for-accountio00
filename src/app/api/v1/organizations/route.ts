@@ -228,8 +228,8 @@ export async function DELETE(request: Request) {
   const { context, errorCode } = await loadServerAuthContext();
   if (errorCode === "NOT_CONFIGURED") return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
   if (!context) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (context.primaryRole !== "SUPER_ADMIN") {
-    return NextResponse.json({ error: "FORBIDDEN", message: "Only Super Admin can permanently delete an institution." }, { status: 403 });
+  if (context.primaryRole !== "SUPER_ADMIN" && !(context.primaryRole === "ADMIN" && authorizeAction(context, "organizations.delete").allowed)) {
+    return NextResponse.json({ error: "FORBIDDEN", message: "Permanent institution deletion requires Super Admin or delegated organizations.delete authority." }, { status: 403 });
   }
 
   const parsed = z.object({ id: z.string().uuid() }).safeParse(await request.json().catch(() => null));

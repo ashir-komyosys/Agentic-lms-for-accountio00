@@ -343,22 +343,48 @@ export function ManageAuthoritiesPanel({
 
             {/* Expandable Permissions */}
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold text-[var(--text-primary)]">
                   Permissions ({allKeys.length} registered)
                 </p>
-                {changedKeys.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <StatusBadge tone="brand">{changedKeys.length} pending</StatusBadge>
-                    <button
-                      type="button"
-                      onClick={() => setDraftEffects(loadedEffects)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    >
-                      <RotateCcw className="h-3 w-3" /> Reset
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={loading || saving}
+                    onClick={() => {
+                      const next: Record<string, Effect> = {};
+                      for (const k of allKeys) next[k] = "ALLOW";
+                      setDraftEffects(next);
+                    }}
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    Allow all operational
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || saving}
+                    onClick={() => {
+                      const next: Record<string, Effect> = {};
+                      for (const k of allKeys) next[k] = "INHERIT";
+                      setDraftEffects(next);
+                    }}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] disabled:opacity-50"
+                  >
+                    Inherit all
+                  </button>
+                  {changedKeys.length > 0 && (
+                    <>
+                      <StatusBadge tone="brand">{changedKeys.length} pending</StatusBadge>
+                      <button
+                        type="button"
+                        onClick={() => setDraftEffects(loadedEffects)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Reset
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               {loading ? (

@@ -55,10 +55,10 @@ export async function GET(request: Request) {
   if (!manager) return forbidden();
   const params = new URL(request.url).searchParams;
 
-  // Permanent deletion dependency preview (Super Admin only)
+  // Permanent deletion dependency preview (Super Admin or delegated users.delete)
   const deletePreviewId = params.get("deletePreview");
   if (deletePreviewId) {
-    if (manager.context.primaryRole !== "SUPER_ADMIN") return forbidden();
+    if (manager.context.primaryRole !== "SUPER_ADMIN" && !authorizeAction(manager.context, "users.delete").allowed) return forbidden();
     if (!z.string().uuid().safeParse(deletePreviewId).success) {
       return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
     }
@@ -214,7 +214,7 @@ export async function GET(request: Request) {
     const allowSuperInFilter = manager.context.primaryRole === "SUPER_ADMIN" && role === "SUPER_ADMIN";
     if (role && !manager.allowed.includes(role) && !allowSuperInFilter) return forbidden();
     const status = params.get("status");
-    const allowedStatuses = manager.context.primaryRole === "SUPER_ADMIN"
+    const allowedStatuses = (manager.context.primaryRole === "SUPER_ADMIN" || authorizeAction(manager.context, "users.manage").allowed)
       ? ["ACTIVE", "SUSPENDED", "ARCHIVED"]
       : ["ACTIVE", "SUSPENDED"];
     if (status && !allowedStatuses.includes(status)) return NextResponse.json({ error: "INVALID_STATUS" }, { status: 400 });
@@ -377,7 +377,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
 
   if (body && typeof body === "object" && body.action === "create_user") {
-    if (manager.context.primaryRole !== "SUPER_ADMIN") return forbidden();
+    const canInviteUsers = manager.context.primaryRole === "SUPER_ADMIN" || authorizeAction(manager.context, "users.manage").allowed;
+    if (!canInviteUsers) return forbidden();
     const createUserSchema = z.object({
       action: z.literal("create_user"),
       fullName: z.string().trim().min(2).max(255),
@@ -389,6 +390,9 @@ export async function POST(request: Request) {
     const parsed = createUserSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
     const input = parsed.data;
+    if (input.role === "ADMIN" && manager.context.primaryRole !== "SUPER_ADMIN" && !authorizeAction(manager.context, "admins.manage").allowed) {
+      return forbidden();
+    }
 
     if (manager.context.mode === "demo_mock") {
       const store = getDemoStore();
@@ -519,7 +523,8 @@ export async function PATCH(request: Request) {
     const parsed = extSchema.safeParse(raw);
     if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", issues: parsed.error.flatten() }, { status: 400 });
     const data = parsed.data;
-    if (manager.context.primaryRole !== "SUPER_ADMIN" || data.target === manager.actor) return forbidden();
+    const canManageExt = manager.context.primaryRole === "SUPER_ADMIN" || authorizeAction(manager.context, "users.manage").allowed;
+    if (!canManageExt || data.target === manager.actor) return forbidden();
 
     if (manager.context.mode === "demo_mock") {
       const store = getDemoStore();
@@ -609,7 +614,8 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   const manager = await management();
-  if (!manager || manager.context.primaryRole !== "SUPER_ADMIN") return forbidden();
+  const canDeleteUsers = manager && (manager.context.primaryRole === "SUPER_ADMIN" || authorizeAction(manager.context, "users.delete").allowed);
+  if (!canDeleteUsers) return forbidden();
 
   const parsed = z.object({
     target: z.string().uuid(),

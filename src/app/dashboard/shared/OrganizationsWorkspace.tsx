@@ -23,9 +23,9 @@ type Organization = {
   permissions: Record<string, "ALLOW" | "DENY">;
 };
 
-type Props = { mode: "demo_mock" | "supabase"; readOnly?: boolean; embedded?: boolean; autoOpenCreate?: boolean };
+type Props = { mode: "demo_mock" | "supabase"; readOnly?: boolean; canDelete?: boolean; embedded?: boolean; autoOpenCreate?: boolean };
 
-export function OrganizationsWorkspace({ mode, readOnly = false, embedded = false, autoOpenCreate = false }: Props) {
+export function OrganizationsWorkspace({ mode, readOnly = false, canDelete = true, embedded = false, autoOpenCreate = false }: Props) {
   const router = useRouter();
   const request = useRef<AbortController | null>(null);
   const [archived, setArchived] = useState(false);
@@ -384,18 +384,20 @@ export function OrganizationsWorkspace({ mode, readOnly = false, embedded = fals
                           {organization.status === "ARCHIVED" && (
                             <>
                               <button type="button" disabled={busy || loading} onClick={() => void setStatus(organization, "ACTIVE")}>Restore</button>
-                              <button
-                                type="button"
-                                disabled={busy || loading}
-                                onClick={() => {
-                                  setErrorMsg("");
-                                  setDeleteConfirmCode("");
-                                  setDeleteTarget(organization);
-                                }}
-                                className="text-red-600 hover:underline dark:text-red-400"
-                              >
-                                Delete
-                              </button>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  disabled={busy || loading}
+                                  onClick={() => {
+                                    setErrorMsg("");
+                                    setDeleteConfirmCode("");
+                                    setDeleteTarget(organization);
+                                  }}
+                                  className="text-red-600 hover:underline dark:text-red-400"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
