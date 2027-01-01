@@ -362,7 +362,7 @@ BEGIN
       SET full_name = 'Deleted Account',
           display_name = 'Deleted Account',
           phone = NULL,
-          biography = NULL,
+          biography = '',
           avatar_url = NULL,
           email = ('deleted-' || replace(target::text, '-', '') || '@deleted.invalid')::citext,
           account_status = 'ARCHIVED',
