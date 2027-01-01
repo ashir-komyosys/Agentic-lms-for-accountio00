@@ -196,7 +196,7 @@ BEGIN
     SELECT count(*) INTO dep_memberships FROM public.organization_memberships WHERE user_id = target AND status IN ('ACTIVE', 'PENDING');
     SELECT count(*) INTO dep_audit FROM public.audit_logs WHERE actor_user_id = target;
     SELECT (
-      (SELECT count(*) FROM public.approval_requests WHERE applicant_user_id = target OR reviewed_by = target) +
+      (SELECT count(*) FROM public.approval_requests WHERE applicant_user_id = target OR decided_by = target OR assigned_reviewer_id = target) +
       (SELECT count(*) FROM public.announcements WHERE author_id = target) +
       (SELECT count(*) FROM public.support_tickets WHERE requester_id = target) +
       (SELECT count(*) FROM public.courses WHERE created_by = target) +
@@ -327,7 +327,7 @@ BEGIN
     SELECT count(*) INTO dep_certificates FROM public.certificates WHERE student_id = target;
     SELECT count(*) INTO dep_audit FROM public.audit_logs WHERE actor_user_id = target;
     SELECT (
-      (SELECT count(*) FROM public.approval_requests WHERE applicant_user_id = target OR reviewed_by = target) +
+      (SELECT count(*) FROM public.approval_requests WHERE applicant_user_id = target OR decided_by = target OR assigned_reviewer_id = target) +
       (SELECT count(*) FROM public.announcements WHERE author_id = target) +
       (SELECT count(*) FROM public.support_tickets WHERE requester_id = target) +
       (SELECT count(*) FROM public.courses WHERE created_by = target) +
