@@ -1,2 +1,5 @@
-import { RoleSchedulePage } from "@/components/dashboard/RoleSchedulePage";
-export default function Page() { return <RoleSchedulePage role="ADMIN"/>; }
+import { redirect } from "next/navigation";
+
+export default function AdminSchedulesRedirectPage() {
+  redirect("/dashboard/admin/attendance?tab=timetable");
+}

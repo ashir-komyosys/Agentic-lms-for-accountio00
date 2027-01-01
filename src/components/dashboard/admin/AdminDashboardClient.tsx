@@ -66,7 +66,7 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
       label: "Partner Organizations",
       value: data.canReadOrganizations ? (data.organizationsCount ?? "Unavailable") : "Scoped",
       sub: data.canReadOrganizations ? "Active institutions" : "Assigned scope",
-      href: "/dashboard/admin/users?tab=orgs",
+      href: "/dashboard/admin/organizations",
       icon: <Building2 className="h-5 w-5" />,
     },
     {
@@ -87,7 +87,7 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
       label: "Enrolled Students",
       value: data.enrolledStudentsCount ?? "Unavailable",
       sub: `${data.certificatesEligibleCount ?? 0} certificate eligible`,
-      href: "/dashboard/admin/academics?tab=enrollments",
+      href: "/dashboard/admin/academics?tab=batches",
       icon: <Users className="h-5 w-5" />,
     },
   ];
@@ -95,8 +95,8 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
   const quickActions = [
     { label: "Manage Users", href: "/dashboard/admin/users", icon: <Users className="h-4 w-4" /> },
     { label: "Create Course or Batch", href: "/dashboard/admin/academics", icon: <BookOpen className="h-4 w-4" /> },
-    { label: "Enroll Students", href: "/dashboard/admin/academics?tab=enrollments", icon: <GraduationCap className="h-4 w-4" /> },
-    { label: "Prepare Certificates", href: "/dashboard/admin/reports?tab=certificates", icon: <Award className="h-4 w-4" /> },
+    { label: "Enroll Students", href: "/dashboard/admin/academics?tab=batches", icon: <GraduationCap className="h-4 w-4" /> },
+    { label: "Prepare Certificates", href: "/dashboard/admin/certificates", icon: <Award className="h-4 w-4" /> },
     { label: "Export Reports", href: "/dashboard/admin/reports", icon: <Download className="h-4 w-4" /> },
   ];
 

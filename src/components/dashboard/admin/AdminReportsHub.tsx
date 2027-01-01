@@ -1,26 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Award, Download, Megaphone } from "lucide-react";
+import { Download } from "lucide-react";
 import { ReportsWorkspace } from "@/app/dashboard/shared/ReportsWorkspace";
-import { CertificatesWorkspace } from "@/app/dashboard/shared/CertificatesWorkspace";
-import { AnnouncementsWorkspace } from "@/app/dashboard/shared/AnnouncementsWorkspace";
-import { TeacherTabBar } from "@/components/dashboard/teacher/TeacherTabBar";
 
 type ReportsTab = "reports" | "certificates" | "announcements";
 
 export function AdminReportsHub({ initialTab = "reports" }: { initialTab?: ReportsTab }) {
   const router = useRouter();
-  const [tab, setTab] = useState<ReportsTab>(initialTab);
 
-  function switchTab(next: ReportsTab) {
-    setTab(next);
-    router.replace(
-      next === "reports" ? "/dashboard/admin/reports" : `/dashboard/admin/reports?tab=${next}`,
-      { scroll: false }
-    );
-  }
+  useEffect(() => {
+    if (initialTab === "certificates") {
+      router.replace("/dashboard/admin/certificates");
+    } else if (initialTab === "announcements") {
+      router.replace("/dashboard/admin/announcements");
+    }
+  }, [initialTab, router]);
 
   return (
     <div className="space-y-5 acc-animate-fade-up">
@@ -30,26 +26,19 @@ export function AdminReportsHub({ initialTab = "reports" }: { initialTab?: Repor
             Credentials &amp; Reporting
           </p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Reports &amp; Certificates
+            Reports &amp; Exports
           </h1>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Generate institutional exports, prepare eligible certificates, and publish announcements.
+            Generate institutional exports for enrollments, attendance, assessments, and project contributions.
           </p>
         </div>
-        <TeacherTabBar
-          active={tab}
-          onChange={switchTab}
-          tabs={[
-            { id: "reports", label: "Reports & Exports", icon: <Download className="h-3.5 w-3.5" /> },
-            { id: "certificates", label: "Certificates", icon: <Award className="h-3.5 w-3.5" /> },
-            { id: "announcements", label: "Announcements", icon: <Megaphone className="h-3.5 w-3.5" /> },
-          ]}
-        />
+        <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">
+          <Download className="h-3.5 w-3.5 text-[var(--primary)]" />
+          <span>CSV &amp; Institutional Exports</span>
+        </div>
       </div>
 
-      {tab === "reports" && <ReportsWorkspace role="ADMIN" />}
-      {tab === "certificates" && <CertificatesWorkspace role="ADMIN" />}
-      {tab === "announcements" && <AnnouncementsWorkspace role="ADMIN" />}
+      <ReportsWorkspace role="ADMIN" />
     </div>
   );
 }

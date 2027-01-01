@@ -98,15 +98,15 @@ export const ADMIN_NAV: NavGroup[] = [
     items: [
       { label: "Courses & Batches", href: "/dashboard/admin/academics", icon: <BookOpen className="h-4 w-4" /> },
       { label: "Grading & Quizzes", href: "/dashboard/admin/academics?tab=assignments", icon: <ClipboardList className="h-4 w-4" /> },
-      { label: "Schedules & Attendance", href: "/dashboard/admin/attendance", icon: <Calendar className="h-4 w-4" /> },
+      { label: "Timetable & Attendance", href: "/dashboard/admin/attendance", icon: <Calendar className="h-4 w-4" /> },
       { label: "Resources", href: "/dashboard/admin/resources", icon: <GraduationCap className="h-4 w-4" /> },
     ],
   },
   {
     title: "Credentials & AI",
     items: [
-      { label: "Certificates", href: "/dashboard/admin/certificates", icon: <Award className="h-4 w-4" /> },
-      { label: "Reports", href: "/dashboard/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
+      { label: "Certificates & Letters", href: "/dashboard/admin/certificates", icon: <Award className="h-4 w-4" /> },
+      { label: "Reports & Exports", href: "/dashboard/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
       { label: "Research & Collaboration", href: "/dashboard/admin/research", icon: <FlaskConical className="h-4 w-4" /> },
     ],
   },
@@ -114,25 +114,27 @@ export const ADMIN_NAV: NavGroup[] = [
     title: "Communication",
     items: [
       { label: "Announcements & Alerts", href: "/dashboard/admin/announcements", icon: <Megaphone className="h-4 w-4" /> },
+      { label: "Support", href: "/dashboard/admin/support", icon: <LifeBuoy className="h-4 w-4" /> },
     ],
   },
 ];
 
 export const ADMIN_ROUTE_GROUPS: Record<string, string> = {
   "/dashboard/admin/users": "/dashboard/admin/users",
-  "/dashboard/admin/organizations": "/dashboard/admin/users",
   "/dashboard/admin/action-center": "/dashboard/admin/users",
+  "/dashboard/admin/organizations": "/dashboard/admin/organizations",
   "/dashboard/admin/academics": "/dashboard/admin/academics",
-  "/dashboard/admin/schedules": "/dashboard/admin/academics",
-  "/dashboard/admin/resources": "/dashboard/admin/academics",
-  "/dashboard/admin/attendance": "/dashboard/admin/academics",
+  "/dashboard/admin/attendance": "/dashboard/admin/attendance",
+  "/dashboard/admin/schedules": "/dashboard/admin/attendance",
+  "/dashboard/admin/resources": "/dashboard/admin/resources",
   "/dashboard/admin/research": "/dashboard/admin/research",
   "/dashboard/admin/discussions": "/dashboard/admin/research",
   "/dashboard/admin/group-projects": "/dashboard/admin/research",
   "/dashboard/admin/portfolio": "/dashboard/admin/research",
   "/dashboard/admin/reports": "/dashboard/admin/reports",
-  "/dashboard/admin/certificates": "/dashboard/admin/reports",
-  "/dashboard/admin/announcements": "/dashboard/admin/reports",
+  "/dashboard/admin/certificates": "/dashboard/admin/certificates",
+  "/dashboard/admin/announcements": "/dashboard/admin/announcements",
+  "/dashboard/admin/support": "/dashboard/admin/support",
 };
 
 export const ORG_NAV: NavGroup[] = [

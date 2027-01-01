@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, CheckSquare, Users } from "lucide-react";
+import { CheckSquare, Users } from "lucide-react";
 import AccountAccess from "@/app/dashboard/admin/action-center/AccountAccess";
 import ActionCenter from "@/app/dashboard/admin/action-center/ActionCenter";
-import { OrganizationsWorkspace } from "@/app/dashboard/shared/OrganizationsWorkspace";
 import { TeacherTabBar } from "@/components/dashboard/teacher/TeacherTabBar";
 import { AlertBanner } from "@/components/ui/primitives";
 
@@ -27,20 +26,23 @@ export function AdminUsersHub({
   manageAccountsInActionCenter: boolean;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<UsersTab>(initialTab);
+  const [tab, setTab] = useState<"users" | "approvals">(initialTab === "approvals" ? "approvals" : "users");
 
-  function switchTab(next: UsersTab) {
+  useEffect(() => {
+    if (initialTab === "orgs" && canReadOrganizations) {
+      router.replace("/dashboard/admin/organizations");
+    }
+  }, [initialTab, canReadOrganizations, router]);
+
+  function switchTab(next: "users" | "approvals") {
     setTab(next);
     router.replace(next === "users" ? "/dashboard/admin/users" : `/dashboard/admin/users?tab=${next}`, {
       scroll: false,
     });
   }
 
-  const tabs: Array<{ id: UsersTab; label: string; icon: React.ReactNode }> = [
+  const tabs: Array<{ id: "users" | "approvals"; label: string; icon: React.ReactNode }> = [
     { id: "users", label: "Users Directory", icon: <Users className="h-3.5 w-3.5" /> },
-    ...(canReadOrganizations
-      ? [{ id: "orgs" as const, label: "Organizations", icon: <Building2 className="h-3.5 w-3.5" /> }]
-      : []),
     { id: "approvals", label: "Approvals & Quiz Resets", icon: <CheckSquare className="h-3.5 w-3.5" /> },
   ];
 
@@ -49,13 +51,13 @@ export function AdminUsersHub({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--primary-accessible)]">
-            Users &amp; Institutions
+            People &amp; Access
           </p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Users &amp; Organizations
+            Users &amp; Approvals
           </h1>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Manage accounts, partner institutions, applications, and quiz reset approvals within your delegated scope.
+            Manage user accounts, review applications, and process quiz reset requests within your delegated scope.
           </p>
         </div>
         <TeacherTabBar active={tab} onChange={switchTab} tabs={tabs} />
@@ -70,13 +72,9 @@ export function AdminUsersHub({
           )
         ) : (
           <AlertBanner tone="warning">
-            You do not have permission to manage user accounts. Switch to Approvals or Organizations if authorized.
+            You do not have permission to manage user accounts. Switch to Approvals if authorized.
           </AlertBanner>
         )
-      )}
-
-      {tab === "orgs" && canReadOrganizations && (
-        <OrganizationsWorkspace mode={mode} readOnly />
       )}
 
       {tab === "approvals" && (
