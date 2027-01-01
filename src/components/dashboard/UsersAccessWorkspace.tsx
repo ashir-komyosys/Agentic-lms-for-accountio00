@@ -152,8 +152,13 @@ export function UsersAccessWorkspace({
   const [nextOffset, setNextOffset] = useState<number | null>(initialHasCache ? initialCached!.nextOffset : null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
-
-  // Row dropdown + right authority drawer
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkConfirmPhrase, setBulkConfirmPhrase] = useState("");
+  const [bulkPassword, setBulkPassword] = useState("");
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkDeleteBusy, setBulkDeleteBusy] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
   const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<{
     top?: number;
@@ -547,6 +552,47 @@ export function UsersAccessWorkspace({
 
   const startNum = totalCount === 0 ? 0 : offset + 1;
   const endNum = Math.min(offset + users.length, totalCount);
+  const eligibleUsers = users.filter((u) => u.primary_role_code !== "SUPER_ADMIN");
+  const allEligibleSelected =
+    eligibleUsers.length > 0 &&
+    eligibleUsers.slice(0, 25).every((u) => selectedUserIds.includes(u.id));
+
+  async function submitBulkDelete(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selectedUserIds.length) return;
+    setBulkDeleteBusy(true);
+    setBulkDeleteError(null);
+    try {
+      const res = await fetch("/api/v1/accounts/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targets: selectedUserIds,
+          confirmPhrase: bulkConfirmPhrase,
+          reauthPassword: bulkPassword,
+          reason: bulkReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? data.error ?? "Bulk delete failed.");
+      const succeeded = Number(data.succeeded ?? 0);
+      const failed = Number(data.failed ?? 0);
+      setNoticeMsg(
+        `Processed ${succeeded} user${succeeded === 1 ? "" : "s"} permanently${failed > 0 ? ` (${failed} failed)` : ""}.`
+      );
+      setBulkDeleteOpen(false);
+      setSelectedUserIds([]);
+      setBulkConfirmPhrase("");
+      setBulkPassword("");
+      setBulkReason("");
+      usersDirectoryCache.clear();
+      await loadUsers(0, { bypassCache: true });
+    } catch (err) {
+      setBulkDeleteError(err instanceof Error ? err.message : "Bulk delete failed.");
+    } finally {
+      setBulkDeleteBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-5 acc-animate-fade-up">
@@ -702,11 +748,58 @@ export function UsersAccessWorkspace({
               )}
             </div>
 
+            {/* Bulk Selection Bar */}
+            {selectedUserIds.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-4 py-2.5 text-xs">
+                <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                  {selectedUserIds.length} user{selectedUserIds.length === 1 ? "" : "s"} selected (max 25)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserIds([])}
+                    className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkDeleteError(null);
+                      setBulkConfirmPhrase("");
+                      setBulkPassword("");
+                      setBulkReason("");
+                      setBulkDeleteOpen(true);
+                    }}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--danger)] px-3 font-semibold text-white hover:opacity-90"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete selected permanently
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Users Table */}
             <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
-              <table className="w-full min-w-[640px] text-left text-[13px]">
+              <table className="w-full min-w-[680px] text-left text-[13px]">
                 <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/70 text-xs font-semibold text-[var(--text-secondary)]">
                   <tr>
+                    <th className="w-10 px-3 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all eligible users on page"
+                        checked={allEligibleSelected}
+                        disabled={eligibleUsers.length === 0}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedUserIds(eligibleUsers.slice(0, 25).map((u) => u.id));
+                          } else {
+                            setSelectedUserIds([]);
+                          }
+                        }}
+                        className="h-4 w-4 rounded accent-[var(--primary)]"
+                      />
+                    </th>
                     <th className="px-4 py-3">User</th>
                     <th className="px-4 py-3">Role</th>
                     <th className="px-4 py-3">Organization</th>
@@ -718,6 +811,7 @@ export function UsersAccessWorkspace({
                   {loading ? (
                     Array.from({ length: 4 }).map((_, idx) => (
                       <tr key={`skeleton-${idx}`}>
+                        <td className="px-3 py-3.5"><SkeletonBlock className="h-4 w-4 rounded" /></td>
                         <td className="px-4 py-3.5"><SkeletonBlock className="h-8 w-44 rounded-lg" /></td>
                         <td className="px-4 py-3.5"><SkeletonBlock className="h-6 w-24 rounded-full" /></td>
                         <td className="px-4 py-3.5"><SkeletonBlock className="h-4 w-28 rounded" /></td>
@@ -727,7 +821,7 @@ export function UsersAccessWorkspace({
                     ))
                   ) : users.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
+                      <td colSpan={6} className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
                         No users match your current filters.
                       </td>
                     </tr>
@@ -743,14 +837,35 @@ export function UsersAccessWorkspace({
                           .toUpperCase() || "U";
                       const isOwner = u.primary_role_code === "SUPER_ADMIN";
                       const menuOpen = openMenuUserId === u.id;
+                      const isSelected = selectedUserIds.includes(u.id);
                       return (
                         <tr
                           key={u.id}
                           className={cn(
                             "transition-colors hover:bg-[var(--background)]/75",
-                            authorityUser?.id === u.id && "bg-[var(--primary-soft)]/50"
+                            authorityUser?.id === u.id && "bg-[var(--primary-soft)]/50",
+                            isSelected && "bg-[var(--danger-bg)]/40"
                           )}
                         >
+                          <td className="px-3 py-3">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${u.full_name}`}
+                              disabled={isOwner || (!isSelected && selectedUserIds.length >= 25)}
+                              checked={isSelected}
+                              title={isOwner ? "Protected owner account" : "Select user for bulk action"}
+                              onChange={(e) => {
+                                setSelectedUserIds((prev) =>
+                                  e.target.checked
+                                    ? prev.length < 25
+                                      ? [...prev, u.id]
+                                      : prev
+                                    : prev.filter((id) => id !== u.id)
+                                );
+                              }}
+                              className="h-4 w-4 rounded accent-[var(--primary)] disabled:opacity-35"
+                            />
+                          </td>
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-3">
                               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] text-xs font-bold text-[var(--text-primary)]">
@@ -1690,6 +1805,83 @@ export function UsersAccessWorkspace({
             </div>
           </form>
         )}
+      </Dialog>
+
+      {/* BULK DELETE MODAL */}
+      <Dialog
+        open={bulkDeleteOpen}
+        onClose={() => !bulkDeleteBusy && setBulkDeleteOpen(false)}
+        title={`Permanently delete ${selectedUserIds.length} user${selectedUserIds.length === 1 ? "" : "s"}`}
+        description="Auth identities and sessions will be revoked. Users with academic or audit history are anonymized to preserve integrity."
+      >
+        <form onSubmit={(e) => void submitBulkDelete(e)} className="space-y-3.5 text-xs">
+          {bulkDeleteError && <AlertBanner tone="error" role="alert">{bulkDeleteError}</AlertBanner>}
+
+          <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
+            {users
+              .filter((u) => selectedUserIds.includes(u.id))
+              .map((u) => (
+                <div key={u.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-[var(--text-primary)]">{u.full_name}</span>
+                  <span className="truncate text-[var(--text-muted)]">{u.email}</span>
+                </div>
+              ))}
+          </div>
+
+          <label className="acc-form-field">
+            Type {`DELETE ${selectedUserIds.length} USER${selectedUserIds.length === 1 ? "" : "S"}`} to confirm
+            <input
+              required
+              value={bulkConfirmPhrase}
+              onChange={(e) => setBulkConfirmPhrase(e.target.value)}
+              placeholder={`DELETE ${selectedUserIds.length} USER${selectedUserIds.length === 1 ? "" : "S"}`}
+            />
+          </label>
+
+          <label className="acc-form-field">
+            Reauthenticate: Enter your current Super Admin password
+            <input
+              required
+              type="password"
+              minLength={8}
+              autoComplete="current-password"
+              value={bulkPassword}
+              onChange={(e) => setBulkPassword(e.target.value)}
+              placeholder="Current Super Admin password"
+            />
+          </label>
+
+          <label className="acc-form-field">
+            Audit reason (minimum 5 characters)
+            <textarea
+              required
+              minLength={5}
+              maxLength={500}
+              rows={2}
+              value={bulkReason}
+              onChange={(e) => setBulkReason(e.target.value)}
+              placeholder="Document why these accounts are being permanently deleted…"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={bulkDeleteBusy}
+              onClick={() => setBulkDeleteOpen(false)}
+              className="rounded-xl border border-[var(--border)] px-4 py-2 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={bulkDeleteBusy}
+              className="rounded-xl bg-[var(--danger)] px-4 py-2 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            >
+              {bulkDeleteBusy ? "Deleting…" : `Delete ${selectedUserIds.length} permanently`}
+            </button>
+          </div>
+        </form>
       </Dialog>
 
       {/* READ-ONLY WORKSPACE PREVIEW */}
