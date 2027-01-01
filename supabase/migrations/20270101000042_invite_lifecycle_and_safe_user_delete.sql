@@ -5,6 +5,16 @@
 
 BEGIN;
 
+-- Split audit_append_only into FOR EACH ROW (for UPDATE/DELETE) and FOR EACH STATEMENT (for TRUNCATE)
+-- so deleting an unused user_profile with 0 audit_logs does not trigger ON DELETE SET NULL on 0 rows.
+DROP TRIGGER IF EXISTS audit_append_only ON public.audit_logs;
+DROP TRIGGER IF EXISTS audit_append_only_row ON public.audit_logs;
+DROP TRIGGER IF EXISTS audit_append_only_truncate ON public.audit_logs;
+CREATE TRIGGER audit_append_only_row BEFORE UPDATE OR DELETE ON public.audit_logs
+FOR EACH ROW EXECUTE FUNCTION public.reject_audit_change();
+CREATE TRIGGER audit_append_only_truncate BEFORE TRUNCATE ON public.audit_logs
+FOR EACH STATEMENT EXECUTE FUNCTION public.reject_audit_change();
+
 CREATE OR REPLACE FUNCTION public.staff_invitation(
   p_actor uuid,
   p_org uuid,
